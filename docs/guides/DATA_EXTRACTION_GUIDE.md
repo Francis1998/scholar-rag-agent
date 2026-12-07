@@ -508,8 +508,9 @@ to `/explore/collections/extraction/paper`, which shows the extractor named in
 `extractor=` (their values with highlighted quote offsets and pending suggestions) and the
 field-by-field comparison and consensus only once the comparison is unblinded, all read
 in one revision-checked snapshot that loads extraction data for that paper only. When the paper's stored text changed after a record was
-saved, the page says so before showing any quotes. Every stored string is HTML-escaped and
-IDs are shown JSON-escaped; no scripts, external resources or writes are involved.
+saved, the page says so before showing any quotes. Values and quotes are shown as literal
+text that keeps line breaks and repeated spaces (agreement compares text exactly). Every
+stored string is HTML-escaped and IDs are shown JSON-escaped; no scripts, external resources or writes are involved.
 Records, suggestions and consensus are written through the JSON API or Python.
 
 ## Limits

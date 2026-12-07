@@ -234,16 +234,16 @@ def _value(key: str, value: ExtractedValue | SuggestedValue | None, css: str) ->
     if value is None:
         yield "<em>empty</em></p></div>"
         return
-    if value.status == "not_reported":
-        yield "<strong>not reported</strong>"
-    else:
-        shown = value.value if isinstance(value.value, str) else json.dumps(value.value)
-        yield f"<strong>{_escaped(shown)}</strong>"
+    yield "<strong>not reported</strong>" if value.status == "not_reported" else "reported"
     if isinstance(value, ExtractedValue) and value.origin == "llm_suggestion":
         yield f" (model suggestion accepted by <code>{_escaped(value.accepted_by or '')}</code>)"
     if isinstance(value, SuggestedValue):
         yield f" (pending suggestion from {_escaped(value.provider)})"
     yield "</p>"
+    if value.status == "reported":
+        # Agreement compares text exactly, so show it literally: whitespace must not collapse.
+        shown = value.value if isinstance(value.value, str) else json.dumps(value.value)
+        yield _literal(shown, "extracted-value")
     for quote in value.quotes:
         yield f'<p class="quote-span">[{quote.start}:{quote.end}]</p>' + _literal(
             quote.quote, "quote"
