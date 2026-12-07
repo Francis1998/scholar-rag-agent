@@ -174,7 +174,10 @@ readable with `GET .../form?version=N`. Every record and consensus stores its
 | `options` | `enum` only: 2-30 distinct one-line options of 1-80 characters |
 
 A form has 1-40 fields with unique keys and names the editor in `changed_by` (a
-pseudonymous label; see below).
+pseudonymous label; see below). `required_extractors` (1-8, default 1) is how many complete
+records a paper needs before its values count: with `2`, a single complete extraction stays
+`awaiting_extractors`, blind and out of the evidence table, as in a Covidence review that
+requires two extractors.
 
 **Values by type.** `text`: nonblank, at most 2000 characters. `number`: a finite JSON
 number (not a boolean, magnitude at most 1e300). `integer`: a JSON integer within ±2^53
@@ -195,7 +198,8 @@ lowercase letters, digits, `.`, `_` or `-` (`default` is reserved, as in screeni
 
 **Provenance.** Confirmed values carry `origin`: `human` (typed by the extractor) or
 `llm_suggestion` with `accepted_by` (a model suggestion a human accepted). Re-saving an
-accepted value unchanged keeps its provenance; editing it makes it `human`.
+accepted value unchanged (same status, value, JSON type and quotes) keeps its provenance;
+editing it makes it `human`.
 
 **Event log.** Form versions, record creation/updates, generated suggestions, suggestion
 reviews and consensus resolutions append audit entries (`GET .../events`): who, what,
@@ -247,11 +251,14 @@ Verification, per answer:
 | Quote does not occur verbatim | quote dropped: `quote_not_found` (with a 200-character preview) |
 | Quote occurs more than once without correct offsets | quote dropped: `quote_ambiguous` |
 | More than 5 quotes for one answer | dropped before any search: `invalid_value` |
+| `not_reported` with a non-null value | dropped: `invalid_value` |
+| `not_reported` while the context was truncated (paper longer than 60,000 characters) | dropped: `context_truncated` — the model saw only a prefix |
 | A reported value with no verified quote left | dropped: `no_verified_quote` |
 | `not_reported` | kept (quotes optional) |
 
-The response (`SuggestionReport`) contains your record, `suggested_fields`, every `dropped`
-item, the `provider`/`model_name` the router reports, and `context_characters` /
+A response with more answers than the form has fields is rejected as a whole
+(`502 extraction_suggestion_invalid_output`). The response (`SuggestionReport`) contains
+your record, `suggested_fields`, every `dropped` item (never truncated; at most 240), the `provider`/`model_name` the router reports, and `context_characters` /
 `context_truncated`. Kept answers are stored in the record's `suggestions` map as
 **pending**: they are not values, the record stays a `draft`, `complete` is refused
 (`409 extraction_suggestions_pending`) and they never enter comparisons, consensus or the
@@ -265,6 +272,9 @@ Review them with `POST .../suggestion-reviews/{document_id}`:
 
 Accepted suggestions become confirmed values (`origin: llm_suggestion`,
 `accepted_by: alice`) after their quotes are verified again; rejected ones are discarded.
+Every record is verified in full (confirmed values and remaining suggestions) before any
+write, so a corrupted saved quote fails with `409 invalid_extraction_record` instead of
+being copied into a new revision.
 Saving your own value for a field (`PUT .../records/...`) also discards its pending
 suggestion. Suggestions are refused for `complete` records
 (`409 extraction_record_complete`; save as draft first), for records saved on an older form
@@ -338,6 +348,7 @@ Paper statuses (`GET .../overview`):
 | --- | --- | --- |
 | `not_started` | no records | none |
 | `draft` | at least one started record is a draft (comparison blind) | none |
+| `awaiting_extractors` | fewer complete records than the form's `required_extractors` (comparison blind) | none |
 | `single_complete` | exactly one record, complete | that record (`single_extraction`) |
 | `agreed` | two or more complete records, every field agrees | the first extractor's answers (`agreement`) |
 | `conflict` | disagreements without a current consensus | none |
@@ -410,7 +421,7 @@ Errors (`{"detail": {"code", "message"}}`):
 | --- | --- |
 | 404 | `collection_not_found`, `extraction_form_not_found`, `extraction_record_not_found` |
 | 409 | `collection_revision_conflict`, `collection_documents_missing`, `extraction_form_version_conflict`, `extraction_form_unchanged`, `extraction_form_version_stale`, `extraction_revision_conflict`, `extraction_source_changed`, `extraction_suggestions_pending`, `extraction_record_complete`, `extraction_extractor_limit`, `extraction_comparison_hidden`, `extraction_form_versions_differ`, `extraction_sources_differ`, `extraction_no_disagreement`, `extraction_basis_changed`, `extraction_consensus_revision_conflict`, `screening_blind_mode_on`, `extraction_source_too_large`, `invalid_extraction_source`, `invalid_extraction_record` |
-| 413 | `extraction_record_too_large`, `evidence_table_too_large` |
+| 413 | `extraction_record_too_large`, `evidence_table_too_large`, `extraction_records_too_large` |
 | 422 | `invalid_extraction_request`, `extraction_document_not_member`, `invalid_extraction_value`, `invalid_extraction_quote`, `extraction_required_missing`, `extraction_suggestion_not_pending`, `invalid_extraction_consensus` |
 | 502 | `extraction_suggestion_invalid_output`, `extraction_suggestion_provider_error` |
 | 503 | `collection_storage_error`, `screening_storage_unavailable`, `extraction_storage_unavailable` |
@@ -496,7 +507,7 @@ links (included or all, CSV or JSON) and the 20 most recent audit events. Each p
 to `/explore/collections/extraction/paper`, which shows the extractor named in
 `extractor=` (their values with highlighted quote offsets and pending suggestions) and the
 field-by-field comparison and consensus only once the comparison is unblinded, all read
-in one revision-checked snapshot. When the paper's stored text changed after a record was
+in one revision-checked snapshot that loads extraction data for that paper only. When the paper's stored text changed after a record was
 saved, the page says so before showing any quotes. Every stored string is HTML-escaped and
 IDs are shown JSON-escaped; no scripts, external resources or writes are involved.
 Records, suggestions and consensus are written through the JSON API or Python.
@@ -516,6 +527,8 @@ Records, suggestions and consensus are written through the JSON API or Python.
 | Extractors per paper | 8 |
 | Saved record or consensus | 262,144 characters of JSON (`413` above) |
 | Evidence table | 4,194,304 bytes; a collection holds at most 100 papers |
+| Saved records or consensus read at once | 16,777,216 characters (`413 extraction_records_too_large`) |
+| Model answers per response / drop report | one per form field / 240 entries |
 | Event page | 1-200 events |
 
 ## How it interacts with existing features
@@ -543,8 +556,9 @@ Four additive SQLite tables are created at startup in the corpus database:
 `data_extraction_forms` (one row per form version), `data_extraction_records` (current
 record per paper and extractor), `data_extraction_consensus` (current consensus per paper)
 and `data_extraction_events` (append-only audit). Records are validated JSON; invalid or
-inconsistent saved rows fail closed with `409 invalid_extraction_record` and nothing is
-repaired. No existing table is altered, backfilled or rewritten; deleting the four tables
+inconsistent saved rows — including answers that no longer fit the form version they were
+saved with, or a consensus whose pinned digest differs from its basis records — fail closed
+with `409 invalid_extraction_record` and nothing is repaired. No existing table is altered, backfilled or rewritten; deleting the four tables
 removes the feature's data only. There are no new settings, environment variables or
 dependencies.
 
