@@ -4,7 +4,6 @@ import argparse
 import sqlite3
 from pathlib import Path
 
-from fastapi.testclient import TestClient
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from agent.evidence import EvidenceBundle
@@ -52,6 +51,8 @@ def offline_settings(database_path: Path) -> Settings:
 
 def run_demo(output_dir: Path) -> str:
     """Create inspectable files and prove exports outlive this demo's source corpus."""
+    from fastapi.testclient import TestClient
+
     output_dir.mkdir(parents=True, exist_ok=True)
     names = ("demo.sqlite3", "bundle.json", "bundle.md", "transcript.txt")
     for name in names:

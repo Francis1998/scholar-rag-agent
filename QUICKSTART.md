@@ -9,24 +9,29 @@ API examples. Commands assume a POSIX shell and the repository root.
 ```bash
 git clone https://github.com/Francis1998/scholar-rag-agent.git
 cd scholar-rag-agent
-uv sync --extra dev
+uv sync --locked --extra dev
 ```
 
-If you already cloned the repository, start with `uv sync --extra dev`.
+If you already cloned the repository, start with `uv sync --locked --extra dev`.
+The `dev` extra is for tests and developer tools; the astronomy demo needs only
+the base dependencies.
 
 ## 2. Run the offline demo
 
 ```bash
-uv run python scripts/demo_local.py
+uv run --frozen python -m scripts.demo_exoplanet_review
 ```
 
-Expect an ingested chunk ID, a run ID, `State: DONE`, planner tasks, and a cited
-placeholder answer. The script explicitly uses `FakeLLMAdapter` and a temporary
-database, so it does not call a model even if you have provider keys configured.
-That database is removed on exit; this demo does not preload the API.
+Expect a comparison of two original astronomy notes: the one-note control ends
+in `ERROR` before generation; both notes together reach `DONE` with provider
+`fake`. Open `exoplanet-demo/reader.html` without a server. The first run
+creates that directory; for a repeat pass `--output-dir exoplanet-demo-2`.
+It ignores ambient settings and provider keys, and leaves the default API
+database alone. [Inspect the sample output and reopen the exact saved corpus](docs/guides/EXOPLANET_REVIEW_GUIDE.md).
 
-The fake adapter echoes the question with source IDs. It exercises the plumbing,
-not scientific summarization or factual validation.
+Prefer a disposable Python-only smoke test? `uv run python scripts/demo_local.py`
+still prints its run ID, planner trace and cited placeholder, then removes its
+temporary database. Neither fake answer is a scientific summary.
 
 ## 3. Start an isolated offline API
 

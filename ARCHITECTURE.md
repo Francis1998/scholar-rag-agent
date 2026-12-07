@@ -34,6 +34,10 @@ stores `timestamp`, `agent_id`, `run_id`, event type, and a JSON payload; state
 transition payloads contain the source and target states. The plan includes
 operational rationale, not a model's hidden reasoning.
 
+For a concrete trace, inspect `events` in the [saved astronomy run](docs/assets/exoplanet-evidence.json).
+Its `decision_log` contains the two planned tasks; its `evidence_snapshot`
+and `generation_record` reference the full `snapshot` and `generation` fields in the export.
+
 New event payloads are serialized before opening SQLite. Non-finite floats
 (`NaN`, positive/negative infinity), including nested values and mapping keys,
 raise the standard JSON encoder's `ValueError`; unsupported objects raise
@@ -50,13 +54,13 @@ with factual lookup when no marker matches. The explicit forms are:
 
 | Intent | Recognized markers |
 | --- | --- |
-| Comparison | `compare`, `compares`, `compared`, `versus`, `vs`, `difference`, `differences` |
+| Comparison | `compare`, `compares`, `compared`, `versus`, `vs`, `differ`, `differs`, `difference`, `differences` |
 | Hypothesis validation | `hypothesis`, `validate`, `validates`, `validated`, `support`, `supports`, `supported`, `supporting`, `refute`, `refutes`, `refuted` |
 | Synthesis | `synthesize`, `synthesizes`, `synthesized`, `summarize`, `summarizes`, `summarized`, `literature`, `literatures`, `overview`, `overviews` |
 
 Punctuation and whitespace separate markers, so `GraphRAG vs. BM25` selects
 comparison. Adjacent letters, digits, or underscores do not form boundaries:
-`unsupported`, `invalidate`, `indifference`, and `literature_count` alone do not
+`unsupported`, `invalidate`, `indifference`, `differential`, and `literature_count` alone do not
 select an intent. This is a finite lexical rule, not stemming or negation
 analysis. Only outer query whitespace is trimmed; interior text and the existing
 capitalized-entity extraction are unchanged.

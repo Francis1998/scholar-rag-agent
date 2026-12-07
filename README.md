@@ -4,25 +4,12 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
-Load a small paper corpus, ask comparison or hypothesis questions, and inspect
-the passages and run history behind the response. Scholar RAG Agent is a
-**local-first Python toolkit and FastAPI service** for building inspectable
-literature workflows, with SQLite persistence and optional model-provider adapters.
-
-The default setup works without model credentials. Its fake adapter demonstrates
-the workflow; it does **not** produce a scientific summary or validate a hypothesis.
-
-The API/browser workflows below are integrated; [offline cue extractors](#offline-evidence-extractors)
-and most catalog extensions need explicit Python wiring. Keep this unauthenticated
-service on loopback for local, trusted use.
-
-Opt-in offline cue helpers include
-[`ColliderStratificationResidualCueExtractor`](docs/guides/COLLIDER_STRATIFICATION_RESIDUAL_CUE_EXTRACTOR_GUIDE.md),
-[`HealthyWorkerResidualCueExtractor`](docs/guides/HEALTHY_WORKER_RESIDUAL_CUE_EXTRACTOR_GUIDE.md),
-and [`EValueResidualCueExtractor`](docs/guides/E_VALUE_RESIDUAL_CUE_EXTRACTOR_GUIDE.md).
-These lexical pattern matchers make no model calls and do not calculate effects,
-diagnose bias, or validate findings. See the [extension catalog](docs/README.md)
-and [actual runtime stack and provider choices](#what-actually-runs).
+**How does transit photometry differ from radial velocity?** Give Scholar RAG Agent
+two short astronomy notes. It retrieves one passage about a dip in stellar
+brightness and another about shifts in spectral lines, then records exactly
+what reached the answer step. Withhold one note and require two documents:
+the run stops before generating. [Read the actual run](docs/assets/exoplanet-review.txt)
+or [inspect its full evidence JSON](docs/assets/exoplanet-evidence.json).
 
 ## Start offline
 
@@ -31,20 +18,30 @@ With Python 3.11+ and [uv](https://docs.astral.sh/uv/) installed:
 ```bash
 git clone https://github.com/Francis1998/scholar-rag-agent.git
 cd scholar-rag-agent
-uv sync --extra dev
-uv run python scripts/demo_local.py
+uv run --frozen python -m scripts.demo_exoplanet_review
 ```
 
-The demo explicitly uses the fake model, ingests a synthetic fixture into a
-temporary database, and prints a run ID, `DONE` state, planner trace, and cited
-placeholder answer. Its temporary database is removed on exit.
+Open **`exoplanet-demo/reader.html`** locally and follow a citation to its
+frozen passage. The demo runs the public FastAPI routes in-process with a new
+SQLite corpus. The two teaching notes are fixtures; retrieval, state transitions,
+and exports are real. The `fake` adapter echoes the question, **not** a scientific
+answer. No provider keys, cached model answers, remote indexes, or paper downloads
+are used. Initial dependency installation may need internet access.
 
-Next, use the [Quickstart](QUICKSTART.md) to start the API with an isolated
-database and empty provider keys. The interactive API documentation is at
-`http://127.0.0.1:8000/docs`. For read-only paper and passage browsing, open
-`http://127.0.0.1:8000/explore`, including native literal passage search and
-saved-run discovery with frozen-evidence reading. This is not a paper-chat or
-PDF-upload UI.
+| What to check | Observed result |
+| --- | --- |
+| Which decision did the question trigger? | `comparison-evidence` and `contrast-findings` |
+| Did the one-note control generate? | `ERROR`, `insufficient_evidence_documents`, zero generation records |
+| What survived the two-note run? | `DONE`, two exact source passages, a `fake` generation record, and the same context digest as the preview |
+
+The [portfolio walkthrough](docs/guides/EXOPLANET_REVIEW_GUIDE.md) shows how to
+read the files, reopen the corpus through `scholar-rag-api`, or rerun in a fresh
+directory. For your own permitted text, follow the [Quickstart](QUICKSTART.md).
+Keep the unauthenticated service on loopback for trusted use: `/docs` is the
+interactive API and `/explore` browses papers and saved runs, not a paper-chat
+or PDF-upload UI. See [what actually runs](#what-actually-runs) before wiring
+[offline cue extractors](#offline-evidence-extractors) or other
+[catalog extensions](docs/README.md).
 
 ## Choose a workflow
 
@@ -683,7 +680,7 @@ its predecessor; the Anthropic, Gemini, and Kimi defaults are unchanged. The
 lists the verified lineup with dated list prices, the per-role defaults decision,
 and the earlier, separately dated compatibility checks.
 
-| Provider | Repository default | Current official guidance |
+| Provider | Repository default | Provider guidance from the dated catalog review (not live-tested here) |
 | --- | --- | --- |
 | OpenAI | `gpt-6.2-astra` | [OpenAI models](https://developers.openai.com/api/docs/models): [`gpt-6.2-astra`](https://developers.openai.com/api/docs/models/gpt-6.2-astra) (new; supersedes `gpt-6-astra`) is the flagship for complex reasoning and coding, [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) (new; supersedes `gpt-6.1-sol`) the go-to model for everyday work at lower cost, `gpt-6.1-terra` targets efficient visual/writing work, and `gpt-6-luna` cost-sensitive volume. These are provider descriptions, not implemented vision/tools or measured tradeoffs here. |
 | Anthropic | `claude-sonnet-5-5` | [Claude catalog](https://platform.claude.com/docs/en/models/overview): generally recommends `claude-opus-5-5`, with `claude-fable-5-2` (new; supersedes `claude-fable-5-1`) for demanding long-horizon reasoning and `claude-haiku-5-5` for latency-sensitive work. Sonnet remains this bounded text adapter's selection. |
@@ -735,6 +732,12 @@ universal override. Provider availability depends on your account and credential
 Read [Safety](SAFETY.md) before using non-synthetic material.
 
 ## Offline evidence extractors
+
+Examples include
+[`ColliderStratificationResidualCueExtractor`](docs/guides/COLLIDER_STRATIFICATION_RESIDUAL_CUE_EXTRACTOR_GUIDE.md),
+[`HealthyWorkerResidualCueExtractor`](docs/guides/HEALTHY_WORKER_RESIDUAL_CUE_EXTRACTOR_GUIDE.md),
+and [`EValueResidualCueExtractor`](docs/guides/E_VALUE_RESIDUAL_CUE_EXTRACTOR_GUIDE.md).
+These lexical pattern matchers make no model calls and do not calculate effects or diagnose bias.
 
 Clinical and statistical cue extractors are **opt-in Python helpers**, not
 additional `/query` stages or clinical assessments. Browse the

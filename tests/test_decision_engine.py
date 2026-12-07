@@ -33,6 +33,7 @@ def test_analyzer_classifies_hypothesis_validation_intent() -> None:
         pytest.param("Which GraphRAG features are unsupported?", id="unsupported"),
         pytest.param("Which changes invalidate cached GraphRAG results?", id="invalidate"),
         pytest.param("What causes indifference in decision theory?", id="indifference"),
+        pytest.param("What is differential photometry?", id="differential"),
         pytest.param("What does a comparer return?", id="comparer"),
         pytest.param("How many supporters use GraphRAG?", id="supporters"),
         pytest.param("When was the counterhypothesis first proposed?", id="counterhypothesis"),
@@ -102,6 +103,8 @@ def test_analyzer_preserves_whole_markers_and_inflections(marker: str, intent: Q
         "GraphRAG(VS.)BM25",
         "GraphRAG\tvs\nBM25",
         "GraphRAG versus BM25",
+        "How does transit photometry differ from radial velocity?",
+        "What differs between a light curve and a spectrum?",
     ],
 )
 def test_analyzer_recognizes_comparison_boundaries(query: str) -> None:
