@@ -66,8 +66,8 @@
 <path d="M472 467 H500 V467 H526" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
 <path d="M272 410 V448" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
 <path d="M272 484 V544" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
-<text x="20" y="644" font-size="11" fill="#374151">Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless</text>
-<text x="20" y="659" font-size="11" fill="#374151">supplied. ‡ Supplied by the user, not read from stored records.</text>
+<text x="20" y="644" font-size="11" fill="#374151">Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless supplied.</text>
+<text x="20" y="659" font-size="11" fill="#374151">‡ Supplied by the user, not read from stored records.</text>
 <text x="20" y="674" font-size="11" fill="#374151">Collection: Sleep and caffeine review | col_42b643ca77341fa608146921da51aac2 | revision 1</text>
 <text x="20" y="689" font-size="11" fill="#374151">Flow data SHA-256: 789feeba8533c18e7616fa242618b30fb4334fb098cf8ef7f8ad62a987cc5c08</text>
 <text x="20" y="704" font-size="11" fill="#374151">Adapted from the PRISMA 2020 flow diagram template: Page MJ, McKenzie JE, Bossuyt PM, et al. BMJ 2021;372:n71. CC BY 4.0.</text>

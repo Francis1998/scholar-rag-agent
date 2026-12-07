@@ -807,7 +807,7 @@ def test_rendering_is_deterministic_golden_output() -> None:
     assert digests == {
         "json": "23e7ce135a2278ec",
         "markdown": "48d4f3a21ced34e2",
-        "svg": "a16ecc4f34123fd2",
+        "svg": "7b41134565bbc942",
         "mermaid": "e4a139fa7870d3e4",
         "csv": "5762b5ca393f846f",
     }
