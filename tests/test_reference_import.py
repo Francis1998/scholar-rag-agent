@@ -19,6 +19,7 @@ from retrieval.models import Document
 from storage.paper_collections import CollectionEdit, CollectionError, PaperCollection
 from tests.test_corpus_explorer import HOSTILE, ExplorerAPI, ExplorerDOM, assert_headers, values
 from tests.test_corpus_explorer import api as api
+from tests.test_reference_files import QUOTED_WOS, wos_export
 
 FIXTURES = Path(__file__).parent / "fixtures" / "references"
 ORIGIN = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
@@ -335,6 +336,26 @@ def test_multipart_preview_commit_and_history_api(api: ExplorerAPI) -> None:
         committed.json()["record"]["import_id"]
     ]
     assert history["imports"][0]["files"][0]["papers_to_add"] == 2
+
+
+def test_web_of_science_export_with_quoted_titles_previews_and_commits(api: ExplorerAPI) -> None:
+    content = wos_export(*QUOTED_WOS, newline="\r\n")
+    preview = api.client.post(
+        "/collections/imports/preview",
+        files=[("files", ("savedrecs.txt", content))],
+        data={"new_collection_name": "Night shifts"},
+    )
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert (body["files"][0]["format"], body["files"][0]["records_skipped"]) == ("tsv", 0)
+    assert [item["title"] for item in body["candidates"]] == [item["TI"] for item in QUOTED_WOS]
+    assert body["totals"]["papers_to_add"] == 3 and body["can_commit"]
+    committed = api.client.post("/collections/imports", json={"draft_id": body["draft_id"]})
+    assert committed.status_code == 201, committed.text
+    first = committed.json()["record"]["papers"][0]["document_id"]
+    assert rows(api, "SELECT title FROM documents WHERE document_id = ?", first) == [
+        (QUOTED_WOS[0]["TI"],)
+    ]
 
 
 def test_json_preview_accepts_text_content_for_an_existing_collection(api: ExplorerAPI) -> None:

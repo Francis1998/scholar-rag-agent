@@ -1,8 +1,9 @@
 """Dependency-free, defensive parsers for exported reference libraries.
 
 Reads the files a systematic review starts from: RIS (PubMed, Embase, Scopus, Web of
-Science, Zotero, Mendeley, EndNote), PubMed MEDLINE/NBIB, CSL-JSON (Zotero) and
-ASReview-style CSV/TSV. Parsing is pure and offline: no network, models or storage.
+Science, Zotero, Mendeley, EndNote), PubMed MEDLINE/NBIB, CSL-JSON (Zotero),
+ASReview-style CSV/TSV and Web of Science tab-delimited exports. Parsing is pure and
+offline: no network, models or storage.
 Malformed or untitled records are reported with their record index and line number and
 skipped; only a file that cannot be read at all fails as a whole.
 """
@@ -56,6 +57,12 @@ _PMID_IN_TEXT = re.compile(r"\bPMID\s*[:\-]\s*([0-9]{1,9})\b", re.IGNORECASE)
 _PUBMED_URL = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/([0-9]{1,9})(?:[/?#]|$)", re.IGNORECASE)
 _RIS_TAG = re.compile(r"^([A-Z][A-Z0-9])[ ]{1,2}-(?:[ ]+(.*?))?\s*$")
 _MEDLINE_TAG = re.compile(r"^([A-Z][A-Z0-9]{0,3})[ ]*-(?: (.*?))?\s*$")
+_WOS_TAG = re.compile(r"[A-Z][A-Z0-9]")
+# Possessive quantifiers keep no backtracking state, so long cells scan in constant memory.
+_QUOTED = r'"([^"]*+(?:""[^"]*+)*+)"'
+_SPREADSHEET_QUOTED = re.compile(_QUOTED)
+_QUOTED_FIELD = re.compile(rf"{_QUOTED}(?![^\t\r\n])")
+_CELL_QUOTE = re.compile(r'(?<![^\t\r\n])"')
 
 
 class ReferenceFileError(ValueError):
@@ -631,9 +638,20 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     def parse(text: str) -> Iterator[_Raw]:
         first = next((line for line in _LINES.split(text) if line.strip()), "")
         chosen = delimiter or (";" if first.count(";") > first.count(",") else ",")
+        if chosen == "\t" and _web_of_science_header(first):
+            yield from _rows(
+                _web_of_science_rows(text),
+                tab_delimited=True,
+                split_spans=_split_quoted_spans(text),
+            )
+            return
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=chosen, strict=True)
         try:
-            yield from _rows(reader, tab_delimited=chosen == "\t")
+            yield from _rows(
+                ((reader.line_num, row) for row in reader),
+                tab_delimited=chosen == "\t",
+                split_spans=iter(()),
+            )
         except csv.Error as exc:
             raise ReferenceFileError(
                 "invalid_reference_file",
@@ -644,12 +662,79 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     return parse
 
 
-def _rows(reader: Iterator[list[str]], *, tab_delimited: bool) -> Iterator[_Raw]:
+def _web_of_science_header(line: str) -> bool:
+    """A Web of Science tab-delimited header: two-character field tags, ``PT`` first."""
+    tags = [tag.strip() for tag in line.strip().split("\t")]
+    return tags[0] == "PT" and all(_WOS_TAG.fullmatch(tag) for tag in tags)
+
+
+def _spreadsheet_cell(cell: str) -> str:
+    """Unwrap a cell a spreadsheet re-saved in quotation marks; any other quote is text."""
+    match = _SPREADSHEET_QUOTED.fullmatch(cell)
+    return match.group(1).replace('""', '"') if match else cell
+
+
+def _web_of_science_rows(text: str) -> Iterator[tuple[int, list[str]]]:
+    """Number each line and split it on tabs: Web of Science never quotes a cell.
+
+    Spreadsheet-quoted cells are unwrapped before the csv module's field size limit is
+    applied, as it applies to the text of a quoted CSV field; the limit is only read.
+    """
+    limit = csv.field_size_limit()
+    for number, line in enumerate(io.StringIO(text, newline=""), 1):
+        row = [_spreadsheet_cell(cell) for cell in line.rstrip("\r\n").split("\t")]
+        if any(len(cell) > limit for cell in row):
+            raise ReferenceFileError(
+                "invalid_reference_file",
+                f"The table is malformed near line {number}: a cell exceeds {limit} "
+                "characters. Nothing was imported.",
+            )
+        yield number, row
+
+
+def _split_quoted_spans(text: str) -> Iterator[tuple[int, int]]:
+    """Yield, in file order, line spans that quotation marks may enclose a tab or line break in.
+
+    A quotation mark starting a cell and the first later one ending a cell (inner ones
+    doubled) may be a spreadsheet-quoted cell holding a tab or line break, or stray
+    quotation marks; Web of Science writes neither, and the fields of the lines spanned
+    cannot be aligned, even when empty final columns make the field count fit. Every
+    quotation mark starting a cell is tried, and overlapping spans are merged.
+    """
+    line, position = 1, 0
+    current: tuple[int, int] | None = None
+    for opening in _CELL_QUOTE.finditer(text):
+        start = opening.start()
+        line += sum(1 for _ in _LINES.finditer(text, position, start))
+        position = start
+        match = _QUOTED_FIELD.match(text, start)
+        if match is None:
+            continue
+        inner = sum(1 for _ in _LINES.finditer(text, start, match.end()))
+        if not inner and text.find("\t", start, match.end()) < 0:
+            continue
+        if current is not None and line <= current[1]:
+            current = (current[0], max(current[1], line + inner))
+            continue
+        if current is not None:
+            yield current
+        current = (line, line + inner)
+    if current is not None:
+        yield current
+
+
+def _rows(
+    rows: Iterator[tuple[int, list[str]]],
+    *,
+    tab_delimited: bool,
+    split_spans: Iterator[tuple[int, int]],
+) -> Iterator[_Raw]:
+    """Validate table rows given with the number of the last line each one ends on."""
     header: list[str] | None = None
     previous = 0
     index = 0
-    for row in reader:
-        line_num = getattr(reader, "line_num", 0)
+    span = next(split_spans, None)
+    for line_num, row in rows:
         start, previous = previous + 1, line_num
         if not any(cell.strip() for cell in row):
             continue
@@ -673,6 +758,19 @@ def _rows(reader: Iterator[list[str]], *, tab_delimited: bool) -> Iterator[_Raw]
             continue
         index += 1
         raw = _Raw(index, start)
+        while span is not None and span[1] < start:
+            span = next(split_spans, None)
+        if span is not None and span[0] <= start:
+            first, last = span
+            lines = f"line {first}" if first == last else f"lines {first}-{last}"
+            raw.problem = (
+                "column_count_mismatch",
+                f"Quotation marks on {lines}, one starting a cell and one ending a later cell, "
+                "enclose a tab or line break, which no Web of Science cell holds, so the "
+                "fields cannot be aligned; fix those quotation marks or re-export the file.",
+            )
+            yield raw
+            continue
         extra = row[len(header) :]
         if tab_delimited and extra and not any(cell.strip() for cell in extra):
             # Web of Science ends every data row, but not its header, with a tab.

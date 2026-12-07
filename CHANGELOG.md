@@ -361,6 +361,18 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - DOAJ ingestion connector (`ingestion/doaj.py`) that queries the DOAJ public `search/articles` endpoint by keyword and normalizes each `bibjson` article (title, abstract, DOI, year, full-text link) into a `Document`. It adds an eighth scholarly source that guarantees a freely readable open access full text alongside PDF, arXiv, Semantic Scholar, OpenAlex, PubMed, Crossref, and Europe PMC.
 
 ### Fixed
+- Reference import (`parse_reference_file`, `POST /collections/imports/preview`) failed a
+  whole Web of Science tab-delimited export as `invalid_reference_file` ("The table is
+  malformed near line 2: quoting or field size") when any title or other field started
+  with a quotation mark, such as a title that opens with a quoted phrase: the table
+  reader treated it as CSV quoting, but Web of Science never quotes a cell. A
+  tab-delimited file whose header is Web of Science field tags (`PT` first, then
+  two-character tags) is now split on tabs only, keeping quotation marks as text; a cell
+  a spreadsheet re-saved wholly in quotation marks is still unwrapped, rows are single
+  lines (every line that a cell-starting and a later cell-ending quotation mark enclose a
+  tab or line break across is reported as `column_count_mismatch`, even when empty final
+  columns make the field count fit, and is never merged), and comma-, semicolon- and
+  other tab-delimited files keep CSV quoting.
 - Reference import (`parse_reference_file`, `POST /collections/imports/preview`) skipped
   every record of a Web of Science tab-delimited export as `column_count_mismatch`
   ("The row has 60 fields; the header has 59."): Web of Science ends each data row, but
