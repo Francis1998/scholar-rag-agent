@@ -102,6 +102,9 @@ _FAILURES = {
         "checked against them. Remove those overrides or turn blind mode off through the "
         "screening protocol."
     ),
+    "invalid_prisma_inputs": (
+        "Saved screening data could not be read consistently. Nothing was drawn or repaired."
+    ),
     "prisma_import_history_too_large": "Too many saved imports for one diagram.",
     "prisma_flow_too_large": "The complete rendering exceeds its byte limit.",
     "html_page_too_large": "The complete escaped page exceeds 1 MiB. No partial page is shown.",
@@ -243,7 +246,7 @@ def _fragments(flow: PrismaFlow, options: _PrismaOpen, root_path: str) -> Iterat
                 {
                     "collection_revision": flow.collection_revision,
                     "format": format,
-                    "overrides": options.overrides or None,
+                    "overrides": options.overrides.strip() or None,
                 },
             ),
             label,
@@ -327,7 +330,7 @@ async def explore_prisma_flow(request: Request) -> Response:
         return await run_in_threadpool(_prisma_page, container, options, root_path)
     except CollectionError as exc:
         retry = None
-        if options is not None and options.overrides:
+        if options is not None and options.overrides.strip():
             retry = _url(
                 root_path + PATH,
                 {

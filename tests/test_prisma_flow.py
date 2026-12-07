@@ -978,5 +978,7 @@ def test_explorer_page_explains_failures_without_echoing_input(scenario: Scenari
         ({"collection_id": "col_" + "0" * 32, "collection_revision": 1}, 404),
     ):
         assert scenario.client.get("/explore/prisma-flow", params=params).status_code == status
+    blank = scenario.client.get("/explore/prisma-flow", params={**base, "overrides": "  \r\n"})
+    assert blank.status_code == 200 and "overrides=" not in blank.text.split("<figure")[0]
     posted = scenario.client.post("/explore/prisma-flow", params=base)
     assert posted.status_code == 405 and posted.headers["allow"] == "GET"

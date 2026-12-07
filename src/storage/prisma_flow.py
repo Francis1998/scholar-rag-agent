@@ -1080,21 +1080,24 @@ def read_prisma_inputs(
                 (collection.collection_id, collection.collection_id),
             ).fetchone()[0]
         )
-        outcomes = (
-            _team(screening, connection, collection)
-            if team
-            else _single_reviewer(screening, connection, collection)
-        )
-        source_types = _source_types(connection, collection)
-    try:
-        return PrismaInputs(
-            collection=collection,
-            imports=imports,
-            member_source_types=source_types,
-            screening=outcomes,
-        )
-    except ValidationError as exc:
-        raise _invalid_import() from exc
+        try:
+            outcomes = (
+                _team(screening, connection, collection)
+                if team
+                else _single_reviewer(screening, connection, collection)
+            )
+            return PrismaInputs(
+                collection=collection,
+                imports=imports,
+                member_source_types=_source_types(connection, collection),
+                screening=outcomes,
+            )
+        except ValidationError as exc:
+            raise CollectionError(
+                "invalid_prisma_inputs",
+                "Saved screening data could not be read consistently; nothing was drawn.",
+                409,
+            ) from exc
 
 
 OVERRIDES_HELP = (

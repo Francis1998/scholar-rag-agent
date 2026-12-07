@@ -278,7 +278,7 @@ and `Content-Security-Policy: default-src 'none'; sandbox`.
 | 405 | `prisma_flow_method_not_allowed` | Not GET (`Allow: GET`) |
 | 409 | `collection_revision_conflict` | The collection changed; reread its revision |
 | 409 | `screening_blind_mode_on` | Blind mode is on and you asked for `csv` or supplied full-text counts |
-| 409 | `invalid_reference_import_record`, `invalid_screening_record`, `invalid_reviewer_screening_record`, `collection_documents_missing` | Saved data is invalid; nothing is repaired |
+| 409 | `invalid_reference_import_record`, `invalid_screening_record`, `invalid_reviewer_screening_record`, `invalid_prisma_inputs`, `collection_documents_missing` | Saved data is invalid or inconsistent; nothing is repaired |
 | 413 | `prisma_import_history_too_large`, `prisma_flow_too_large` | More than 1,000 imports, or a rendering over 1 MiB |
 | 422 | `invalid_prisma_flow_request` | Invalid collection ID, revision, format or query parameters |
 | 422 | `invalid_prisma_overrides` | Overrides are not valid JSON in the documented shape, name an unknown source or repeat a reason |
