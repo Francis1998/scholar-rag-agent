@@ -5,7 +5,7 @@ text at the given Unicode code-point offsets, checked on every write against the
 SHA-256 the record pins. Nothing is normalized, trimmed, fuzzy-matched or relocated.
 Model suggestions are kept apart from human values until a named extractor accepts them,
 and double extraction stays blind until every started record for a paper is complete.
-Five additive tables are created at startup; existing screening or corpus data is never
+Four additive tables are created at startup; existing screening or corpus data is never
 moved, copied or rewritten.
 """
 
@@ -127,12 +127,6 @@ _VALUE_SOURCES: dict[str, Literal["consensus", "agreement", "single_extraction"]
 _DATE = re.compile(r"[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?")
 _IDENTITY = TypeAdapter(ContextDocumentIdentity)
 _NAMED = TypeAdapter(NamedReviewer)
-_TABLES = (
-    "data_extraction_forms",
-    "data_extraction_records",
-    "data_extraction_consensus",
-    "data_extraction_events",
-)
 
 
 def _unicode(value: str) -> str:
@@ -1645,7 +1639,8 @@ class SQLiteDataExtraction:
             paper = _paper(connection, identifier)
             for record in state.complete:
                 _checked(record, paper)
-        assert state.form is not None
+        if state.form is None:
+            raise _invalid_record()
         return ExtractionComparison(
             collection_id=collection.collection_id,
             document_id=identifier,
@@ -1709,7 +1704,9 @@ class SQLiteDataExtraction:
                     "The paper's stored text changed after extraction; extractors must re-save "
                     "their records first.",
                 )
-            assert state.form is not None
+            form = state.form
+            if form is None:
+                raise _invalid_record()
             by_extractor = {record.extractor: record for record in state.complete}
             values: dict[str, ExtractedValue] = {}
             for comparison in state.fields:
@@ -1727,9 +1724,9 @@ class SQLiteDataExtraction:
                         )
                     chosen = by_extractor[choice.adopt].values.get(key)
                 else:
-                    assert choice.value is not None
-                    field = state.form.field(key)
-                    assert field is not None
+                    field = form.field(key)
+                    if choice.value is None or field is None:
+                        raise _invalid_record()
                     if choice.value.status == "reported":
                         _typed_value(field, choice.value.value)
                     _verify_quotes(key, paper.text, choice.value.quotes)
@@ -1741,7 +1738,7 @@ class SQLiteDataExtraction:
                 document_id=identifier,
                 revision=1 if previous is None else previous.revision + 1,
                 resolver=payload.resolver,
-                form_version=state.form.version,
+                form_version=form.version,
                 source_text_sha256=paper.digest,
                 basis=state.basis,
                 values=values,

@@ -287,15 +287,14 @@ def _comparison(comparison: ExtractionComparison) -> Iterator[str]:
             yield from _value(key, consensus.values.get(key), "consensus-value")
 
 
-def _paper(container: AppContainer, selection: _Selection, root_path: str) -> Iterator[str]:
-    assert selection.document_id is not None
+def _paper(
+    container: AppContainer, selection: _Selection, document_id: str, root_path: str
+) -> Iterator[str]:
     store = container.data_extraction
     overview = store.overview(
         selection.collection_id, collection_revision=selection.collection_revision
     )
-    paper = next(
-        (item for item in overview.papers if item.document_id == selection.document_id), None
-    )
+    paper = next((item for item in overview.papers if item.document_id == document_id), None)
     if paper is None:
         raise CollectionError(
             "extraction_document_not_member", "The document is not a current member.", 422
@@ -314,16 +313,14 @@ def _paper(container: AppContainer, selection: _Selection, root_path: str) -> It
     ]
     if selection.extractor is not None:
         try:
-            view = store.record(
-                selection.collection_id, selection.document_id, extractor=selection.extractor
-            )
+            view = store.record(selection.collection_id, document_id, extractor=selection.extractor)
             parts.extend(_record(view))
         except CollectionError as exc:
             if exc.code != "extraction_record_not_found":
                 raise
             parts.append('<p id="no-record">This extractor has no record for this paper.</p>')
     try:
-        parts.extend(_comparison(store.comparison(selection.collection_id, selection.document_id)))
+        parts.extend(_comparison(store.comparison(selection.collection_id, document_id)))
     except CollectionError as exc:
         if exc.code not in ("extraction_comparison_hidden", "extraction_form_versions_differ"):
             raise
@@ -333,9 +330,8 @@ def _paper(container: AppContainer, selection: _Selection, root_path: str) -> It
 
 def _load(container: AppContainer, selection: _Selection, root_path: str) -> HTMLResponse:
     if selection.document_id is not None:
-        return _page(
-            "Paper data extraction", _paper(container, selection, root_path), extraction=True
-        )
+        fragments = _paper(container, selection, selection.document_id, root_path)
+        return _page("Paper data extraction", fragments, extraction=True)
     if selection.extractor is not None:
         raise ValueError("An extractor label needs a document_id.")
     overview = container.data_extraction.overview(
