@@ -360,6 +360,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - DOAJ ingestion connector (`ingestion/doaj.py`) that queries the DOAJ public `search/articles` endpoint by keyword and normalizes each `bibjson` article (title, abstract, DOI, year, full-text link) into a `Document`. It adds an eighth scholarly source that guarantees a freely readable open access full text alongside PDF, arXiv, Semantic Scholar, OpenAlex, PubMed, Crossref, and Europe PMC.
 
 ### Fixed
+- Reference import (`parse_reference_file`, `POST /collections/imports/preview`) skipped
+  every record of a Web of Science tab-delimited export as `column_count_mismatch`
+  ("The row has 60 fields; the header has 59."): Web of Science ends each data row, but
+  not its header row, with a tab, so the preview read 0 papers to add and could not
+  commit a documented import format. Empty cells after the last header column of a
+  tab-delimited file are now ignored; a non-empty extra cell is still skipped as
+  `column_count_mismatch`, and comma- and semicolon-separated files keep the exact
+  field-count check.
 - The Crossref connector (`CrossrefConnector.search`) stored work titles
   verbatim, including the inline face markup publishers deposit (`<i>`, `<sub>`,
   `<sup>`, often wrapped across lines) and entity-encoded characters such as

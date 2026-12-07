@@ -633,7 +633,7 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
         chosen = delimiter or (";" if first.count(";") > first.count(",") else ",")
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=chosen, strict=True)
         try:
-            yield from _rows(reader)
+            yield from _rows(reader, tab_delimited=chosen == "\t")
         except csv.Error as exc:
             raise ReferenceFileError(
                 "invalid_reference_file",
@@ -644,7 +644,7 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     return parse
 
 
-def _rows(reader: Iterator[list[str]]) -> Iterator[_Raw]:
+def _rows(reader: Iterator[list[str]], *, tab_delimited: bool) -> Iterator[_Raw]:
     header: list[str] | None = None
     previous = 0
     index = 0
@@ -673,6 +673,10 @@ def _rows(reader: Iterator[list[str]]) -> Iterator[_Raw]:
             continue
         index += 1
         raw = _Raw(index, start)
+        extra = row[len(header) :]
+        if tab_delimited and extra and not any(cell.strip() for cell in extra):
+            # Web of Science ends every data row, but not its header, with a tab.
+            row = row[: len(header)]
         if len(row) != len(header):
             raw.problem = (
                 "column_count_mismatch",
