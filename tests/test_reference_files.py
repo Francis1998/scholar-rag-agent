@@ -177,6 +177,28 @@ def test_csv_reports_label_columns_and_multiline_cells() -> None:
     assert (first.label, second.label) == ("included", "excluded")
 
 
+def test_tab_delimited_rows_ignore_only_empty_cells_beyond_the_header() -> None:
+    # Web of Science ends every data row, but not its header, with a tab.
+    content = (
+        b"PT\tAU\tTI\tPY\tDI\tUT\n"
+        b"J\tRoe, R\tSleep and mood in hospital nurses\t2015\t10.5555/roe.2015\tWOS:1\t\n"
+        b"J\tDoe, J\tShift work and sleep in nurses\t2016\t\tWOS:2\t \t\n"
+        b"J\tLee, K\tNight shifts and sleep debt\t2017\t\tWOS:3\tstray\n"
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert parsed.format == "tsv"
+    assert [(record.title, record.year, record.doi) for record in parsed.records] == [
+        ("Sleep and mood in hospital nurses", "2015", "10.5555/roe.2015"),
+        ("Shift work and sleep in nurses", "2016", ""),
+    ]
+    assert [(item.record_index, item.line, item.reason) for item in parsed.skipped] == [
+        (3, 4, "column_count_mismatch")
+    ]
+    # Comma-separated rows stay strict: an unquoted comma also adds a trailing field.
+    table = parse("x.csv", b"title,year\nSleep and mood in hospital nurses,2015,\n")
+    assert [item.reason for item in table.skipped] == ["column_count_mismatch"]
+
+
 @pytest.mark.parametrize(
     ("name", "content", "chosen", "code"),
     [

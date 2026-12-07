@@ -215,7 +215,9 @@ as are quoted multi-line cells and Excel's UTF-8 BOM.
 Label values `1`, `true`, `yes`, `included`, `include` or `relevant` count as included;
 `0`, `false`, `no`, `excluded`, `exclude` or `irrelevant` as excluded; anything else as
 unlabelled. A row whose field count differs from the header is skipped as
-`column_count_mismatch`; a missing title column or repeated header name fails the file.
+`column_count_mismatch`, except that empty cells after the last header column of a
+tab-delimited file are ignored (Web of Science ends every data row, but not its header,
+with a tab); a missing title column or repeated header name fails the file.
 
 ## Exporting from common tools
 
