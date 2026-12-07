@@ -537,7 +537,7 @@ and the file and record of every added paper.
 | `missing_title` for many CSV rows | The title column has another name; rename it to `title` |
 | `reference_columns_invalid` | No title column, or a repeated header name |
 | `column_count_mismatch` | An unquoted delimiter inside a cell; re-export with quoting |
-| `invalid_reference_file`: "The table is malformed near line N" | A CSV cell, or a cell of a tab-delimited file that is not a Web of Science export, starts with a quotation mark but is not properly quoted (for example `"Quoted" phrase` or an unclosed quote), or a cell exceeds the field size limit; wrap such cells in quotation marks with inner ones doubled, or re-export with quoting |
+| `invalid_reference_file`: "The table is malformed near line N" | A CSV cell, or a cell of a tab-delimited file that is not a Web of Science export, starts with a quotation mark but is not properly quoted (for example `"Quoted" phrase` or an unclosed quote): wrap such cells in quotation marks with inner ones doubled, or re-export with quoting. In any table, including Web of Science exports, it also means one cell's text exceeds Python's CSV field size limit (131,072 characters by default; wrapping quotation marks are not counted), for example a very long cited-references column: export without it |
 | `nothing_new` on re-import | Every record is already a member (see `previously_imported`); this is the idempotency guarantee |
 | `capacity_exceeded` | Split the export, or import into several collections |
 | `collection_revision_conflict` on commit | The collection changed after the preview; preview again |

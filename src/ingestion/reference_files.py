@@ -636,19 +636,19 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     def parse(text: str) -> Iterator[_Raw]:
         first = next((line for line in _LINES.split(text) if line.strip()), "")
         chosen = delimiter or (";" if first.count(";") > first.count(",") else ",")
-        web_of_science = chosen == "\t" and _web_of_science_header(first)
-        reader = csv.reader(
-            io.StringIO(text, newline=""),
-            delimiter=chosen,
-            quoting=csv.QUOTE_NONE if web_of_science else csv.QUOTE_MINIMAL,
-            strict=True,
-        )
+        if chosen == "\t" and _web_of_science_header(first):
+            yield from _rows(
+                _web_of_science_rows(text),
+                tab_delimited=True,
+                split_spans=_split_quoted_spans(text),
+            )
+            return
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=chosen, strict=True)
         try:
             yield from _rows(
-                reader,
+                ((reader.line_num, row) for row in reader),
                 tab_delimited=chosen == "\t",
-                web_of_science=web_of_science,
-                split_spans=_split_quoted_spans(text) if web_of_science else iter(()),
+                split_spans=iter(()),
             )
         except csv.Error as exc:
             raise ReferenceFileError(
@@ -672,6 +672,24 @@ def _spreadsheet_cell(cell: str) -> str:
     return match.group(1).replace('""', '"') if match else cell
 
 
+def _web_of_science_rows(text: str) -> Iterator[tuple[int, list[str]]]:
+    """Number each line and split it on tabs: Web of Science never quotes a cell.
+
+    Spreadsheet-quoted cells are unwrapped before the csv module's field size limit is
+    applied, as it applies to the text of a quoted CSV field; the limit is only read.
+    """
+    limit = csv.field_size_limit()
+    for number, line in enumerate(io.StringIO(text, newline=""), 1):
+        row = [_spreadsheet_cell(cell) for cell in line.rstrip("\r\n").split("\t")]
+        if any(len(cell) > limit for cell in row):
+            raise ReferenceFileError(
+                "invalid_reference_file",
+                f"The table is malformed near line {number}: a cell exceeds {limit} "
+                "characters. Nothing was imported.",
+            )
+        yield number, row
+
+
 def _split_quoted_spans(text: str) -> Iterator[tuple[int, int]]:
     """Yield, in file order, the line spans of quoted cells that hold a tab or line break.
 
@@ -689,22 +707,18 @@ def _split_quoted_spans(text: str) -> Iterator[tuple[int, int]]:
 
 
 def _rows(
-    reader: Iterator[list[str]],
+    rows: Iterator[tuple[int, list[str]]],
     *,
     tab_delimited: bool,
-    web_of_science: bool,
     split_spans: Iterator[tuple[int, int]],
 ) -> Iterator[_Raw]:
+    """Validate table rows given with the number of the last line each one ends on."""
     header: list[str] | None = None
     previous = 0
     index = 0
     span = next(split_spans, None)
-    for row in reader:
-        line_num = getattr(reader, "line_num", 0)
+    for line_num, row in rows:
         start, previous = previous + 1, line_num
-        if web_of_science:
-            # Read unquoted (Web of Science never quotes); unwrap only spreadsheet-quoted cells.
-            row = [_spreadsheet_cell(cell) for cell in row]
         if not any(cell.strip() for cell in row):
             continue
         if header is None:
