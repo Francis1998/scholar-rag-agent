@@ -307,6 +307,28 @@ def test_web_of_science_rows_never_span_lines_or_merge_cells() -> None:
     assert [(record.record_index, record.line) for record in parsed.records] == [(4, 5)]
 
 
+def test_web_of_science_split_quoted_cells_are_reported_even_when_the_count_fits() -> None:
+    # Empty final columns (and the trailing tab) let a split row pass the field count.
+    content = (
+        b"PT\tTI\tAB\tPY\tPM\n"
+        b'J\tNight shifts and sleep debt\t"Background\tMethods"\t2022\t\n'
+        b'J\tShift work and sleep in nurses\t"Background\tMethods"\t2016\t\t\n'
+        b'J\t"Caffeine and\nsleep in nurses"\tBackground.\t2017\t\t\n'
+        b"J\tLight exposure before bed and melatonin\t\t2018\t\t\n"
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert [(item.record_index, item.line, item.reason) for item in parsed.skipped] == [
+        (1, 2, "column_count_mismatch"),
+        (2, 3, "column_count_mismatch"),
+        (3, 4, "column_count_mismatch"),
+        (4, 5, "column_count_mismatch"),
+    ]
+    assert "lines 4-5" in parsed.skipped[2].message
+    assert [(record.line, record.title, record.pmid) for record in parsed.records] == [
+        (6, "Light exposure before bed and melatonin", "")
+    ]
+
+
 def test_other_tab_delimited_files_keep_quoted_cells() -> None:
     content = (
         b"title\tabstract\tauthors\tincluded\n"
