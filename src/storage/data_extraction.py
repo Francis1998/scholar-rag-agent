@@ -104,7 +104,6 @@ ExtractionEventType = Literal[
 ]
 DropReason = Literal[
     "unknown_field",
-    "duplicate_field",
     "invalid_value",
     "quote_not_found",
     "quote_ambiguous",
@@ -647,8 +646,8 @@ def _typed_value(field: ExtractionField, value: ScalarValue) -> None:
         if (
             isinstance(value, bool)
             or not isinstance(value, int | float)
-            or not math.isfinite(value)
             or abs(value) > 1e300
+            or not math.isfinite(value)
         ):
             raise _invalid_value(field.key, "expected a finite JSON number.")
     elif field.type == "integer":

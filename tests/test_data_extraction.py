@@ -332,6 +332,8 @@ def test_pinned_digest_detects_changed_text_and_rechecks_quotes(team: Team) -> N
         ("effect", False),
         ("effect", float("nan")),
         ("effect", float("inf")),
+        ("effect", 10**400),
+        ("effect", -(10**301)),
         ("design", "RCT"),
         ("design", 1),
         ("blinded", "yes"),

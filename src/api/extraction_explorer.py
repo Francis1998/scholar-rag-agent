@@ -1,5 +1,6 @@
 """Native, read-only browser pages for data extraction: form, progress, comparisons, table."""
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from typing import Annotated
@@ -230,7 +231,8 @@ def _value(key: str, value: ExtractedValue | SuggestedValue | None, css: str) ->
     if value.status == "not_reported":
         yield "<strong>not reported</strong>"
     else:
-        yield f"<strong>{_escaped(str(value.value))}</strong>"
+        shown = value.value if isinstance(value.value, str) else json.dumps(value.value)
+        yield f"<strong>{_escaped(shown)}</strong>"
     if isinstance(value, ExtractedValue) and value.origin == "llm_suggestion":
         yield f" (model suggestion accepted by <code>{_escaped(value.accepted_by or '')}</code>)"
     if isinstance(value, SuggestedValue):
