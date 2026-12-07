@@ -51,6 +51,9 @@ more reviewers can also [screen the same collection blind under pseudonymous lab
 resolve conflicts and report Cohen's kappa](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
 Then [draw the PRISMA 2020 flow diagram](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) from those
 imports and the resolved screening decisions.
+After screening, [extract data from the included studies](docs/guides/DATA_EXTRACTION_GUIDE.md)
+with a versioned form, values backed by verbatim quotes, double extraction with consensus
+and a CSV evidence table.
 
 | What you can do | Integrated path | Next guide |
 | --- | --- | --- |
@@ -72,6 +75,7 @@ imports and the resolved screening decisions.
 | Screen the most likely relevant papers first | Opt in to a local TF-IDF + Naive Bayes order of still-pending members, learned from your current includes/excludes, with per-paper scores and contributing terms; it never decides | [Screening prioritization: browser/API/Python guide, simulation and executed GIF](docs/guides/SCREENING_PRIORITIZATION_GUIDE.md) |
 | Decide when it is reasonably safe to stop screening | Check consecutive excludes, a SAFE-style checkpoint and buscar's exact hypergeometric test of "recall < target" on a seeded random sample of the unscreened rest; advisory only, it never excludes or stops | [Screening stopping rules: browser/API/Python guide, worked numbers and executed GIF](docs/guides/SCREENING_STOPPING_RULES_GUIDE.md) |
 | Screen with two independent, blind reviewers | Record decisions under pseudonymous labels, stay blind to others until you decide each paper, list conflicts, append resolutions that become final decisions, and report Cohen's kappa with a 95% CI, PABAK and PRISMA-style counts | [Dual-reviewer screening: browser/API/Python guide and executed GIF](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md) |
+| Extract data from included studies into an evidence table | Define a versioned PICO-style form, record typed values that each cite a verbatim quote verified at exact Unicode offsets, accept or reject model suggestions whose fabricated quotes are dropped, compare two blind extractors, record a named consensus and download a spreadsheet-safe CSV/JSON evidence table | [Data extraction: API/Python/browser guide and executed GIF](docs/guides/DATA_EXTRACTION_GUIDE.md) |
 | Inspect how a human screening judgment changed | Read append-only decisions with exact reasons, original timestamps, revisions and an honest legacy boundary through Python/API/native browser pages | [Screening decision history and executed offline illustration](docs/guides/SCREENING_HISTORY_GUIDE.md) |
 | Download complete human screening results | Export every current collection member in one read snapshot as bounded JSON or spreadsheet-safe CSV, including stale and unscreened states | [Screening exports and measured offline demo](docs/guides/SCREENING_EXPORT_GUIDE.md) |
 | Save an auditable human screening progress report | Download complete JSON/literal Markdown with resolved/pending totals and exact exclusion-reason membership, derived from one export without models or writes | [Human progress report: browser/API/Python/portfolio guide and executed illustration](docs/guides/SCREENING_REPORT_GUIDE.md) |
@@ -284,6 +288,31 @@ PRISMA2020 R package and ASReview, and documents every box, override, check and 
 opt-in GIF is a **generated illustration of executed output** plus a browser rendering of
 the demo's SVG; the [measured transcript](docs/assets/prisma-flow.txt) is the text alternative.
 No models, retrieval or network calls are involved.
+
+## Extract data from included studies
+
+[![Executed offline extraction: PICO form, quoted values with a fabricated model quote dropped, blind double extraction resolved by consensus, CSV evidence table](docs/assets/data-extraction.png)](docs/assets/data-extraction.gif)
+
+Define a versioned extraction form per collection (text, number, integer, boolean, enum
+and date fields with units, instructions and required flags; edits append versions and
+saved records keep theirs). Each extractor records typed values for a paper, and every
+reported value cites a quote that must equal the paper's stored text at exact Unicode
+code-point offsets under a pinned SHA-256: no normalization, trimming or fuzzy search, and
+"not reported" is an explicit answer. `POST .../extraction/suggestions/{document_id}` asks
+the routed model (for example GPT-6.2 Sol, Claude Opus 5.5, Gemini 4 Neon or Kimi K3.1 Pro)
+for values with quotes; fabricated or ambiguous quotes are dropped and reported, and the
+rest stay pending until the extractor accepts or rejects each one. Double extraction stays
+blind until every started record is complete, then a named reviewer resolves each
+disagreement. `GET .../extraction/evidence-table` exports one row per included paper as
+JSON or apostrophe-prefixed CSV, and `/explore/collections/extraction` shows the form,
+progress and downloads read-only.
+
+Values are human transcriptions, not verified findings; nothing computes effect sizes.
+The [complete guide](docs/guides/DATA_EXTRACTION_GUIDE.md) compares Covidence, Elicit,
+SRDR+, PaperQA2 and the Cochrane Handbook and documents every endpoint, limit and error.
+The opt-in GIF is a **generated illustration of executed offline output**, not browser
+footage; the [measured transcript](docs/assets/data-extraction.txt) is the text
+alternative.
 
 ## Browse papers and passages without generating
 

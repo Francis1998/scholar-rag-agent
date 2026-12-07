@@ -443,6 +443,27 @@ overrides. Outputs contain names, IDs and reasons; review them before sharing. T
 records what happened, not whether the review is sound. See the
 [PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
 
+### Structured data extraction
+
+Extracted values are human transcriptions of what a paper reports, not verified findings;
+nothing computes effect sizes, pools results or judges risk of bias. Every reported value
+must cite a quote that equals the stored paper text at exact Unicode code-point offsets
+under a pinned SHA-256; mismatches are rejected, never repaired or fuzzy-matched, and a
+changed paper text marks records `source_current: false` instead of re-anchoring them.
+Model suggestions are opt-in per request and **never decide**: unverifiable or ambiguous
+quotes are dropped and reported, survivors stay pending (a record with pending suggestions
+cannot be completed) and enter comparisons, consensus or the evidence table only after a
+named extractor accepts them, with `origin: llm_suggestion` and `accepted_by` kept.
+Paper text leaves the machine only when you request suggestions with provider keys
+configured; the default fake adapter makes no network call and returns no suggestions.
+Double extraction stays blind until every started record for a paper is complete, the
+overview never shows values, and a consensus names its resolver and rationale. The audit
+log stores labels, counts and field keys, never values or quotes; logs record stable
+error codes only. CSV exports apostrophe-prefix every text cell, HTML pages escape every
+stored string, and exports are refused while blind dual screening hides team inclusion.
+There is no authentication: use pseudonymous labels and keep the service on loopback. See
+the [data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md).
+
 ## Read-only collection browser
 
 `/explore/collections` and `/explore/collection` expose existing metadata, not
