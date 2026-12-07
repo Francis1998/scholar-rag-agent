@@ -1,8 +1,9 @@
 """Dependency-free, defensive parsers for exported reference libraries.
 
 Reads the files a systematic review starts from: RIS (PubMed, Embase, Scopus, Web of
-Science, Zotero, Mendeley, EndNote), PubMed MEDLINE/NBIB, CSL-JSON (Zotero) and
-ASReview-style CSV/TSV. Parsing is pure and offline: no network, models or storage.
+Science, Zotero, Mendeley, EndNote), PubMed MEDLINE/NBIB, CSL-JSON (Zotero),
+ASReview-style CSV/TSV and Web of Science tab-delimited exports. Parsing is pure and
+offline: no network, models or storage.
 Malformed or untitled records are reported with their record index and line number and
 skipped; only a file that cannot be read at all fails as a whole.
 """
@@ -56,6 +57,8 @@ _PMID_IN_TEXT = re.compile(r"\bPMID\s*[:\-]\s*([0-9]{1,9})\b", re.IGNORECASE)
 _PUBMED_URL = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/([0-9]{1,9})(?:[/?#]|$)", re.IGNORECASE)
 _RIS_TAG = re.compile(r"^([A-Z][A-Z0-9])[ ]{1,2}-(?:[ ]+(.*?))?\s*$")
 _MEDLINE_TAG = re.compile(r"^([A-Z][A-Z0-9]{0,3})[ ]*-(?: (.*?))?\s*$")
+_WOS_TAG = re.compile(r"[A-Z][A-Z0-9]")
+_SPREADSHEET_QUOTED = re.compile(r'"([^"]*(?:""[^"]*)*)"')
 
 
 class ReferenceFileError(ValueError):
@@ -631,9 +634,15 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     def parse(text: str) -> Iterator[_Raw]:
         first = next((line for line in _LINES.split(text) if line.strip()), "")
         chosen = delimiter or (";" if first.count(";") > first.count(",") else ",")
-        reader = csv.reader(io.StringIO(text, newline=""), delimiter=chosen, strict=True)
+        web_of_science = chosen == "\t" and _web_of_science_header(first)
+        reader = csv.reader(
+            io.StringIO(text, newline=""),
+            delimiter=chosen,
+            quoting=csv.QUOTE_NONE if web_of_science else csv.QUOTE_MINIMAL,
+            strict=True,
+        )
         try:
-            yield from _rows(reader, tab_delimited=chosen == "\t")
+            yield from _rows(reader, tab_delimited=chosen == "\t", web_of_science=web_of_science)
         except csv.Error as exc:
             raise ReferenceFileError(
                 "invalid_reference_file",
@@ -644,13 +653,30 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
     return parse
 
 
-def _rows(reader: Iterator[list[str]], *, tab_delimited: bool) -> Iterator[_Raw]:
+def _web_of_science_header(line: str) -> bool:
+    """A Web of Science tab-delimited header: two-character field tags, ``PT`` first."""
+    tags = [tag.strip() for tag in line.strip().split("\t")]
+    return tags[0] == "PT" and all(_WOS_TAG.fullmatch(tag) for tag in tags)
+
+
+def _spreadsheet_cell(cell: str) -> str:
+    """Unwrap a cell a spreadsheet re-saved in quotation marks; any other quote is text."""
+    match = _SPREADSHEET_QUOTED.fullmatch(cell)
+    return match.group(1).replace('""', '"') if match else cell
+
+
+def _rows(
+    reader: Iterator[list[str]], *, tab_delimited: bool, web_of_science: bool
+) -> Iterator[_Raw]:
     header: list[str] | None = None
     previous = 0
     index = 0
     for row in reader:
         line_num = getattr(reader, "line_num", 0)
         start, previous = previous + 1, line_num
+        if web_of_science:
+            # Read unquoted (Web of Science never quotes); unwrap only spreadsheet-quoted cells.
+            row = [_spreadsheet_cell(cell) for cell in row]
         if not any(cell.strip() for cell in row):
             continue
         if header is None:

@@ -197,7 +197,8 @@ as `not_an_object`.
 Column names are matched case-insensitively after trimming, in this priority order (the
 names ASReview LAB documents, plus common Zotero, Scopus and Web of Science headers).
 Comma, semicolon (when the header has more `;` than `,`) and tab delimiters are supported,
-as are quoted multi-line cells and Excel's UTF-8 BOM.
+as are quoted multi-line cells (except in Web of Science files, below) and Excel's UTF-8
+BOM.
 
 | Paper field | Column names |
 | --- | --- |
@@ -219,13 +220,26 @@ unlabelled. A row whose field count differs from the header is skipped as
 tab-delimited file are ignored (Web of Science ends every data row, but not its header,
 with a tab); a missing title column or repeated header name fails the file.
 
+**Web of Science tab-delimited files.** Web of Science never quotes a cell, so a
+tab-delimited file whose header row is Web of Science field tags (`PT` first, then
+two-character tags such as `AU`, `TI`, `SO` and `UT`) is split on tabs only: a quotation
+mark at the start, middle or end of a cell, or a cell that is only `"`, is kept as text,
+and a title that opens with a quoted phrase imports intact instead of failing the whole
+file. A cell that is entirely wrapped in quotation marks, with any inner ones doubled (as
+a spreadsheet writes when it re-saves the export), is unwrapped as before, so a title
+that is itself one complete quotation also loses its outer quotation marks. Web of
+Science writes no tab or line break inside a cell: if an edited file has one, the row
+is split there and each part is reported as `column_count_mismatch` rather than merged
+with the records after it. Other tab-delimited files (for example ASReview LAB exports)
+keep CSV quoting, including quoted multi-line cells.
+
 ## Exporting from common tools
 
 | Source | Export | Format to expect |
 | --- | --- | --- |
 | PubMed | Select results, **Send to > Citation manager** | MEDLINE/NBIB |
 | Embase, Ovid, Scopus, ScienceDirect, IEEE Xplore | Export as RIS | RIS |
-| Web of Science | Export as RIS, or as a tab-delimited file with the full record and abstract | RIS, or TSV with its field-tag columns (`TI`, `AB`, `AF`/`AU`, `PY`, `DI`, `PM`, `SO`); its own plain-text format is not supported |
+| Web of Science | Export as RIS, or as a tab-delimited file with the full record and abstract | RIS, or TSV with its field-tag columns (`TI`, `AB`, `AF`/`AU`, `PY`, `DI`, `PM`, `SO`), read without quote processing; its own plain-text format is not supported |
 | Zotero | Select items, **Export Items...** and choose CSL JSON or RIS | CSL-JSON or RIS |
 | Mendeley | **Export > RIS** | RIS |
 | EndNote | **File > Export** with the RefMan (RIS) output style | RIS |
@@ -521,6 +535,7 @@ and the file and record of every added paper.
 | `missing_title` for many CSV rows | The title column has another name; rename it to `title` |
 | `reference_columns_invalid` | No title column, or a repeated header name |
 | `column_count_mismatch` | An unquoted delimiter inside a cell; re-export with quoting |
+| `invalid_reference_file`: "The table is malformed near line N" | A CSV cell, or a cell of a tab-delimited file that is not a Web of Science export, starts with a quotation mark but is not properly quoted (for example `"Quoted" phrase` or an unclosed quote), or a cell exceeds the field size limit; wrap such cells in quotation marks with inner ones doubled, or re-export with quoting |
 | `nothing_new` on re-import | Every record is already a member (see `previously_imported`); this is the idempotency guarantee |
 | `capacity_exceeded` | Split the export, or import into several collections |
 | `collection_revision_conflict` on commit | The collection changed after the preview; preview again |
