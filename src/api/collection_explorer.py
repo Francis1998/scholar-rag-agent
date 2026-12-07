@@ -537,6 +537,17 @@ def _detail(snapshot: ScreeningExport, options: _CollectionReturn, root_path: st
         ),
         "Import more references into this collection",
     )
+    yield _link(
+        "data-extraction",
+        _url(
+            root_path + "/explore/collections/extraction",
+            {
+                "collection_id": snapshot.collection_id,
+                "collection_revision": snapshot.collection_revision,
+            },
+        ),
+        "Extract data from included studies (form, progress, evidence table)",
+    )
     yield (
         f"<p>Collection revision: {snapshot.collection_revision}; "
         f"current members: {snapshot.total_documents}. "
