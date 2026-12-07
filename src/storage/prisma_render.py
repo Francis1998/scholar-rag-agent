@@ -107,11 +107,27 @@ def _source_lines(flow: PrismaFlow, kind: str) -> list[str]:
     ]
     rest = sources[MAX_LISTED:]
     if rest:
+        mark = USER_MARK if any(_source_mark(source) for source in rest) else ""
         lines.append(
-            f"{len(rest)} more sources (n = {sum(source.records for source in rest)}); "
+            f"{len(rest)} more sources (n = {sum(source.records for source in rest)}){mark}; "
             "see the JSON or Markdown download"
         )
     return lines
+
+
+def total_marks(flow: PrismaFlow) -> dict[str, str]:
+    """A kind's total is user-supplied when any of its records or any reclassification is."""
+    moved = any(source.kind_basis == "user_supplied" for source in flow.sources)
+    return {
+        kind: USER_MARK
+        if moved
+        or any(
+            source.kind == kind and source.records_basis == "user_supplied"
+            for source in flow.sources
+        )
+        else ""
+        for kind in ("database", "register")
+    }
 
 
 @dataclass(frozen=True)
@@ -132,14 +148,15 @@ def _style(*counts: PrismaCount) -> Literal["recorded", "derived", "withheld"]:
 def _boxes(flow: PrismaFlow) -> dict[str, _Content]:
     """The PRISMA 2020 boxes in template wording, shared by the SVG and Mermaid renderers."""
     identified_mark = _mark(flow.identified)
+    totals = total_marks(flow)
     boxes = {
         "identified": _Content(
             "identified",
             (
                 (f"Records identified from:{identified_mark}", 0),
-                (f"Databases (n = {flow.databases})", 1),
+                (f"Databases (n = {flow.databases}){totals['database']}", 1),
                 *((line, 2) for line in _source_lines(flow, "database")),
-                (f"Registers (n = {flow.registers})", 1),
+                (f"Registers (n = {flow.registers}){totals['register']}", 1),
                 *((line, 2) for line in _source_lines(flow, "register")),
             ),
         ),
@@ -217,6 +234,18 @@ def _boxes(flow: PrismaFlow) -> dict[str, _Content]:
     return boxes
 
 
+_ORDER = (
+    "identified",
+    "removed",
+    "screened",
+    "excluded",
+    "awaiting",
+    "sought",
+    "not_retrieved",
+    "assessed",
+    "reports_excluded",
+    "included",
+)
 _WIDTH = 1000
 _MAIN_X, _MAIN_W = 72, 400
 _SIDE_X, _SIDE_W = 528, 452
@@ -334,12 +363,15 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
         for side in sides:
             placed = _Placed(side.content, side.x, top, side.width, side.lines)
             body += _box_svg(placed)
+            top += placed.height + _STACK_GAP
+            # Awaiting members never reached "Records screened": a status note, not a branch.
+            if side.content.key == "awaiting":
+                continue
             elbow = _MAIN_X + _MAIN_W + 28
             start = placed.middle if abs(placed.middle - main.middle) <= 2 else main.middle
             arrows.append(
                 _arrow(f"M{_MAIN_X + _MAIN_W} {start} H{elbow} V{placed.middle} H{_SIDE_X - 2}")
             )
-            top += placed.height + _STACK_GAP
         body += _box_svg(main)
         if previous is not None:
             center = _MAIN_X + _MAIN_W // 2
@@ -376,9 +408,13 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
     ]
     height = y + 15 * len(footer_lines) + 10
     title = f"PRISMA 2020 flow diagram: {display_text(flow.collection_name, 100)}"
+    # role="img" hides the text elements from screen readers, so the description has them all.
+    contents = " ".join(
+        " ".join(text for text, _ in boxes[key].lines) + "." for key in _ORDER if key in boxes
+    )
     description = (
         f"{flow.template}. Collection {flow.collection_id}, revision "
-        f"{flow.collection_revision}; flow data SHA-256 {flow.flow_sha256}. {_LEGEND}"
+        f"{flow.collection_revision}; flow data SHA-256 {flow.flow_sha256}. {contents} {_LEGEND}"
     )
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>' if standalone else "",
@@ -412,7 +448,6 @@ _MERMAID_EDGES = (
     ("identified", "-->", "removed"),
     ("identified", "-->", "screened"),
     ("screened", "-->", "excluded"),
-    ("screened", "-.->", "awaiting"),
     ("screened", "-->", "sought"),
     ("sought", "-->", "not_retrieved"),
     ("sought", "-->", "assessed"),
@@ -482,6 +517,7 @@ def render_mermaid(flow: PrismaFlow) -> str:
     return "\n".join(lines) + "\n"
 
 
+RELATIONS = {"=": "=", "<=": "\u2264"}
 _MD_PUNCTUATION = re.compile(r"([!-/:-@\[-`{-~])")
 _BASIS_TEXT = {
     "recorded": "recorded",
@@ -506,7 +542,7 @@ def _md_reasons(title: str, groups: Sequence[ReasonGroup], empty: str) -> list[s
         return [*lines, empty + "\n"]
     lines.append("| Reason | n | Basis | Members |\n| --- | ---: | --- | ---: |")
     lines += [
-        f"| {_md(_reason_label(group))} | {group.count} | {_BASIS_TEXT[group.basis]} | "
+        f"| {_md(_reason_label(group), 2000)} | {group.count} | {_BASIS_TEXT[group.basis]} | "
         f"{len(group.document_ids)} |"
         for group in groups
     ]
@@ -580,7 +616,7 @@ def render_markdown(flow: PrismaFlow) -> str:
         "None recorded.",
     )
     lines += _md_reasons(
-        "Records excluded at screening: exact reasons",
+        "Records excluded at screening: reasons (exact text and line breaks in JSON)",
         flow.records_excluded_reasons,
         "None" + (" shown: blind mode is on." if flow.screening_withheld else "."),
     )
@@ -592,10 +628,11 @@ def render_markdown(flow: PrismaFlow) -> str:
     )
     lines += [
         "## Consistency checks\n",
-        "| Check | Equation | Left | Right | Holds |",
-        "| --- | --- | ---: | ---: | --- |",
+        "| Check | Equation | Left | Relation | Right | Holds |",
+        "| --- | --- | ---: | :---: | ---: | --- |",
         *(
-            f"| {check.name} | {_md(check.equation)} | {check.left} | {check.right} | "
+            f"| {check.name} | {_md(check.equation)} | {check.left} | "
+            f"{RELATIONS[check.relation]} | {check.right} | "
             f"{'yes' if check.holds else 'no'} |"
             for check in flow.checks
         ),
@@ -927,10 +964,13 @@ def _csv_label(text: str) -> str:
     return "'" + label if label[0] in "=+-@" else label
 
 
-def _specific(items: Sequence[tuple[str, int]], total: int) -> str:
+def _specific(items: Sequence[tuple[str, int, str]], total: int) -> str:
+    """'Label, n; Label, n' entries; a user-supplied label or count keeps its mark."""
     if not items:
         return str(total)
-    return "; ".join(f"{_csv_label(label)}, {count}" for label, count in items)
+    return "; ".join(
+        f"{_csv_label(label)}{' ' + mark if mark else ''}, {count}" for label, count, mark in items
+    )
 
 
 def render_csv(flow: PrismaFlow) -> str:
@@ -944,14 +984,26 @@ def render_csv(flow: PrismaFlow) -> str:
             "through the screening protocol.",
             409,
         )
+    if not flow.complete:
+        raise CollectionError(
+            "prisma_screening_incomplete",
+            f"{flow.records_awaiting.count} current members await a resolved screening decision, "
+            "which the PRISMA2020 template cannot show. Finish screening, or use JSON, Markdown, "
+            "SVG or Mermaid, which show the awaiting box.",
+            409,
+        )
 
     def value(count: PrismaCount) -> int:
         if count.count is None:
             raise ValueError("Withheld counts cannot be written to the template.")
         return count.count
 
-    def specific(kind: str) -> list[tuple[str, int]]:
-        return [(item.label, item.records) for item in flow.sources if item.kind == kind]
+    def specific(kind: str) -> list[tuple[str, int, str]]:
+        return [
+            (item.label, item.records, _source_mark(item))
+            for item in flow.sources
+            if item.kind == kind
+        ]
 
     values: dict[str, str | int] = {
         "database_results": flow.databases,
@@ -967,7 +1019,10 @@ def render_csv(flow: PrismaFlow) -> str:
         "dbr_notretrieved_reports": value(flow.reports_not_retrieved),
         "dbr_assessed": value(flow.reports_assessed),
         "dbr_excluded": _specific(
-            [(_reason_label(group), group.count) for group in flow.reports_excluded_reasons],
+            [
+                (_reason_label(group), group.count, USER_MARK)
+                for group in flow.reports_excluded_reasons
+            ],
             value(flow.reports_excluded),
         ),
         "new_studies": value(flow.studies_included),
@@ -977,9 +1032,28 @@ def render_csv(flow: PrismaFlow) -> str:
     }
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")
+    totals = total_marks(flow)
+    marks = {
+        "database_results": totals["database"],
+        "register_results": totals["register"],
+        "duplicates": _mark(flow.duplicates_removed),
+        "excluded_automatic": _mark(flow.automation_excluded),
+        "excluded_other": _mark(flow.other_removed),
+        "dbr_sought_reports": _mark(flow.reports_sought),
+        "dbr_notretrieved_reports": _mark(flow.reports_not_retrieved),
+        "dbr_assessed": _mark(flow.reports_assessed),
+        "dbr_excluded": _mark(flow.reports_excluded),
+        "new_studies": _mark(flow.studies_included),
+        "new_reports": _mark(flow.reports_included),
+        "total_studies": _mark(flow.studies_included),
+        "total_reports": _mark(flow.reports_included),
+    }
     writer.writerow(("data", "node", "box", "description", "boxtext", "tooltips", "url", "n"))
-    for row in _TEMPLATE_ROWS:
-        writer.writerow((*row, values.get(row[0], 0)))
+    for data, node, box, description, boxtext, tooltips, url in _TEMPLATE_ROWS:
+        # The app draws boxtext, so derived and user-supplied counts stay labelled there.
+        mark = marks.get(data, "")
+        label = f"{boxtext} {mark}" if mark else boxtext
+        writer.writerow((data, node, box, description, label, tooltips, url, values.get(data, 0)))
     return output.getvalue()
 
 

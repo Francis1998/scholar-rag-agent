@@ -717,7 +717,8 @@ network call is added. See the [reference import guide](docs/guides/REFERENCE_IM
 
 `storage.prisma_flow.read_prisma_inputs` reads, in one `resolved_collection` read
 transaction at the requested revision, the collection, every `reference_imports` record for
-it (oldest first, at most 1,000), each member's corpus `source_type` and the resolved
+it (in collection-revision order; count and size are bounded before any body is fetched),
+each member's corpus `source_type` (extracted with SQLite's JSON functions) and the resolved
 screening outcomes: the unlabeled reviewer's current include/exclude decisions, or, when
 named-reviewer decisions or resolutions exist, `_Snapshot.final` team outcomes (resolution
 first, then agreement); while the protocol is blind no decision is read. The pure

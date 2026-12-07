@@ -240,13 +240,13 @@ def scenario(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Scenar
         )
 
 
-def _screen_single(scenario: Scenario) -> None:
+def _screen_single(scenario: Scenario, direct: str = "unsure") -> None:
     scenario.decide("caffeine", "include", "Adolescents, caffeine timing, sleep onset")
     scenario.decide("nap", "include", "Older adults, napping, sleep-dependent memory")
     scenario.decide("light", "exclude", WRONG_POPULATION)
     scenario.decide("jetlag", "exclude", WRONG_POPULATION)
     scenario.decide("weekend", "exclude", "Not a sleep outcome")
-    scenario.decide("direct", "unsure", "Need the full text")
+    scenario.decide("direct", direct, "Need the full text")
 
 
 def _parse_svg(svg: str) -> ElementTree.Element:
@@ -376,7 +376,7 @@ def test_imported_labels_and_stale_decisions_never_count_as_screened(scenario: S
 
 
 def test_overrides_are_labelled_user_supplied_in_every_format(scenario: Scenario) -> None:
-    _screen_single(scenario)
+    _screen_single(scenario, direct="exclude")
     key = scenario.flow().sources[0].key
     overrides = parse_overrides(
         json.dumps(
@@ -427,13 +427,14 @@ def test_overrides_are_labelled_user_supplied_in_every_format(scenario: Scenario
     assert "#8225;" in render_mermaid(flow)
     rows = {line.split(",")[0]: line for line in render_csv(flow).splitlines()}
     assert rows["database_specific_results"].endswith(
-        '"PubMed (MEDLINE), 6; zotero-library.json (CSL-JSON), 3; trials-register.csv (CSV), 2"'
+        '"PubMed (MEDLINE) \u2021, 6; zotero-library.json (CSL-JSON), 3; '
+        'trials-register.csv (CSV), 2"'
     )
     assert rows["register_specific_results"].endswith(
-        '"Collection members added without an import record (source: pubmed), 1"'
+        '"Collection members added without an import record (source: pubmed) \u2021, 1"'
     )
     assert rows["excluded_automatic"].endswith(",2")
-    assert rows["dbr_excluded"].endswith(',"No sleep outcome at full text, 1"')
+    assert rows["dbr_excluded"].endswith(',"No sleep outcome at full text \u2021, 1"')
     assert json.loads(flow.to_json())["overrides"]["automation_excluded"] == 2
 
 
@@ -707,9 +708,9 @@ def _pure_inputs() -> PrismaInputs:
         [("re-export.ris", "ris", 2, 0, 1, 1, {})],
         [("paper-c", 1)],
         datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
+        revision=2,
     )
     outcomes = (
-        MemberOutcome(document_id="paper-a", status="awaiting", awaiting="unsure"),
         *(
             MemberOutcome(
                 document_id=document,
@@ -723,6 +724,7 @@ def _pure_inputs() -> PrismaInputs:
                 },
             )
             for document, status, reason in (
+                ("paper-a", "include", None),
                 ("paper-b", "include", None),
                 ("paper-c", "exclude", HOSTILE + "\nsecond line"),
                 ("paper-d", "include", None),
@@ -799,13 +801,13 @@ def test_rendering_is_deterministic_golden_output() -> None:
     assert {fmt: render_prisma_flow(second, fmt) for fmt in digests} == {
         fmt: render_prisma_flow(first, fmt) for fmt in digests
     }
-    assert first.flow_sha256 == "7674a8c28dcdf8e280b646770ee692e1fd7a1bfc954ea7578b690e6333f50b92"
+    assert first.flow_sha256 == "50da0d0a1feb3e5ee616dac9a29b81748ec3e77f53e9bfe54062af4cd5c6a568"
     assert digests == {
-        "json": "dc251ea59a5da015",
-        "markdown": "055dc7d6cdc26957",
-        "svg": "f4f1bc6cf91083c2",
-        "mermaid": "ea7a50fc0e7be6b2",
-        "csv": "5dbdd7640b59574c",
+        "json": "d879e2fca0480aee",
+        "markdown": "2434ad0d6df7ee09",
+        "svg": "a96721dd0e9e5b50",
+        "mermaid": "0c30448f9c30da0f",
+        "csv": "5762b5ca393f846f",
     }
 
 
@@ -838,7 +840,7 @@ def test_tampered_flows_are_rejected_before_rendering() -> None:
 def test_api_downloads_match_python_bytes_with_safe_headers(
     scenario: Scenario, fmt: str, media_type: str, extension: str
 ) -> None:
-    _screen_single(scenario)
+    _screen_single(scenario, direct="exclude" if fmt == "csv" else "unsure")
     response = scenario.get(format=fmt)
 
     collection = scenario.collection

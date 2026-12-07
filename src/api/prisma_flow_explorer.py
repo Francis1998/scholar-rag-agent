@@ -38,7 +38,7 @@ from storage.prisma_flow import (
     parse_overrides,
     read_prisma_inputs,
 )
-from storage.prisma_render import display_text, render_svg
+from storage.prisma_render import RELATIONS, display_text, render_svg
 
 PATH = "/explore/prisma-flow"
 MAX_QUERY_BYTES = 65_536
@@ -105,7 +105,10 @@ _FAILURES = {
     "invalid_prisma_inputs": (
         "Saved screening data could not be read consistently. Nothing was drawn or repaired."
     ),
-    "prisma_import_history_too_large": "Too many saved imports for one diagram.",
+    "prisma_import_history_too_large": "Saved import records exceed the bounds for one diagram.",
+    "prisma_screening_incomplete": (
+        "The PRISMA2020 CSV needs complete screening; use the other formats meanwhile."
+    ),
     "prisma_flow_too_large": "The complete rendering exceeds its byte limit.",
     "html_page_too_large": "The complete escaped page exceeds 1 MiB. No partial page is shown.",
     "html_text_not_representable": (
@@ -237,7 +240,7 @@ def _fragments(flow: PrismaFlow, options: _PrismaOpen, root_path: str) -> Iterat
         ("json", "JSON with full provenance"),
         ("csv", "PRISMA2020 Shiny app CSV"),
     ):
-        if format == "csv" and flow.screening_withheld:
+        if format == "csv" and not flow.complete:
             continue
         yield _link(
             f"prisma-download-{format}",
@@ -276,7 +279,8 @@ def _fragments(flow: PrismaFlow, options: _PrismaOpen, root_path: str) -> Iterat
     yield '<h2>Consistency checks</h2><ul id="prisma-checks">'
     for check in flow.checks:
         yield (
-            f"<li>{_escaped(check.equation)}: {check.left} = {check.right} "
+            f"<li>{_escaped(check.equation)}: {check.left} {RELATIONS[check.relation]} "
+            f"{check.right} "
             f"({'holds' if check.holds else 'fails'})</li>"
         )
     yield '</ul><h2>How these counts were made</h2><ul id="prisma-notes">'

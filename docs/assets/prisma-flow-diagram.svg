@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="729" viewBox="0 0 1000 729" role="img" aria-labelledby="prisma-flow-title prisma-flow-desc" font-family="Arial, Helvetica, sans-serif">
 <title id="prisma-flow-title">PRISMA 2020 flow diagram: Sleep and caffeine review</title>
-<desc id="prisma-flow-desc">PRISMA 2020 flow diagram for new systematic reviews which included searches of databases and registers only. Collection col_42b643ca77341fa608146921da51aac2, revision 1; flow data SHA-256 ebe9f8fd3d6893920e72db10834877a00ebb94fc34d947b05271073000aef314. Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless supplied. ‡ Supplied by the user, not read from stored records.</desc>
+<desc id="prisma-flow-desc">PRISMA 2020 flow diagram for new systematic reviews which included searches of databases and registers only. Collection col_42b643ca77341fa608146921da51aac2, revision 1; flow data SHA-256 789feeba8533c18e7616fa242618b30fb4334fb098cf8ef7f8ad62a987cc5c08. Records identified from: Databases (n = 8) pubmed-search.ris (RIS) (n = 4) zotero-library.json (CSL-JSON) (n = 4) Registers (n = 0). Records removed before screening: Duplicate records removed (n = 1) Records marked as ineligible by automation tools (n = 0) Records removed for other reasons (n = 1). Records screened (n = 6). Records excluded (n = 3) Wrong population: shift or flight crews (n = 2) Not a sleep outcome (n = 1). Reports sought for retrieval (n = 3)†. Reports not retrieved (n = 0)†. Reports assessed for eligibility (n = 3)†. Reports excluded (n = 0)†. Studies included in review (n = 3)† Reports of included studies (n = 3)†. Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless supplied. ‡ Supplied by the user, not read from stored records.</desc>
 <defs><marker id="prisma-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#111827"/></marker></defs>
 <rect width="1000" height="729" fill="#ffffff"/>
 <rect x="72" y="20" width="908" height="34" rx="3" fill="#ffe699" stroke="#111827" stroke-width="1.3"/>
@@ -69,6 +69,6 @@
 <text x="20" y="644" font-size="11" fill="#374151">Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless</text>
 <text x="20" y="659" font-size="11" fill="#374151">supplied. ‡ Supplied by the user, not read from stored records.</text>
 <text x="20" y="674" font-size="11" fill="#374151">Collection: Sleep and caffeine review | col_42b643ca77341fa608146921da51aac2 | revision 1</text>
-<text x="20" y="689" font-size="11" fill="#374151">Flow data SHA-256: ebe9f8fd3d6893920e72db10834877a00ebb94fc34d947b05271073000aef314</text>
+<text x="20" y="689" font-size="11" fill="#374151">Flow data SHA-256: 789feeba8533c18e7616fa242618b30fb4334fb098cf8ef7f8ad62a987cc5c08</text>
 <text x="20" y="704" font-size="11" fill="#374151">Adapted from the PRISMA 2020 flow diagram template: Page MJ, McKenzie JE, Bossuyt PM, et al. BMJ 2021;372:n71. CC BY 4.0.</text>
 </svg>

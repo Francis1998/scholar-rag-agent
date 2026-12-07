@@ -433,8 +433,9 @@ from saved import records and **resolved** human decisions only; while named rev
 screen in blind mode, every screening count is withheld so no reviewer decision, conflict or
 resolution leaks, and full-text overrides or the CSV export fail with 409. Every count is
 labelled `recorded`, `derived` (pass-through from the one recorded screening stage, dashed
-with a dagger) or `user_supplied` (double dagger), and inconsistent user counts fail with
-422 instead of being drawn. File names, labels, reasons and collection names are escaped
+with a dagger) or `user_supplied` (double dagger), including in the PRISMA2020 CSV's box text,
+and inconsistent user counts fail with 422 instead of being drawn. The CSV is refused while
+screening is incomplete, because its template cannot show members awaiting a decision. File names, labels, reasons and collection names are escaped
 for each format (XML, Mermaid entity codes, Markdown backslashes, CSV formula prefixes);
 the SVG has no scripts, styles, links or external fonts, and downloads carry
 `Content-Security-Policy: default-src 'none'; sandbox`. Error messages never echo submitted

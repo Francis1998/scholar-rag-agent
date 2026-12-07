@@ -272,9 +272,12 @@ class ReasonGroup(_Model):
 
 
 class ConsistencyCheck(_Model):
+    """``left relation right`` must hold; equations also require nonnegative counts."""
+
     name: str
     equation: str
     left: int
+    relation: Literal["=", "<="] = "="
     right: int
     holds: bool
 
@@ -378,18 +381,48 @@ def _invalid_overrides(message: str) -> CollectionError:
     return CollectionError("invalid_prisma_overrides", message + " Nothing was drawn.", 422)
 
 
+_FILE_COUNTS = (
+    "byte_count",
+    "records_read",
+    "records_skipped",
+    "duplicates_in_import",
+    "duplicates_in_collection",
+    "papers_to_add",
+)
+
+
+def _negative(record: ReferenceImportRecord) -> bool:
+    totals = record.totals.model_dump()
+    return (
+        any(value < 0 for value in totals.values() if isinstance(value, int))
+        or any(value < 0 for value in totals["labels"].values())
+        or any(getattr(file, name) < 0 for file in record.files for name in _FILE_COUNTS)
+        or any(value < 0 for file in record.files for value in file.skipped_reasons.values())
+    )
+
+
 def _checked_imports(
-    records: Sequence[ReferenceImportRecord],
+    records: Sequence[ReferenceImportRecord], collection_revision: int
 ) -> tuple[ReferenceImportRecord, ...]:
-    """Oldest first; every saved count must partition its file's records exactly."""
-    ordered = tuple(sorted(records, key=lambda record: (record.created_at, record.import_id)))
-    if len({record.import_id for record in ordered}) != len(ordered):
+    """In commit order (each import increments the collection revision); counts partition."""
+    ordered = tuple(
+        sorted(
+            records,
+            key=lambda record: (record.collection_revision, record.created_at, record.import_id),
+        )
+    )
+    revisions = [record.collection_revision for record in ordered]
+    if (
+        len({record.import_id for record in ordered}) != len(ordered)
+        or len(set(revisions)) != len(revisions)
+        or any(revision > collection_revision for revision in revisions)
+    ):
         raise _invalid_import()
     for record in ordered:
         totals = record.totals
         files = record.files
         indexes = [file.file_index for file in files]
-        if (
+        if _negative(record) or (
             indexes != list(range(1, len(files) + 1))
             or totals.files != len(files)
             or totals.papers_to_add != len(record.papers)
@@ -651,6 +684,7 @@ def _checks(
             name="studies",
             equation="1 <= studies included <= reports of included studies (0 when none)",
             left=counts.studies,
+            relation="<=",
             right=counts.included,
             holds=studies_hold,
         ),
@@ -695,7 +729,7 @@ def build_prisma_flow(inputs: PrismaInputs, overrides: PrismaOverrides | None = 
         ) from exc
     collection = data.collection
     members = collection.document_ids
-    imports = _checked_imports(data.imports)
+    imports = _checked_imports(data.imports, collection.revision)
     latest: dict[str, str] = {}
     for record in imports:
         for paper in record.papers:
@@ -810,8 +844,11 @@ def build_prisma_flow(inputs: PrismaInputs, overrides: PrismaOverrides | None = 
             _WITHHELD,
         )
     else:
-        exact = full_text.not_retrieved == 0 and full_text.excluded == 0
-        passed = Provenance(document_ids=_ids(included) if exact else ())
+        retrieved = full_text.not_retrieved == 0
+        assessed_ids = Provenance(document_ids=_ids(included) if retrieved else ())
+        passed = Provenance(
+            document_ids=_ids(included) if retrieved and full_text.excluded == 0 else ()
+        )
         counts |= {
             "records_screened": PrismaCount(
                 count=len(resolved),
@@ -837,7 +874,7 @@ def build_prisma_flow(inputs: PrismaInputs, overrides: PrismaOverrides | None = 
                 0, options.reports_not_retrieved, Provenance(), "derived"
             ),
             "reports_assessed": PrismaCount(
-                count=full_text.assessed, basis="derived", provenance=passed
+                count=full_text.assessed, basis="derived", provenance=assessed_ids
             ),
             "reports_excluded": _count(
                 0,
@@ -905,38 +942,58 @@ _DUAL_TABLES = frozenset(
         "paper_screening_protocols",
     }
 )
+_IMPORTS_SIZE = """
+SELECT COUNT(*) AS records,
+       COALESCE(SUM(CASE WHEN typeof(record) = 'text' THEN length(record) ELSE 0 END), 0)
+           AS characters,
+       COALESCE(MAX(CASE WHEN typeof(record) = 'text' THEN length(record) ELSE 0 END), 0)
+           AS largest
+FROM reference_imports WHERE collection_id = :collection_id
+"""
 _IMPORTS_SELECT = """
 SELECT import_id, substr(record, 1, :record_limit + 1) AS record,
        typeof(record) != 'text' OR length(record) > :record_limit AS invalid
 FROM reference_imports WHERE collection_id = :collection_id
-ORDER BY created_at, import_id LIMIT :row_limit
+ORDER BY collection_revision, created_at, import_id LIMIT :row_limit
 """
-_METADATA_SELECT = """
+# The source_type value only: no member's metadata is decoded or truncated in Python.
+_SOURCE_TYPE_SELECT = """
 SELECT document_id,
-       CASE WHEN typeof(metadata) = 'text' THEN substr(metadata, 1, 65536) ELSE '' END
-           AS metadata
+       CASE WHEN typeof(metadata) = 'text' AND json_valid(metadata)
+                 AND json_type(metadata, '$.source_type') = 'text'
+            THEN substr(json_extract(metadata, '$.source_type'), 1, 200) ELSE '' END
+           AS source_type
 FROM documents WHERE document_id IN (SELECT value FROM json_each(:document_ids))
 """
-_MAX_IMPORT_RECORD_CHARACTERS = 4_194_304
+# A real import record is a few KiB: 100 papers and 5 files at most.
+_MAX_IMPORT_RECORD_CHARACTERS = 1_048_576
+_MAX_IMPORT_HISTORY_CHARACTERS = 16_777_216
 
 
 def _imports(
     connection: sqlite3.Connection, collection_id: str
 ) -> tuple[ReferenceImportRecord, ...]:
+    size = connection.execute(_IMPORTS_SIZE, {"collection_id": collection_id}).fetchone()
+    if (
+        size["records"] > MAX_IMPORT_RECORDS
+        or size["largest"] > _MAX_IMPORT_RECORD_CHARACTERS
+        or size["characters"] > _MAX_IMPORT_HISTORY_CHARACTERS
+    ):
+        raise CollectionError(
+            "prisma_import_history_too_large",
+            f"Saved import records exceed the bounds for one diagram ({MAX_IMPORT_RECORDS} "
+            f"records, {_MAX_IMPORT_RECORD_CHARACTERS} characters each, "
+            f"{_MAX_IMPORT_HISTORY_CHARACTERS} in total); no partial diagram was drawn.",
+            413,
+        )
     rows = connection.execute(
         _IMPORTS_SELECT,
         {
             "collection_id": collection_id,
             "record_limit": _MAX_IMPORT_RECORD_CHARACTERS,
-            "row_limit": MAX_IMPORT_RECORDS + 1,
+            "row_limit": MAX_IMPORT_RECORDS,
         },
     ).fetchall()
-    if len(rows) > MAX_IMPORT_RECORDS:
-        raise CollectionError(
-            "prisma_import_history_too_large",
-            f"More than {MAX_IMPORT_RECORDS} saved imports; no partial diagram was drawn.",
-            413,
-        )
     records = []
     for row in rows:
         try:
@@ -952,18 +1009,13 @@ def _imports(
 
 
 def _source_types(connection: sqlite3.Connection, collection: PaperCollection) -> dict[str, str]:
-    """Each member's corpus ``source_type`` metadata; unreadable metadata is no label."""
+    """Each member's corpus ``source_type`` string; invalid or missing metadata is no label."""
     types = dict.fromkeys(collection.document_ids, "")
     for row in connection.execute(
-        _METADATA_SELECT, {"document_ids": json.dumps(collection.document_ids)}
+        _SOURCE_TYPE_SELECT, {"document_ids": json.dumps(collection.document_ids)}
     ):
-        try:
-            metadata = json.loads(row["metadata"]) if row["metadata"] else {}
-        except (ValueError, RecursionError):
-            continue
-        value = metadata.get("source_type") if isinstance(metadata, dict) else None
-        if row["document_id"] in types and isinstance(value, str):
-            types[row["document_id"]] = value
+        if row["document_id"] in types and isinstance(row["source_type"], str):
+            types[row["document_id"]] = row["source_type"]
     return types
 
 

@@ -180,10 +180,12 @@ describe one study, `studies_included`.
 
 ### Records awaiting a decision
 
-While some members lack a resolved decision, a dotted side box "Records awaiting a
-screening decision" is drawn next to "Records screened" with the breakdown by status, the
-JSON reports `"complete": false` and a note says screening is incomplete. PRISMA diagrams are
-normally reported once screening is complete.
+While some members lack a resolved decision, a dotted box "Records awaiting a screening
+decision" is drawn beside "Records screened" with the breakdown by status. It is a status
+note without an arrow, because those records never reached "Records screened". The JSON
+reports `"complete": false`, a note says screening is incomplete, and the PRISMA2020 CSV is
+refused (`409 prisma_screening_incomplete`) because its template has no such box. PRISMA
+diagrams are normally reported once screening is complete.
 
 ## Supplying counts: overrides
 
@@ -238,7 +240,7 @@ Every flow carries its checks; a flow is only returned when all of them hold.
 | `identification` | records identified − (duplicates + automation + other reasons) = current members (records screened + awaiting) | Identification overrides do not balance |
 | `retrieval` | reports sought − reports not retrieved = reports assessed (≥ 0) | More reports not retrieved than sought |
 | `eligibility` | reports assessed − reports excluded = reports of included studies (≥ 0) | More reports excluded than assessed |
-| `studies` | 1 ≤ studies included ≤ reports of included studies (0 when none) | Too many or zero studies for the included reports |
+| `studies` | 1 ≤ studies included ≤ reports of included studies (0 when none); its `relation` is `<=`, every other check's is `=` | Too many or zero studies for the included reports |
 
 Only the `identification` check applies while blind mode withholds screening outcomes.
 Records screened − records excluded = reports sought holds by construction. A failure
@@ -278,8 +280,9 @@ and `Content-Security-Policy: default-src 'none'; sandbox`.
 | 405 | `prisma_flow_method_not_allowed` | Not GET (`Allow: GET`) |
 | 409 | `collection_revision_conflict` | The collection changed; reread its revision |
 | 409 | `screening_blind_mode_on` | Blind mode is on and you asked for `csv` or supplied full-text counts |
+| 409 | `prisma_screening_incomplete` | You asked for `csv` while members still await a resolved decision |
 | 409 | `invalid_reference_import_record`, `invalid_screening_record`, `invalid_reviewer_screening_record`, `invalid_prisma_inputs`, `collection_documents_missing` | Saved data is invalid or inconsistent; nothing is repaired |
-| 413 | `prisma_import_history_too_large`, `prisma_flow_too_large` | More than 1,000 imports, or a rendering over 1 MiB |
+| 413 | `prisma_import_history_too_large`, `prisma_flow_too_large` | Saved import records over their bounds (checked before any record is read), or a rendering over 1 MiB |
 | 422 | `invalid_prisma_flow_request` | Invalid collection ID, revision, format or query parameters |
 | 422 | `invalid_prisma_overrides` | Overrides are not valid JSON in the documented shape, name an unknown source or repeat a reason |
 | 422 | `prisma_overrides_inconsistent` | A [consistency check](#consistency-checks) fails; the message has the numbers |
@@ -332,11 +335,11 @@ API's strict JSON rules.
 
 | Format | Contents |
 | --- | --- |
-| SVG | 1000 px wide PRISMA 2020 layout: yellow "Identification of new studies via databases and registers" header, blue phase bars, main and side boxes, arrows, a legend, the collection name, ID and revision, the flow digest and the template citation. Generic system fonts, no scripts, styles, links or external resources. Text is XML-escaped; control and bidirectional-override characters become U+FFFD; long labels are truncated and long lists end with "N more" lines (the full lists are in JSON and Markdown). |
+| SVG | 1000 px wide PRISMA 2020 layout: yellow "Identification of new studies via databases and registers" header, blue phase bars, main and side boxes, arrows, a legend, the collection name, ID and revision, the flow digest and the template citation. Generic system fonts, no scripts, styles, links or external resources. Text is XML-escaped; control and bidirectional-override characters become U+FFFD; long labels are truncated and long lists end with "N more" lines (the full lists are in JSON and Markdown), which keep the ‡ mark when a summarised source was overridden. The SVG is one `role="img"` whose `<desc>` repeats every box's text for screen readers. |
 | Mermaid | `flowchart TD` with Identification, Screening and Included subgraphs, the same box text and marks, dashed classes for derived and withheld boxes. Every character outside letters, digits and plain punctuation is a Mermaid entity code (`#60;` for `<`), so labels cannot break out of their quotes. |
-| Markdown | Collection table, box counts with basis and replaced values, sources with keys, removal and exclusion reasons with member counts, consistency checks, notes and a Mermaid block that GitHub renders. User text is backslash-escaped and inert. |
+| Markdown | Collection table, box counts with basis and replaced values, sources with keys, removal and exclusion reasons with member counts (whole reasons, line breaks shown as spaces; JSON keeps the exact text), consistency checks, notes and a Mermaid block that GitHub renders. User text is backslash-escaped and inert. |
 | JSON | The full `PrismaFlow` model: every count with `count`, `basis` (`recorded`, `derived`, `user_supplied`, `withheld`), `replaced_count` and `provenance` (`import_ids`, `document_ids`, `decisions`); sources, reason groups, `removed_after_import`, checks, overrides, notes and `flow_sha256`. |
-| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed, 412; Embase, 380` and `dbr_excluded` reasons. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,`, those characters inside labels and reasons become spaces, and a label starting with `=`, `+`, `-` or `@` gets an apostrophe. Not available while blind mode withholds screening counts. |
+| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed ‡, 412; Embase, 380` and `dbr_excluded` reasons. The `boxtext` the app draws carries † for derived and ‡ for user-supplied counts, and source or reason entries you supplied carry ‡, so the app's diagram keeps the labels. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,`, those characters inside labels and reasons become spaces, and a label starting with `=`, `+`, `-` or `@` gets an apostrophe. Refused while blind mode withholds screening counts (`409 screening_blind_mode_on`) or while members await a decision (`409 prisma_screening_incomplete`). |
 
 ## Worked example with real output
 
@@ -404,7 +407,10 @@ flowchart TD
   outcome final (`single_reviewer_decision` with reviewer `default`, `team_agreement` with
   the agreeing reviewers, or `team_resolution` with the resolver) and its revision numbers.
 - Sources keep the import ID, file index, file name, format, the uploaded file's SHA-256 and
-  the IDs of papers that file added.
+  the IDs of papers that file added. Imports are ordered by the collection revision each one
+  created (never by clock), so a re-imported paper is attributed to its latest import. Saved
+  records with negative counts, repeated revisions or counts that do not partition each
+  file's records fail with `409 invalid_reference_import_record`.
 - `flow_sha256` is the SHA-256 of the canonical JSON of every other field (sorted keys, no
   whitespace). The SVG, Mermaid and Markdown renderings print it, so a figure in a
   manuscript can be traced to the exact JSON. Renderers revalidate the flow and refuse a
@@ -454,7 +460,7 @@ flowchart TD
 | Limit | Value |
 | --- | --- |
 | Members per collection | 100 (the collection limit) |
-| Import records read per diagram | 1,000 (`413 prisma_import_history_too_large` beyond) |
+| Import records read per diagram | 1,000, at most 1,048,576 characters each and 16,777,216 in total, checked before any record is fetched (`413 prisma_import_history_too_large`) |
 | Rendering size | 1 MiB per format (`413 prisma_flow_too_large`) |
 | API query string | 65,536 bytes |
 | Browser overrides text | 16,384 characters |
@@ -471,6 +477,7 @@ flowchart TD
 | Every member is "awaiting a decision" with status `stale` | Decisions were made before the latest import or edit | Re-screen at the current revision; import every search before screening |
 | Screening boxes say "withheld: blind mode is on" | Named reviewers exist and the protocol is blind (the default) | Finish independent screening, then turn blind mode off through the screening protocol |
 | `409 screening_blind_mode_on` | `format=csv` or full-text overrides while blind mode is on | Use another format, drop the full-text overrides, or unblind |
+| `409 prisma_screening_incomplete` | `format=csv` while members still await a resolved decision | Finish screening (resolve conflicts, decide unsure and stale members) or use another format |
 | `422 prisma_overrides_inconsistent` mentioning records identified | An identification override does not balance | Also raise the affected source's `records` (or another removal box) so identified − removed equals current members |
 | `422 invalid_prisma_overrides` | Malformed JSON, an unknown field, a non-integer, a repeated reason or an unknown source key | Copy keys from `sources[].key` (JSON or the browser page) and follow the field table |
 | A source shows a file name instead of a database | Labels come from uploaded file names | Supply `{"sources": {"<key>": {"label": "PubMed"}}}` |
