@@ -538,3 +538,27 @@ def test_paper_page_reads_only_the_selected_paper(
     )
     assert page.status_code == 200, page.text
     assert set(read) == {IDS[0]}
+
+
+# Review round 3.
+
+
+def test_explorer_preserves_whitespace_in_text_answers(team: Team) -> None:
+    ok(team.form())
+    quote = span(TEXT, "Adults with type 2 diabetes")
+    alice = {**complete_values(), "population": reported("arm A\narm B", quote)}
+    bob = {**complete_values(), "population": reported("arm A arm B", quote)}
+    ok(team.record("alice", alice, status="complete"))
+    ok(team.record("bob", bob, status="complete"))
+    page = team.client.get(
+        "/explore/collections/extraction/paper",
+        params={
+            "collection_id": team.collection.collection_id,
+            "collection_revision": 1,
+            "document_id": IDS[0],
+        },
+    )
+    assert page.status_code == 200, page.text
+    literal = '<pre class="literal extracted-value" dir="auto"><code translate="no">'
+    assert literal + "arm A\narm B</code></pre>" in page.text
+    assert literal + "arm A arm B</code></pre>" in page.text
