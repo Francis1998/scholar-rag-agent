@@ -369,21 +369,22 @@ and popularity counts are dated observations rather than quality evidence.
 The actual stack remains custom Observe -> Decide -> Act orchestration,
 Pydantic, FastAPI, HTTPX, and SQLite, **not LangGraph**.
 
-The four official model catalogs were last rechecked on
-**2026-11-19 America/Los_Angeles**:
+The four official model catalogs were rechecked on
+**2026-11-19 America/Los_Angeles** (lifecycle pages on 2026-12-06):
 [OpenAI](https://developers.openai.com/api/docs/models.md) lists `gpt-6.2-astra`,
 `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`;
 [Anthropic](https://platform.claude.com/docs/en/models/overview) lists
 `claude-fable-5-2` (superseding `claude-fable-5-1`), `claude-opus-5-5`,
 `claude-sonnet-5-5`, and `claude-haiku-5-5`, with a general Opus recommendation;
 [Google](https://aistudio.google.com/docs/models) lists `gemini-4-carbon`, the new
-`gemini-4-neon`, `gemini-4-argon`, `gemini-4-hydrogen`, and `gemini-3.8-flash`; and
+`gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-3.8-flash`, and serves the deprecated
+`gemini-4-argon` with Carbon from 2026-12-15; and
 [Kimi](https://platform.kimi.ai/docs/models) lists `kimi-k3.1-pro`,
 `kimi-k3.1-pro-highspeed`, and `kimi-k3`. Its K2.7 Code and K2.6 IDs are closed
 to new users and due to retire by the end of December 2026; K2.5 and
 `moonshot-v1` were discontinued on August 31.
 
-This refresh moves only the OpenAI default, to `gpt-6.2-astra`; it does not redate
+The 2026-11-19 refresh moves only the OpenAI default, to `gpt-6.2-astra`; it does not redate
 migration checks, run paid/live inference, or establish account entitlement. Literal
 search does not use these providers. See the separately dated migration and
 adapter contracts in [Provider models](PROVIDER_MODELS_GUIDE.md), along with

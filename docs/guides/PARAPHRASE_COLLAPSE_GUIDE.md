@@ -4,7 +4,7 @@
 
 Gap fill vs LlamaIndex/Haystack paraphrase-aware dedupe stages that word-Jaccard near-duplicate collapse misses.
 
-Works with GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro scholarly RAG pipelines.
+Works with GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro scholarly RAG pipelines.
 Not a DOI connector.
 
 ## Usage

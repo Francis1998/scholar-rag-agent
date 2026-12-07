@@ -9,8 +9,8 @@ and normalizes each hit into a :class:`Document`. It is distinct from
 ``datacite.py`` (general DOI registry search) and ``datacite_events.py``
 (Event Data relationships).
 
-Prefer frontier models for downstream synthesis: GPT-6 Astra / Claude Opus 5.5 /
-Gemini 4 Argon / Kimi K3.1 Pro.
+Prefer frontier models for downstream synthesis: GPT-6.2 Astra / Claude Opus 5.5 /
+Gemini 4 Neon / Kimi K3.1 Pro.
 """
 
 from __future__ import annotations

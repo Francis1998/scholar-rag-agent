@@ -30,13 +30,13 @@ hand-written Observe -> Decide -> Act state machine. Selection itself has no
 model calls; `/retrieve` has neither fake/live generation nor event writes.
 `/query` uses the existing routed generator and durable evidence capture.
 
-Official catalogs were rechecked **2026-11-19 America/Los_Angeles**:
+Official catalogs were rechecked **2026-11-19 America/Los_Angeles** (lifecycle pages on 2026-12-06):
 [OpenAI](https://developers.openai.com/api/docs/models) lists
 GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, and GPT-6 Luna;
 [Anthropic](https://platform.claude.com/docs/en/models/overview) lists Fable 5.2 (superseding Fable 5.1)
 and Opus/Sonnet/Haiku 5.5;
 [Google](https://aistudio.google.com/docs/models) lists Gemini 4 Carbon, the new
-Neon, Argon, and Hydrogen; and
+Neon, and Hydrogen (the deprecated Argon is served by Carbon from 2026-12-15); and
 [Kimi](https://platform.kimi.ai/docs/get-your-api-key.md) recommends K3.1 Pro,
 with a Highspeed variant. This feature changes none of the selected
 `gpt-6.2-astra`, `claude-sonnet-5-5`, `gemini-3.8-flash`, and `kimi-k3.1-pro`

@@ -5,7 +5,7 @@
 Offline evidence-methods cue extractor for interim analysis / DSMB / early
 stopping. Never network I/O. Gap vs Elicit / Consensus / CONSORT.
 
-Optional later polish via **GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro**.
+Optional later polish via **GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro**.
 
 Distinct from `MultiplicityAdjustmentCueExtractor` and `ProtocolDeviationCueExtractor`.
 

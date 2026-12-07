@@ -4,7 +4,7 @@ Detects advisory interim-analysis / DSMB / early-stopping cues from
 title/abstract/methods via deterministic patterns. Never calls the network.
 Distinct from MultiplicityAdjustmentCueExtractor and ProtocolDeviationCueExtractor.
 Fills an Elicit / Consensus / CONSORT interim-analysis gap.
-Optional later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+Optional later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro.
 """
 

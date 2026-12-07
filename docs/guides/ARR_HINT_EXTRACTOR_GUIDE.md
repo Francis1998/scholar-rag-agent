@@ -7,7 +7,7 @@ reduction / risk difference numeric hints. Never calls the network.
 
 Distinct from `NumberNeededToTreatHintExtractor`, `EffectSizeHintExtractor`,
 and `PValueHintExtractor`. Fills an Elicit / Consensus / SciSpace / PaperQA
-ARR gap. Optional later narrative: **GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+ARR gap. Optional later narrative: **GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro**.
 
 ## Usage

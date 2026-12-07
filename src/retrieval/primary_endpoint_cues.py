@@ -5,7 +5,7 @@ title/abstract/methods via deterministic patterns. Never calls the network.
 Distinct from :class:`~retrieval.effect_size_hint.EffectSizeHintExtractor`
 and :class:`~retrieval.sample_size_hint.SampleSizeHintExtractor`.
 Fills an Elicit / Consensus / ClinicalTrials.gov / PaperQA primary-endpoint gap.
-Optional later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+Optional later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro.
 """
 

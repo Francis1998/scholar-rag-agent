@@ -3,7 +3,7 @@
 ![Unpaywall connector demo](../assets/unpaywall_source.gif)
 
 Use this guide when wiring Unpaywall into **scholar-rag-agent**. The agent can
-route downstream synthesis through GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+route downstream synthesis through GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro when enabled, but the Unpaywall connector itself is deterministic JSON;
 no LLM is required to resolve DOI open-access locations.
 

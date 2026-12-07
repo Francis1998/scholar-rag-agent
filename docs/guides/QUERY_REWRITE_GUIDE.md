@@ -6,7 +6,7 @@ Use `QueryRewriter` before retrieval when domain terminology differs across
 papers. It normalizes a query and expands only a caller-provided synonym map,
 so behavior remains local, inspectable, and reproducible. This is lexical query
 expansion, not HyDE: it generates no hypothetical document and requires no LLM.
-Optional downstream stages can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+Optional downstream stages can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro after retrieval.
 
 ## Rewrite behavior

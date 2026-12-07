@@ -675,8 +675,14 @@ The **2026-11-19 America/Los_Angeles** direct review of the official catalogs
 adds OpenAI's GPT-6.2 Astra and GPT-6.2 Sol (2026-11-17), which supersede GPT-6 Astra and GPT-6.1 Sol,
 and Google's Gemini 4 Neon (2026-11-18), between Gemini 4 Hydrogen and Carbon.
 The OpenAI default moves to `gpt-6.2-astra`, 20% cheaper per token than
-its predecessor; the Anthropic, Gemini, and Kimi defaults are unchanged. The
-[provider guide](docs/guides/PROVIDER_MODELS_GUIDE.md#model-lineup-verified-2026-11-19)
+its predecessor; the Anthropic, Gemini, and Kimi defaults are unchanged.
+The **2026-12-06** lifecycle recheck records Google's deprecation of Gemini 4 Argon
+(2026-12-01): from **2026-12-15** every `gemini-4-argon` request is served by
+`gemini-4-carbon` at Carbon rates. No repository default selects Argon; replace an
+explicit override with `gemini-4-carbon` (direct replacement) or `gemini-4-neon`
+(faster, lower per-turn spend) as the
+[Argon deprecation notes](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-4-argon-deprecation) describe.
+The [provider guide](docs/guides/PROVIDER_MODELS_GUIDE.md#model-lineup-verified-2026-12-06)
 lists the verified lineup with dated list prices, the per-role defaults decision,
 and the earlier, separately dated compatibility checks.
 
@@ -684,7 +690,7 @@ and the earlier, separately dated compatibility checks.
 | --- | --- | --- |
 | OpenAI | `gpt-6.2-astra` | [OpenAI models](https://developers.openai.com/api/docs/models): [`gpt-6.2-astra`](https://developers.openai.com/api/docs/models/gpt-6.2-astra) (new; supersedes `gpt-6-astra`) is the flagship for complex reasoning and coding, [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) (new; supersedes `gpt-6.1-sol`) the go-to model for everyday work at lower cost, `gpt-6.1-terra` targets efficient visual/writing work, and `gpt-6-luna` cost-sensitive volume. These are provider descriptions, not implemented vision/tools or measured tradeoffs here. |
 | Anthropic | `claude-sonnet-5-5` | [Claude catalog](https://platform.claude.com/docs/en/models/overview): generally recommends `claude-opus-5-5`, with `claude-fable-5-2` (new; supersedes `claude-fable-5-1`) for demanding long-horizon reasoning and `claude-haiku-5-5` for latency-sensitive work. Sonnet remains this bounded text adapter's selection. |
-| Google | `gemini-3.8-flash` | [Gemini catalog](https://aistudio.google.com/docs/models): `gemini-4-carbon` is the strongest reasoning model, [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) (new; paid tier only) sits between Hydrogen and Carbon for complex work with fast end-to-end completion, `gemini-4-argon` is the efficient frontier model, and [`gemini-4-hydrogen`](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) the recommended upgrade from 3.8 Flash, at twice Flash's list price through 2026-12-31. Flash remains the SPEED-route default; Neon and Hydrogen are opt-in overrides. |
+| Google | `gemini-3.8-flash` | [Gemini catalog](https://aistudio.google.com/docs/models): `gemini-4-carbon` is the strongest reasoning model, [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) (new; paid tier only) sits between Hydrogen and Carbon for complex work with fast end-to-end completion, the deprecated `gemini-4-argon` is served by Carbon from 2026-12-15, and [`gemini-4-hydrogen`](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) the recommended upgrade from 3.8 Flash, at twice Flash's list price through 2026-12-31. Flash remains the SPEED-route default; Neon and Hydrogen are opt-in overrides. |
 | Kimi | `kimi-k3.1-pro` | [Kimi catalog](https://platform.kimi.ai/docs/models): K3.1 Pro is the latest flagship, with `kimi-k3.1-pro-highspeed` as an optional variant, not an automatic fallback. |
 
 Use the [selection and migration checklist](docs/guides/PROVIDER_MODELS_GUIDE.md#selection-and-migration-checklist)

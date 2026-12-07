@@ -4,7 +4,7 @@
 
 `PrimaryEndpointCueExtractor` Extract offline primary/co-primary/secondary endpoint cues; fills an Elicit/Consensus/ClinicalTrials.gov/PaperQA primary-endpoint gap (distinct from EffectSizeHintExtractor)
 
-Never calls the network. Optional later narrative: **GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro**.
+Never calls the network. Optional later narrative: **GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro**.
 
 ## Usage
 

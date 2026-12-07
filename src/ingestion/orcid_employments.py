@@ -6,8 +6,8 @@ profile search, calls ``/{orcid}/employments``, and normalizes employment
 summaries into :class:`Document` objects. It is distinct from ``orcid.py`` and
 ``orcid_works_filter.py``, which ingest work summaries.
 
-Prefer frontier models for downstream synthesis: GPT-6 Astra / Claude Opus 5.5 /
-Gemini 4 Argon / Kimi K3.1 Pro.
+Prefer frontier models for downstream synthesis: GPT-6.2 Astra / Claude Opus 5.5 /
+Gemini 4 Neon / Kimi K3.1 Pro.
 """
 
 from __future__ import annotations

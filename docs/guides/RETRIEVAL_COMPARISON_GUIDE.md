@@ -327,6 +327,7 @@ and routing documented in the [provider guide](PROVIDER_MODELS_GUIDE.md).
 Its **2026-11-19 America/Los_Angeles** catalog refresh covers GPT-6.2 Astra
 (flagship, new default), GPT-6.2 Sol (everyday work), GPT-6.1 Terra, GPT-6 Luna (high volume);
 Anthropic Fable 5.2, Opus 5.5, Sonnet 5.5 and the additional Haiku 5.5 option;
-Gemini 4 Carbon, Neon (new), Argon, and Hydrogen plus Gemini 3.8 Flash; and Kimi K3.1 Pro.
-Apart from the OpenAI default, it does not change selected defaults, redate
-migration-contract checks, or claim live inference/account entitlement.
+Gemini 4 Carbon, Neon (new), and Hydrogen plus Gemini 3.8 Flash; and Kimi K3.1 Pro. Its
+**2026-12-06** lifecycle recheck adds that Gemini 4 Argon is deprecated and served by
+Carbon from 2026-12-15. Apart from the OpenAI default, neither changes selected defaults,
+redates migration-contract checks, or claims live inference/account entitlement.

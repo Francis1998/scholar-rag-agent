@@ -98,7 +98,7 @@ lexical or metadata heuristics. Their labels are advisory, not proof of factual
 support, study quality, causality, novelty, or completeness. Connector calls may
 need network access, service credentials, and permission to use the returned text.
 
-Guide prose names the provider flagships verified on 2026-11-07, but generated
+Guide prose names the provider flagships verified on 2026-12-06, but generated
 animations for older guides may still show historical model names and
 illustrative examples. Use the dated, source-linked
 [provider model guide](guides/PROVIDER_MODELS_GUIDE.md) for current defaults and
