@@ -34,7 +34,8 @@ from storage.paper_collections import CollectionError
 logger = logging.getLogger(__name__)
 MAX_CONTEXT_CHARACTERS = 60_000
 MAX_RESPONSE_CHARACTERS = 262_144
-MAX_DROPPED = 4 * MAX_FORM_FIELDS
+# At most one answer per form field, each dropping at most every quote plus itself.
+MAX_DROPPED = MAX_FORM_FIELDS * (MAX_QUOTES_PER_VALUE + 1)
 SUGGESTION_TIMEOUT_SECONDS = 120.0
 _PREVIEW_CHARACTERS = 200
 
@@ -76,8 +77,9 @@ def build_request(context: SuggestionContext, task_type: TaskType) -> LLMRequest
 def _unparseable() -> CollectionError:
     return CollectionError(
         "extraction_suggestion_invalid_output",
-        "The routed model returned no parseable JSON object of suggestions; nothing was "
-        "stored. The offline fake adapter cannot suggest values: configure a provider.",
+        "The routed model returned no usable JSON object of suggestions (at most one answer "
+        "per form field); nothing was stored. The offline fake adapter cannot suggest values: "
+        "configure a provider.",
         502,
     )
 
@@ -93,7 +95,7 @@ def _answers(text: str) -> Mapping[str, Any]:
     except (ValueError, RecursionError) as exc:
         raise _unparseable() from exc
     values = parsed.get("values") if isinstance(parsed, dict) else None
-    if not isinstance(values, dict):
+    if not isinstance(values, dict) or len(values) > MAX_FORM_FIELDS:
         raise _unparseable()
     return values
 
@@ -139,14 +141,16 @@ def verify_suggestions(
     dropped: list[DroppedSuggestion] = []
 
     def drop(key: str, reason: str, quote: str | None = None) -> None:
-        if len(dropped) < MAX_DROPPED:
-            dropped.append(
-                DroppedSuggestion.model_validate(
-                    {"field_key": _preview(key)[:41], "reason": reason, "quote": quote}
-                )
+        dropped.append(
+            DroppedSuggestion.model_validate(
+                {"field_key": _preview(key)[:41], "reason": reason, "quote": quote}
             )
+        )
 
-    for key, raw in list(answers.items())[:MAX_DROPPED]:
+    if len(answers) > MAX_FORM_FIELDS:
+        raise _unparseable()
+    truncated = len(context.text) > MAX_CONTEXT_CHARACTERS
+    for key, raw in answers.items():
         field = context.form.field(key)
         if field is None:
             drop(key, "unknown_field")
@@ -161,7 +165,14 @@ def verify_suggestions(
             drop(key, "invalid_value")
             continue
         status = raw.get("status", "reported")
-        value = raw.get("value") if status == "reported" else None
+        value = raw.get("value")
+        if status == "not_reported" and value is not None:
+            drop(key, "invalid_value")
+            continue
+        if status == "not_reported" and truncated:
+            # The model saw only a prefix, so it cannot attest absence from the whole paper.
+            drop(key, "context_truncated")
+            continue
         if status == "reported":
             try:
                 _typed_value(field, value)

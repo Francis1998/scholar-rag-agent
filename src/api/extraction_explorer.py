@@ -113,8 +113,9 @@ def _form(form: ExtractionForm | None) -> Iterator[str]:
         f'<h2 id="form">Extraction form, version {form.version}</h2>'
         + _literal(form.name, "form-name")
         + f"<p>Created by <code>{_escaped(form.created_by)}</code> at "
-        f'<time datetime="{form.created_at.isoformat()}">{form.created_at.isoformat()}</time>.'
-        "</p><table><thead><tr><th>Key</th><th>Label</th><th>Type</th><th>Required</th>"
+        f'<time datetime="{form.created_at.isoformat()}">{form.created_at.isoformat()}</time>; '
+        f'complete extractions required per paper: <strong id="required-extractors">'
+        f"{form.required_extractors}</strong>.</p><table><thead><tr><th>Key</th><th>Label</th><th>Type</th><th>Required</th>"
         "<th>Unit / options</th><th>Instructions</th></tr></thead><tbody>"
     )
     for field in form.fields:

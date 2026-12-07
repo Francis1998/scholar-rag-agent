@@ -75,6 +75,7 @@ MAX_PAPER_TEXT_CHARACTERS = 1_000_000
 MAX_INTEGER_MAGNITUDE = 2**53
 MAX_EXTRACTORS_PER_PAPER = MAX_NAMED_REVIEWERS
 MAX_RECORD_CHARACTERS = 262_144
+MAX_LOADED_RECORD_CHARACTERS = 16_777_216
 MAX_EXPORT_BYTES = 4_194_304
 DEFAULT_EVENT_PAGE_SIZE = 50
 MAX_EVENT_PAGE_SIZE = 200
@@ -87,6 +88,7 @@ ExtractionExportFormat = Literal["json", "csv"]
 PaperExtractionStatus = Literal[
     "not_started",
     "draft",
+    "awaiting_extractors",
     "single_complete",
     "agreed",
     "conflict",
@@ -110,10 +112,12 @@ DropReason = Literal[
     "quote_ambiguous",
     "no_verified_quote",
     "already_confirmed",
+    "context_truncated",
 ]
 _STATUSES: tuple[PaperExtractionStatus, ...] = (
     "not_started",
     "draft",
+    "awaiting_extractors",
     "single_complete",
     "agreed",
     "conflict",
@@ -229,6 +233,7 @@ class ExtractionFormSubmission(BaseModel):
 
     name: Label
     fields: tuple[ExtractionField, ...] = Field(min_length=1, max_length=MAX_FORM_FIELDS)
+    required_extractors: int = Field(default=1, strict=True, ge=1, le=MAX_NAMED_REVIEWERS)
     expected_version: ExpectedRevision
     changed_by: NamedReviewer
 
@@ -250,6 +255,7 @@ class ExtractionForm(BaseModel):
     version: FormVersion
     name: Label
     fields: tuple[ExtractionField, ...] = Field(min_length=1, max_length=MAX_FORM_FIELDS)
+    required_extractors: int = Field(default=1, strict=True, ge=1, le=MAX_NAMED_REVIEWERS)
     created_by: NamedReviewer
     created_at: AwareDatetime
 
@@ -415,7 +421,9 @@ class SuggestionReport(BaseModel):
     provider: str = Field(max_length=64)
     model_name: str | None = Field(default=None, max_length=128)
     suggested_fields: tuple[FieldKey, ...] = Field(max_length=MAX_FORM_FIELDS)
-    dropped: tuple[DroppedSuggestion, ...] = Field(max_length=4 * MAX_FORM_FIELDS)
+    dropped: tuple[DroppedSuggestion, ...] = Field(
+        max_length=MAX_FORM_FIELDS * (MAX_QUOTES_PER_VALUE + 1)
+    )
     context_characters: int = Field(ge=0, le=MAX_PAPER_TEXT_CHARACTERS)
     context_truncated: bool
 
@@ -820,9 +828,37 @@ LIMIT :row_limit
 """
 
 
+_BUDGET_SQL = {
+    "data_extraction_records": (
+        "SELECT coalesce(sum(length(record)), 0) FROM data_extraction_records "
+        "WHERE collection_id = ? AND document_id IN (SELECT value FROM json_each(?))"
+    ),
+    "data_extraction_consensus": (
+        "SELECT coalesce(sum(length(record)), 0) FROM data_extraction_consensus "
+        "WHERE collection_id = ? AND document_id IN (SELECT value FROM json_each(?))"
+    ),
+}
+
+
+def _within_budget(
+    connection: sqlite3.Connection, table: str, collection_id: str, document_ids: tuple[str, ...]
+) -> None:
+    """Refuse before materializing payloads whose total size exceeds the shared budget."""
+    total = connection.execute(
+        _BUDGET_SQL[table], (collection_id, json.dumps(document_ids))
+    ).fetchone()[0]
+    if not isinstance(total, int) or total > MAX_LOADED_RECORD_CHARACTERS:
+        raise _error(
+            "extraction_records_too_large",
+            "The saved extraction data to read exceeds 16777216 characters; nothing was read.",
+            413,
+        )
+
+
 def _records(
     connection: sqlite3.Connection, collection_id: str, document_ids: tuple[str, ...]
 ) -> dict[str, dict[str, ExtractionRecord]]:
+    _within_budget(connection, "data_extraction_records", collection_id, document_ids)
     rows = connection.execute(
         _RECORD_SELECT,
         {
@@ -866,6 +902,7 @@ LIMIT :row_limit
 def _consensus(
     connection: sqlite3.Connection, collection_id: str, document_ids: tuple[str, ...]
 ) -> dict[str, ConsensusResolution]:
+    _within_budget(connection, "data_extraction_consensus", collection_id, document_ids)
     rows = connection.execute(
         _CONSENSUS_SELECT,
         {
@@ -947,6 +984,32 @@ def _serialized(model: BaseModel) -> str:
     return record
 
 
+def _conforms(values: Mapping[str, ValueSubmission], form: ExtractionForm) -> bool:
+    for key, value in values.items():
+        field = form.field(key)
+        if field is None:
+            return False
+        if value.status == "reported":
+            try:
+                _typed_value(field, value.value)
+            except CollectionError:
+                return False
+    return True
+
+
+def _record_conforms(record: ExtractionRecord, form: ExtractionForm | None) -> bool:
+    """Saved answers must still fit the exact form version they were saved with."""
+    return (
+        form is not None
+        and _conforms(record.values, form)
+        and _conforms(record.suggestions, form)
+        and (
+            record.status == "draft"
+            or all(field.key in record.values for field in form.fields if field.required)
+        )
+    )
+
+
 @dataclass(frozen=True)
 class _State:
     """One paper's derived double-extraction state, computed inside a read snapshot."""
@@ -971,6 +1034,19 @@ def _state(
     consensus: ConsensusResolution | None,
     forms: dict[int, ExtractionForm | None],
 ) -> _State:
+    def cached(version: int) -> ExtractionForm | None:
+        if version not in forms:
+            forms[version] = _form(connection, collection_id, version)
+        return forms[version]
+
+    if not all(
+        _record_conforms(record, cached(record.form_version)) for record in records.values()
+    ):
+        raise _invalid_record()
+    if consensus is not None:
+        consensus_form = cached(consensus.form_version)
+        if consensus_form is None or not _conforms(consensus.values, consensus_form):
+            raise _invalid_record()
     complete = tuple(record for _, record in sorted(records.items()))
     basis = tuple(
         BasisEntry(extractor=record.extractor, revision=record.revision) for record in complete
@@ -989,11 +1065,11 @@ def _state(
     if len({record.source_text_sha256 for record in complete}) != 1:
         return _State("source_mismatch", complete, basis, None, (), consensus, consensus_status)
     version = versions.pop()
-    if version not in forms:
-        forms[version] = _form(connection, collection_id, version)
-    form = forms[version]
+    form = cached(version)
     if form is None:
         raise _invalid_record()
+    if len(complete) < form.required_extractors:
+        return _State("awaiting_extractors", complete, basis, form, (), consensus, consensus_status)
     if len(complete) == 1:
         return _State("single_complete", complete, basis, form, (), consensus, consensus_status)
     fields = []
@@ -1016,6 +1092,8 @@ def _state(
         and consensus.basis == basis
         and consensus.form_version == version
     ):
+        if consensus.source_text_sha256 != complete[0].source_text_sha256:
+            raise _invalid_record()
         consensus_status = "current"
     status: PaperExtractionStatus = "agreed"
     if disagreements:
@@ -1206,10 +1284,11 @@ class SQLiteDataExtraction:
                     "extraction_form_version_conflict",
                     "The form changed; read its current version before editing.",
                 )
-            if current is not None and (current.name, current.fields) == (
-                payload.name,
-                payload.fields,
-            ):
+            if current is not None and (
+                current.name,
+                current.fields,
+                current.required_extractors,
+            ) == (payload.name, payload.fields, payload.required_extractors):
                 raise _error(
                     "extraction_form_unchanged", "The submitted form equals the current version."
                 )
@@ -1218,6 +1297,7 @@ class SQLiteDataExtraction:
                 version=version + 1,
                 name=payload.name,
                 fields=payload.fields,
+                required_extractors=payload.required_extractors,
                 created_by=payload.changed_by,
                 created_at=datetime.now(UTC),
             )
@@ -1297,6 +1377,7 @@ class SQLiteDataExtraction:
             if (
                 earlier is not None
                 and earlier.origin == "llm_suggestion"
+                and type(earlier.value) is type(submitted.value)
                 and ValueSubmission.model_validate(
                     earlier.model_dump(include={"status", "value", "quotes"})
                 )
@@ -1394,7 +1475,7 @@ class SQLiteDataExtraction:
                 created_at=now if existing is None else existing.created_at,
                 updated_at=now,
             )
-            self._write(connection, record)
+            self._write(connection, record, paper)
             discarded = 0 if existing is None else len(existing.suggestions) - len(pending)
             _event(
                 connection,
@@ -1413,7 +1494,11 @@ class SQLiteDataExtraction:
             return ExtractionRecordView(record=record, source_current=True)
 
     @staticmethod
-    def _write(connection: sqlite3.Connection, record: ExtractionRecord) -> None:
+    def _write(connection: sqlite3.Connection, record: ExtractionRecord, paper: _Paper) -> None:
+        """Every outgoing record is verified in full, including copied and pending answers."""
+        if record.source_text_sha256 != paper.digest:
+            raise _invalid_record()
+        _checked(record, paper)
         connection.execute(
             """INSERT INTO data_extraction_records
                (collection_id, document_id, extractor, record) VALUES (?, ?, ?, ?)
@@ -1468,6 +1553,8 @@ class SQLiteDataExtraction:
                 "The paper's stored text changed since this record was saved; re-save the "
                 "record against the current text first.",
             )
+        if existing is not None:
+            _checked(existing, paper)
         return form, paper, existing
 
     def suggestion_context(
@@ -1552,7 +1639,7 @@ class SQLiteDataExtraction:
                 created_at=now if existing is None else existing.created_at,
                 updated_at=now,
             )
-            self._write(connection, record)
+            self._write(connection, record, paper)
             _event(
                 connection,
                 collection.collection_id,
@@ -1644,7 +1731,7 @@ class SQLiteDataExtraction:
                 }
             )
             record = ExtractionRecord.model_validate(record.model_dump())
-            self._write(connection, record)
+            self._write(connection, record, paper)
             _event(
                 connection,
                 collection.collection_id,
@@ -1661,7 +1748,7 @@ class SQLiteDataExtraction:
 
     @staticmethod
     def _comparable(state: _State) -> None:
-        if state.status in ("not_started", "draft", "single_complete"):
+        if state.status in ("not_started", "draft", "awaiting_extractors", "single_complete"):
             raise _error(
                 "extraction_comparison_hidden",
                 "Comparison stays blind until at least two extractors have records for this "
@@ -1861,6 +1948,41 @@ class SQLiteDataExtraction:
         ):
             return self._overview_in(connection, collection)
 
+    @staticmethod
+    def _progress(
+        connection: sqlite3.Connection,
+        collection_id: str,
+        document_id: str,
+        title: tuple[str, bool],
+        saved: Mapping[str, ExtractionRecord],
+        consensus: ConsensusResolution | None,
+        forms: dict[int, ExtractionForm | None],
+        inclusion: tuple[bool, FinalStatus] | None,
+    ) -> PaperExtraction:
+        state = _state(connection, collection_id, saved, consensus, forms)
+        digest = _paper(connection, document_id).digest if saved else ""
+        return PaperExtraction(
+            document_id=document_id,
+            title=title[0],
+            title_truncated=title[1],
+            included=None if inclusion is None else inclusion[0],
+            screening_status=None if inclusion is None else inclusion[1],
+            extraction_status=state.status,
+            consensus_status=state.consensus_status,
+            extractors=tuple(
+                ExtractorProgress(
+                    extractor=record.extractor,
+                    status=record.status,
+                    revision=record.revision,
+                    form_version=record.form_version,
+                    confirmed_values=len(record.values),
+                    pending_suggestions=len(record.suggestions),
+                    source_current=record.source_text_sha256 == digest,
+                )
+                for _, record in sorted(saved.items())
+            ),
+        )
+
     def _overview_in(
         self, connection: sqlite3.Connection, collection: PaperCollection
     ) -> ExtractionOverview:
@@ -1870,40 +1992,19 @@ class SQLiteDataExtraction:
         records = _records(connection, collection.collection_id, collection.document_ids)
         consensus = _consensus(connection, collection.collection_id, collection.document_ids)
         forms: dict[int, ExtractionForm | None] = {}
-        papers = []
-        for document_id in collection.document_ids:
-            saved = records.get(document_id, {})
-            state = _state(
+        papers = [
+            self._progress(
                 connection,
                 collection.collection_id,
-                saved,
+                document_id,
+                (labels[document_id].title, labels[document_id].title_truncated),
+                records.get(document_id, {}),
                 consensus.get(document_id),
                 forms,
+                inclusion[document_id] if visible else None,
             )
-            digest = _paper(connection, document_id).digest if saved else ""
-            papers.append(
-                PaperExtraction(
-                    document_id=document_id,
-                    title=labels[document_id].title,
-                    title_truncated=labels[document_id].title_truncated,
-                    included=inclusion[document_id][0] if visible else None,
-                    screening_status=inclusion[document_id][1] if visible else None,
-                    extraction_status=state.status,
-                    consensus_status=state.consensus_status,
-                    extractors=tuple(
-                        ExtractorProgress(
-                            extractor=record.extractor,
-                            status=record.status,
-                            revision=record.revision,
-                            form_version=record.form_version,
-                            confirmed_values=len(record.values),
-                            pending_suggestions=len(record.suggestions),
-                            source_current=record.source_text_sha256 == digest,
-                        )
-                        for _, record in sorted(saved.items())
-                    ),
-                )
-            )
+            for document_id in collection.document_ids
+        ]
         counts: dict[PaperExtractionStatus, int] = dict.fromkeys(_STATUSES, 0)
         for item in papers:
             counts[item.extraction_status] += 1
@@ -1933,14 +2034,27 @@ class SQLiteDataExtraction:
             collection,
         ):
             identifier = self._member(collection, document_id)
-            overview = self._overview_in(connection, collection)
-            paper = next(item for item in overview.papers if item.document_id == identifier)
+            # Screening visibility is collection-wide; extraction data is read for one paper.
+            visible, inclusion = self._team(connection, collection)
+            source = _paper(connection, identifier)
+            saved = _records(connection, collection.collection_id, (identifier,)).get(
+                identifier, {}
+            )
+            consensus = _consensus(connection, collection.collection_id, (identifier,))
+            paper = self._progress(
+                connection,
+                collection.collection_id,
+                identifier,
+                (source.title, source.title_truncated),
+                saved,
+                consensus.get(identifier),
+                {},
+                inclusion[identifier] if visible else None,
+            )
             record = None
-            if label is not None:
-                saved = _records(connection, collection.collection_id, (identifier,))
-                own = saved.get(identifier, {}).get(label)
-                if own is not None:
-                    record = _checked(own, _paper(connection, identifier))
+            own = None if label is None else saved.get(label)
+            if own is not None:
+                record = _checked(own, source)
             comparison, notice = None, None
             try:
                 comparison = self._comparison_in(connection, collection, identifier)
