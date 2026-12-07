@@ -336,9 +336,11 @@ explicitly supports Chat Completions.
 lists Claude Fable 5.2 (`claude-fable-5-2`, superseding Fable 5.1), Opus 5.5 (`claude-opus-5-5`),
 Sonnet 5.5 (`claude-sonnet-5-5`) and Haiku 5.5 (`claude-haiku-5-5`).
 [Google's catalog](https://aistudio.google.com/docs/models) lists Gemini 4 Carbon
-(`gemini-4-carbon`), the new Gemini 4 Neon (`gemini-4-neon`), Gemini 4 Argon
-(`gemini-4-argon`), Gemini 4 Hydrogen (`gemini-4-hydrogen`) and
+(`gemini-4-carbon`), the new Gemini 4 Neon (`gemini-4-neon`), Gemini 4 Hydrogen
+(`gemini-4-hydrogen`) and
 [Gemini 3.8 Flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash).
+Gemini 4 Argon (`gemini-4-argon`) is deprecated since 2026-12-01 and served by
+Gemini 4 Carbon from 2026-12-15 (lifecycle rechecked 2026-12-06).
 [Kimi recommends Kimi K3.1 Pro](https://platform.kimi.ai/docs/get-your-api-key.md)
 (`kimi-k3.1-pro`).
 

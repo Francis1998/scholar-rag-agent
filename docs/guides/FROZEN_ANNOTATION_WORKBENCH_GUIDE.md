@@ -273,13 +273,13 @@ claims. All captured source text and screenshots here are original synthetic wor
 
 The surrounding stack remains Python 3.11+, FastAPI/Pydantic, SQLite, explicit
 frozen-evidence contracts and optional routed generation. Model catalogs checked
-**2026-11-19, America/Los_Angeles**: [OpenAI](https://developers.openai.com/api/docs/models.md)
+**2026-11-19, America/Los_Angeles** (lifecycle rechecked 2026-12-06): [OpenAI](https://developers.openai.com/api/docs/models.md)
 lists GPT-6.2 Astra flagship, GPT-6.2 Sol everyday work, GPT-6 Luna volume, and GPT-6.1
 Terra as another catalog option (not a live-compatibility claim);
 [Anthropic](https://platform.claude.com/docs/en/models/overview) lists Opus 5.5
 recommended, Fable 5.2 demanding (superseding Fable 5.1), and Sonnet/Haiku 5.5;
 [Google](https://aistudio.google.com/docs/models) lists Gemini 4 Carbon, the new
-Neon, Argon, and Hydrogen; [Kimi](https://platform.kimi.ai/docs/models) lists Kimi K3.1
+Neon, and Hydrogen, with Argon deprecated (served by Carbon from 2026-12-15); [Kimi](https://platform.kimi.ai/docs/models) lists Kimi K3.1
 Pro/highspeed flagship. The selected live defaults are **GPT-6.2 Astra (new),
 Sonnet 5.5, Gemini 3.8 Flash for SPEED, and Kimi K3.1 Pro**; catalog alternatives
 are not claims of tested adapter compatibility or newly selected endpoints.
