@@ -536,6 +536,9 @@ and all text is escaped. It still contains your collection's names and reasons.
   by their corpus `source_type`.
 - A member removed and later re-added by the collection editor (not by an import) still
   counts as its original import.
+- Collection edits are not time-stamped per member, so a removed paper is placed before
+  screening at the current revision; a saved decision only shows that it was screened at
+  some earlier revision. Recording membership history would let removals be ordered exactly.
 - The SVG layout is fixed-width with conservative text wrapping; very long lists are
   truncated with "N more" lines.
 - No PDF or PNG export; open the SVG in a browser or vector editor, or upload the CSV to the
