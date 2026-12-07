@@ -403,22 +403,57 @@ from storage.data_extraction import ExtractionFormSubmission, RecordSubmission
 
 container = create_container()
 store = container.data_extraction
-form = store.save_form(collection_id, ExtractionFormSubmission.model_validate({
-    "name": "PICO", "changed_by": "lead", "expected_version": 0,
-    "fields": [{"key": "sample_size", "label": "Randomised participants",
-                "type": "integer", "required": True, "unit": "participants"}],
-}))
+form = store.save_form(
+    collection_id,
+    ExtractionFormSubmission.model_validate(
+        {
+            "name": "PICO",
+            "changed_by": "lead",
+            "expected_version": 0,
+            "fields": [
+                {
+                    "key": "sample_size",
+                    "label": "Randomised participants",
+                    "type": "integer",
+                    "required": True,
+                    "unit": "participants",
+                }
+            ],
+        }
+    ),
+)
 source = store.source(collection_id, document_id)
 start = source.text.index("n = 120")
-view = store.save_record(collection_id, document_id, RecordSubmission.model_validate({
-    "extractor": "alice", "form_version": form.version, "expected_revision": 0,
-    "source_text_sha256": source.text_sha256, "status": "complete",
-    "values": {"sample_size": {"status": "reported", "value": 120,
-               "quotes": [{"start": start, "end": start + 7, "quote": "n = 120"}]}},
-}))
+view = store.save_record(
+    collection_id,
+    document_id,
+    RecordSubmission.model_validate(
+        {
+            "extractor": "alice",
+            "form_version": form.version,
+            "expected_revision": 0,
+            "source_text_sha256": source.text_sha256,
+            "status": "complete",
+            "values": {
+                "sample_size": {
+                    "status": "reported",
+                    "value": 120,
+                    "quotes": [{"start": start, "end": start + 7, "quote": "n = 120"}],
+                }
+            },
+        }
+    ),
+)
 # Inside an async function: pending suggestions for another paper's new draft record.
-report = await suggest_values(store, container.llm, collection_id, other_document_id,
-                              extractor="alice", form_version=1, expected_revision=0)
+report = await suggest_values(
+    store,
+    container.llm,
+    collection_id,
+    other_document_id,
+    extractor="alice",
+    form_version=1,
+    expected_revision=0,
+)
 download = store.export_evidence_table(collection_id, collection_revision=1, format="csv")
 open(download.filename, "xb").write(download.content)
 ```
