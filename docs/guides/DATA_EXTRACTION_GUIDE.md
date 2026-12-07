@@ -246,6 +246,7 @@ Verification, per answer:
 | Offsets wrong or missing, quote occurs exactly once | kept at that occurrence |
 | Quote does not occur verbatim | quote dropped: `quote_not_found` (with a 200-character preview) |
 | Quote occurs more than once without correct offsets | quote dropped: `quote_ambiguous` |
+| More than 5 quotes for one answer | dropped before any search: `invalid_value` |
 | A reported value with no verified quote left | dropped: `no_verified_quote` |
 | `not_reported` | kept (quotes optional) |
 
@@ -266,7 +267,19 @@ Accepted suggestions become confirmed values (`origin: llm_suggestion`,
 `accepted_by: alice`) after their quotes are verified again; rejected ones are discarded.
 Saving your own value for a field (`PUT .../records/...`) also discards its pending
 suggestion. Suggestions are refused for `complete` records
-(`409 extraction_record_complete`; save as draft first) and when the stored text changed.
+(`409 extraction_record_complete`; save as draft first), for records saved on an older form
+version (`409 extraction_form_version_stale`; re-save the draft with the current version
+first) and when the stored text changed. Reviewing pending suggestions also requires the
+record to be on the current form version. Pending suggestions are discarded whenever you
+re-save the record on another form version or against a changed text, because they were
+verified against the old ones. Parsing and quote search run off the event loop.
+
+**Provider output budgets.** The whole form is answered in one request. Provider adapters
+cap the response size (the Anthropic adapter currently requests at most 1,024 output
+tokens), so very large forms or long quotes can be cut off; the request then fails with
+`502` and stores nothing. Keep instructions short, split a large form into smaller
+versions, or route `task_type` to a provider with a larger output budget. Batching fields
+across several model calls is on the roadmap.
 
 **Offline by default.** Without provider keys the router uses the deterministic fake
 adapter, which does not produce extraction JSON: the request fails with
@@ -281,7 +294,10 @@ Each extractor saves their own record. `GET .../records/{document_id}?extractor=
 returns only Alice's record. `GET .../comparisons/{document_id}` stays
 `409 extraction_comparison_hidden` until **at least two extractors have records for the
 paper and every started record is `complete`** — a third extractor's draft keeps it blind
-too. Complete records on different form versions are `409 extraction_form_versions_differ`.
+too. Complete records on different form versions are `409 extraction_form_versions_differ`,
+and complete records pinned to different stored texts (the paper was re-imported between
+two extractions) are `409 extraction_sources_differ` until everyone re-saves against the
+current text: answers to different texts are never reported as agreement.
 
 Once visible, the comparison lists, per form field, every extractor's answer and
 `agree`/`disagree`. Answers agree when both are empty, or have the same status and equal
@@ -307,8 +323,11 @@ echoing the basis they compared:
 A choice either `adopt`s one basis extractor's answer (including an empty one) or gives a
 new `value` with verified quotes. Choices must cover exactly the disagreeing fields
 (`422 invalid_extraction_consensus`); a changed basis is `409 extraction_basis_changed`, a
-stale `expected_revision` is `409 extraction_consensus_revision_conflict` and a paper whose
-fields all agree is `409 extraction_no_disagreement`. The consensus stores the final values
+stale `expected_revision` is `409 extraction_consensus_revision_conflict`, a paper whose
+fields all agree is `409 extraction_no_disagreement`, and records on an older form version
+must be re-saved first (`409 extraction_form_version_stale`). Saved record and consensus
+quotes are re-verified whenever their pinned digest still names the stored text; a
+mismatch fails closed with `409 invalid_extraction_record`. The consensus stores the final values
 (agreed answers plus the choices), the resolver, rationale and basis. If any basis record
 later changes, the consensus becomes `outdated` and the paper is compared again — exactly
 like dual-reviewer screening resolutions. The resolver may be one of the extractors.
@@ -324,6 +343,7 @@ Paper statuses (`GET .../overview`):
 | `conflict` | disagreements without a current consensus | none |
 | `resolved` | a current consensus | the consensus (`consensus`) |
 | `form_version_mismatch` | complete records on different form versions | none |
+| `source_mismatch` | complete records pinned to different stored texts | none |
 
 The overview shows progress (status, revision, form version, numbers of confirmed values
 and pending suggestions) but never anyone's values.
@@ -348,7 +368,9 @@ exports one row per paper of the exact collection revision:
 The CSV has fixed columns `schema_version`, `csv_text_encoding`, `collection_id`,
 `collection_name`, `collection_revision`, `form_version`, `scope`, `document_id`, `title`,
 `title_truncated`, `included`, `screening_status`, `extraction_status`, `value_source`,
-`extractors`, `consensus_by`, `source_current`, then three columns per field:
+`extractors`, `consensus_by`, `source_current`, `source_text_sha256` (the digest pinned by
+the consensus or records the row's values come from, so offsets stay traceable after the
+corpus changes), then three columns per field:
 `value__<key>`, `status__<key>` (`reported`, `not_reported` or `missing`) and
 `quotes__<key>` (`[start:end] quote` joined by ` | `). As in the
 [screening exports](SCREENING_EXPORT_GUIDE.md), every text cell is prefixed with an
@@ -360,10 +382,12 @@ complete or refused: more than 4,194,304 bytes is `413 evidence_table_too_large`
 ## API reference
 
 All routes are under `/collections/{collection_id}/extraction`; `{document_id}` is the
-URL-encoded exact ID of a current collection member (IDs may contain `/`). Unknown or
-repeated query parameters, non-decimal integers, NUL bytes, unknown body fields and wrong
-JSON types fail with `422 invalid_extraction_request` without echoing input; unsupported
-methods are `405 extraction_method_not_allowed` with an `Allow` header.
+URL-encoded exact ID of a current collection member (IDs may contain `/` or even NUL, as
+in the corpus: encode them as `%2F` and `%00`). Unknown or repeated query parameters, any
+query parameter on a write, non-decimal integers, NUL bytes in the query, unknown body
+fields and wrong JSON types fail with `422 invalid_extraction_request` without echoing
+input; unsupported methods are `405 extraction_method_not_allowed` with an `Allow` header
+listing every method of that resource (`GET, PUT` for `/form` and `/records/...`).
 
 | Method and path | Body / query | Returns |
 | --- | --- | --- |
@@ -385,7 +409,7 @@ Errors (`{"detail": {"code", "message"}}`):
 | Status | Codes |
 | --- | --- |
 | 404 | `collection_not_found`, `extraction_form_not_found`, `extraction_record_not_found` |
-| 409 | `collection_revision_conflict`, `collection_documents_missing`, `extraction_form_version_conflict`, `extraction_form_unchanged`, `extraction_form_version_stale`, `extraction_revision_conflict`, `extraction_source_changed`, `extraction_suggestions_pending`, `extraction_record_complete`, `extraction_extractor_limit`, `extraction_comparison_hidden`, `extraction_form_versions_differ`, `extraction_no_disagreement`, `extraction_basis_changed`, `extraction_consensus_revision_conflict`, `screening_blind_mode_on`, `extraction_source_too_large`, `invalid_extraction_source`, `invalid_extraction_record` |
+| 409 | `collection_revision_conflict`, `collection_documents_missing`, `extraction_form_version_conflict`, `extraction_form_unchanged`, `extraction_form_version_stale`, `extraction_revision_conflict`, `extraction_source_changed`, `extraction_suggestions_pending`, `extraction_record_complete`, `extraction_extractor_limit`, `extraction_comparison_hidden`, `extraction_form_versions_differ`, `extraction_sources_differ`, `extraction_no_disagreement`, `extraction_basis_changed`, `extraction_consensus_revision_conflict`, `screening_blind_mode_on`, `extraction_source_too_large`, `invalid_extraction_source`, `invalid_extraction_record` |
 | 413 | `extraction_record_too_large`, `evidence_table_too_large` |
 | 422 | `invalid_extraction_request`, `extraction_document_not_member`, `invalid_extraction_value`, `invalid_extraction_quote`, `extraction_required_missing`, `extraction_suggestion_not_pending`, `invalid_extraction_consensus` |
 | 502 | `extraction_suggestion_invalid_output`, `extraction_suggestion_provider_error` |
@@ -471,8 +495,10 @@ extraction status and every extractor's progress (never values), evidence-table 
 links (included or all, CSV or JSON) and the 20 most recent audit events. Each paper links
 to `/explore/collections/extraction/paper`, which shows the extractor named in
 `extractor=` (their values with highlighted quote offsets and pending suggestions) and the
-field-by-field comparison and consensus only once the comparison is unblinded. Every
-stored string is HTML-escaped; no scripts, external resources or writes are involved.
+field-by-field comparison and consensus only once the comparison is unblinded, all read
+in one revision-checked snapshot. When the paper's stored text changed after a record was
+saved, the page says so before showing any quotes. Every stored string is HTML-escaped and
+IDs are shown JSON-escaped; no scripts, external resources or writes are involved.
 Records, suggestions and consensus are written through the JSON API or Python.
 
 ## Limits
@@ -550,6 +576,7 @@ dependencies.
 | `409 extraction_revision_conflict` | Someone (or another tab) saved first. Read your record and resend with its `revision`. |
 | `409 extraction_suggestions_pending` | Accept, reject or replace every pending suggestion before marking the record complete. |
 | `409 extraction_comparison_hidden` | Wait until every extractor who started this paper marks their record complete. |
+| `409 extraction_sources_differ` | The paper was re-imported between extractions. Every extractor re-saves against the current text (`GET .../sources/...`), then compare again. |
 | `502 extraction_suggestion_invalid_output` | The routed model returned no JSON object. Without provider keys the offline fake adapter cannot suggest values; configure a provider or extract manually. |
 | `409 screening_blind_mode_on` on export | Finish blind screening and unblind it through the screening protocol, then export. |
 | Evidence table is empty | No included papers at that revision, or none has a complete extraction yet; try `scope=all` and check `extraction_status`. |

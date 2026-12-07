@@ -790,9 +790,13 @@ still matches and otherwise report `source_current: false`. Records are size- an
 schema-checked JSON and fail closed with `invalid_extraction_record`.
 
 A pure `_state` derives each member's extraction status: any draft keeps the comparison
-blind; complete records on one form version are compared field by field (status plus
-value, numbers numerically, quotes ignored); a consensus is current only while its basis
-(extractor, revision) equals the complete records. Inclusion for the evidence table is the
+blind; complete records must share one form version and one pinned text digest
+(`form_version_mismatch` / `source_mismatch` otherwise) and are then compared field by
+field (status plus value, exact int/float equality, quotes ignored); a consensus is current
+only while its basis (extractor, revision) equals the complete records. Comparisons,
+consensus writes and exports re-verify record and consensus quotes whose digest still
+names the stored text, and suggestions, reviews and consensus require the current form
+version. Inclusion for the evidence table is the
 dual-screening team outcome (agreement or current resolution) or a lone legacy `default`
 include, hidden while blind screening has named decisions. `agent.extraction_suggestions`
 builds an `LLMRequest` for `container.llm` (the same `RoutingLLMAdapter` as runs), parses
