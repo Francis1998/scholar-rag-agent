@@ -2,6 +2,7 @@
 
 import csv
 import json
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -339,6 +340,44 @@ def test_web_of_science_split_quoted_cells_are_reported_even_when_the_count_fits
     assert [(record.line, record.title, record.pmid) for record in parsed.records] == [
         (6, "Light exposure before bed and melatonin", "")
     ]
+
+
+def test_web_of_science_overlapping_quote_spans_are_all_reported() -> None:
+    # The quotation mark opening line 3's cell also closes a span from line 2's lone one.
+    content = (
+        b"PT\tTI\tAB\tPY\tPM\n"
+        b'J\tFirst valid title\t"\t2020\t\n'
+        b'J\t"\nsleep in nurses"\tBackground.\t2017\t\t\n'
+        b"J\tLight exposure before bed and melatonin\t\t2018\t\t\n"
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert [(item.line, item.reason) for item in parsed.skipped] == [
+        (2, "column_count_mismatch"),
+        (3, "column_count_mismatch"),
+        (4, "column_count_mismatch"),
+    ]
+    message = parsed.skipped[0].message
+    assert message.startswith("Quotation marks on lines 2-4") and "re-export" in message
+    assert [record.line for record in parsed.records] == [5]
+
+
+def test_web_of_science_quote_scanning_memory_stays_bounded() -> None:
+    # A 2 MiB cell of doubled quotation marks must not build a regex backtracking stack.
+    cell = b'"' + b'""' * (reference_files.MAX_FILE_BYTES // 2 - 64) + b'"'
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    tracemalloc.reset_peak()
+    before = tracemalloc.get_traced_memory()[0]
+    try:
+        with pytest.raises(ReferenceFileError) as raised:
+            parse("savedrecs.txt", b"PT\tTI\tAB\nJ\tTitle here\t" + cell + b"\n")
+        peak = tracemalloc.get_traced_memory()[1] - before
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+    assert raised.value.code == "invalid_reference_file"
+    assert peak < 48 * 2**20
 
 
 def test_other_tab_delimited_files_keep_quoted_cells() -> None:
