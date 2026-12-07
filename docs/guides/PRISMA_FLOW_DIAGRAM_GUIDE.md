@@ -315,8 +315,10 @@ shows:
 - a GET form with an `overrides` text area (up to 16,384 characters) that redraws the page
   and its download links with your counts. Nothing is saved.
 
-Invalid or inconsistent overrides show an escaped explanation and a link that reopens the
-diagram without overrides.
+Invalid or inconsistent overrides (and full-text overrides refused in blind mode) show an
+escaped explanation and a link that reopens the diagram without overrides; every failure
+page also links back to the saved collections, so a stale revision or missing collection
+never traps you in a retry of the same request.
 
 ## Python
 

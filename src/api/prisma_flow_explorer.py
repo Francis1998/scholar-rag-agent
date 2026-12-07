@@ -117,6 +117,8 @@ _FAILURES = {
 }
 # These messages are fixed text plus counts; they never echo submitted or saved text.
 _DETAILED = {"invalid_prisma_overrides", "prisma_overrides_inconsistent"}
+# Failures caused by the overrides themselves; only these offer a redraw without them.
+_OVERRIDE_FAILURES = {*_DETAILED, "screening_blind_mode_on"}
 
 
 def _failure(
@@ -125,8 +127,12 @@ def _failure(
     navigation = _link(
         "back-to-collections", root_path + "/explore/collections", "Reopen a saved collection"
     )
-    if retry is not None:
-        navigation = _link("prisma-without-overrides", retry, "Open the diagram without overrides")
+    if retry is not None and code in _OVERRIDE_FAILURES:
+        navigation = (
+            _link("prisma-without-overrides", retry, "Open the diagram without overrides")
+            + " "
+            + navigation
+        )
     return _error(
         status,
         code,
