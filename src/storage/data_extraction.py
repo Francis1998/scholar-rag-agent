@@ -92,6 +92,7 @@ PaperExtractionStatus = Literal[
     "conflict",
     "resolved",
     "form_version_mismatch",
+    "source_mismatch",
 ]
 ConsensusStatus = Literal["none", "current", "outdated"]
 ExtractionEventType = Literal[
@@ -118,12 +119,20 @@ _STATUSES: tuple[PaperExtractionStatus, ...] = (
     "conflict",
     "resolved",
     "form_version_mismatch",
+    "source_mismatch",
 )
 _VALUE_SOURCES: dict[str, Literal["consensus", "agreement", "single_extraction"]] = {
     "resolved": "consensus",
     "agreed": "agreement",
     "single_complete": "single_extraction",
 }
+_HIDDEN_COMPARISONS = frozenset(
+    {
+        "extraction_comparison_hidden",
+        "extraction_form_versions_differ",
+        "extraction_sources_differ",
+    }
+)
 _DATE = re.compile(r"[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?")
 _IDENTITY = TypeAdapter(ContextDocumentIdentity)
 _NAMED = TypeAdapter(NamedReviewer)
@@ -525,6 +534,18 @@ class PaperExtraction(BaseModel):
     extractors: tuple[ExtractorProgress, ...] = Field(max_length=MAX_EXTRACTORS_PER_PAPER)
 
 
+class ExtractionPaperView(BaseModel):
+    """What the paper page shows, read in one snapshot; comparisons only once unblinded."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    paper: PaperExtraction
+    extractor: NamedReviewer | None
+    record: ExtractionRecordView | None
+    comparison: ExtractionComparison | None
+    comparison_notice: str | None
+
+
 class ExtractionOverview(BaseModel):
     """Every current member in one read snapshot; values stay behind comparisons."""
 
@@ -555,6 +576,7 @@ class EvidenceRow(BaseModel):
     extractors: tuple[NamedReviewer, ...] = Field(max_length=MAX_EXTRACTORS_PER_PAPER)
     consensus_by: NamedReviewer | None
     source_current: bool | None
+    source_text_sha256: SHA256 | None
     values: dict[FieldKey, ExtractedValue] = Field(max_length=MAX_FORM_FIELDS)
 
 
@@ -696,8 +718,7 @@ def _same_answer(first: ValueSubmission | None, second: ValueSubmission | None) 
     left, right = first.value, second.value
     if isinstance(left, bool) or isinstance(right, bool):
         return left is right
-    if isinstance(left, int | float) and isinstance(right, int | float):
-        return float(left) == float(right)
+    # Exact int/float equality: 120 == 120.0, but 2**53 and 2**53 + 1 differ.
     return left == right
 
 
@@ -712,8 +733,8 @@ class _Paper:
 _PAPER_SELECT = """
 SELECT typeof(text) != 'text' OR typeof(title) != 'text' AS invalid,
        length(CAST(text AS BLOB)) AS text_bytes,
-       substr(CAST(text AS BLOB), 1, :text_bytes) AS text,
-       substr(CAST(title AS BLOB), 1, :title_bytes) AS title
+       coalesce(substr(CAST(text AS BLOB), 1, :text_bytes), X'') AS text,
+       coalesce(substr(CAST(title AS BLOB), 1, :title_bytes), X'') AS title
 FROM documents WHERE document_id = :document_id
 """
 
@@ -883,6 +904,16 @@ def _checked(record: ExtractionRecord, paper: _Paper) -> ExtractionRecordView:
     return ExtractionRecordView(record=record, source_current=current)
 
 
+def _checked_consensus(resolution: ConsensusResolution, paper: _Paper) -> None:
+    """A consensus pinned to the current text must still quote it exactly."""
+    if resolution.source_text_sha256 == paper.digest and not all(
+        quote_matches(paper.text, quote)
+        for value in resolution.values.values()
+        for quote in value.quotes
+    ):
+        raise _invalid_record()
+
+
 def _event(
     connection: sqlite3.Connection,
     collection_id: str,
@@ -955,6 +986,8 @@ def _state(
         return _State(
             "form_version_mismatch", complete, basis, None, (), consensus, consensus_status
         )
+    if len({record.source_text_sha256 for record in complete}) != 1:
+        return _State("source_mismatch", complete, basis, None, (), consensus, consensus_status)
     version = versions.pop()
     if version not in forms:
         forms[version] = _form(connection, collection_id, version)
@@ -1036,6 +1069,7 @@ def _csv_table(table: EvidenceTable) -> bytes:
         "extractors",
         "consensus_by",
         "source_current",
+        "source_text_sha256",
     )
     per_field = [
         name
@@ -1063,6 +1097,7 @@ def _csv_table(table: EvidenceTable) -> bytes:
             " ".join(row.extractors),
             row.consensus_by,
             row.source_current,
+            row.source_text_sha256,
         ]
         for field in table.form.fields:
             cells.extend(_csv_value(row.values.get(field.key)))
@@ -1317,12 +1352,16 @@ class SQLiteDataExtraction:
             values = self._values(
                 form, paper, payload.values, {} if existing is None else existing.values
             )
+            # Suggestions were verified against one form version and text; never carry them over.
+            unchanged = (
+                existing is not None
+                and existing.form_version == form.version
+                and existing.source_text_sha256 == paper.digest
+            )
             pending = {
                 key: value
                 for key, value in ({} if existing is None else existing.suggestions).items()
-                if key not in values
-                and form.field(key) is not None
-                and all(quote_matches(paper.text, quote) for quote in value.quotes)
+                if unchanged and key not in values
             }
             if payload.status == "complete":
                 missing = [
@@ -1411,6 +1450,12 @@ class SQLiteDataExtraction:
             raise _error(
                 "extraction_extractor_limit",
                 f"At most {MAX_EXTRACTORS_PER_PAPER} extractors can record one paper.",
+            )
+        if existing is not None and existing.form_version != form.version:
+            raise _error(
+                "extraction_form_version_stale",
+                f"Re-save this draft with the current form version {form.version} before "
+                "requesting suggestions.",
             )
         if existing is not None and existing.status == "complete":
             raise _error(
@@ -1550,6 +1595,13 @@ class SQLiteDataExtraction:
                     "extraction_revision_conflict",
                     "The record changed or does not exist; read it again before reviewing.",
                 )
+            form = _form(connection, collection.collection_id)
+            if form is None or existing.form_version != form.version:
+                raise _error(
+                    "extraction_form_version_stale",
+                    "The form has a newer version; re-save this record with it before "
+                    "reviewing suggestions.",
+                )
             unknown = [
                 key for key in (*payload.accept, *payload.reject) if key not in existing.suggestions
             ]
@@ -1615,6 +1667,12 @@ class SQLiteDataExtraction:
                 "Comparison stays blind until at least two extractors have records for this "
                 "paper and every started record is complete.",
             )
+        if state.status == "source_mismatch":
+            raise _error(
+                "extraction_sources_differ",
+                "Complete records quote different versions of the paper's stored text; ask "
+                "extractors to re-save against the current text before comparing.",
+            )
         if state.status == "form_version_mismatch":
             raise _error(
                 "extraction_form_versions_differ",
@@ -1626,19 +1684,26 @@ class SQLiteDataExtraction:
         """Field-by-field agreement, available only once every started record is complete."""
         with self.collections.resolved_collection(collection_id) as (connection, collection):
             identifier = self._member(collection, document_id)
-            records = _records(connection, collection.collection_id, (identifier,))
-            consensus = _consensus(connection, collection.collection_id, (identifier,))
-            state = _state(
-                connection,
-                collection.collection_id,
-                records.get(identifier, {}),
-                consensus.get(identifier),
-                {},
-            )
-            self._comparable(state)
-            paper = _paper(connection, identifier)
-            for record in state.complete:
-                _checked(record, paper)
+            return self._comparison_in(connection, collection, identifier)
+
+    def _comparison_in(
+        self, connection: sqlite3.Connection, collection: PaperCollection, identifier: str
+    ) -> ExtractionComparison:
+        records = _records(connection, collection.collection_id, (identifier,))
+        consensus = _consensus(connection, collection.collection_id, (identifier,))
+        state = _state(
+            connection,
+            collection.collection_id,
+            records.get(identifier, {}),
+            consensus.get(identifier),
+            {},
+        )
+        self._comparable(state)
+        paper = _paper(connection, identifier)
+        for record in state.complete:
+            _checked(record, paper)
+        if state.consensus is not None:
+            _checked_consensus(state.consensus, paper)
         if state.form is None:
             raise _invalid_record()
         return ExtractionComparison(
@@ -1704,9 +1769,18 @@ class SQLiteDataExtraction:
                     "The paper's stored text changed after extraction; extractors must re-save "
                     "their records first.",
                 )
+            for record in state.complete:
+                _checked(record, paper)
             form = state.form
-            if form is None:
+            current = _form(connection, collection.collection_id)
+            if form is None or current is None:
                 raise _invalid_record()
+            if form.version != current.version:
+                raise _error(
+                    "extraction_form_version_stale",
+                    f"The form has version {current.version}; extractors must re-save their "
+                    "records with it before a consensus.",
+                )
             by_extractor = {record.extractor: record for record in state.complete}
             values: dict[str, ExtractedValue] = {}
             for comparison in state.fields:
@@ -1785,49 +1859,54 @@ class SQLiteDataExtraction:
             connection,
             collection,
         ):
-            form = _form(connection, collection.collection_id)
-            labels = _labels(connection, collection)
-            visible, inclusion = self._team(connection, collection)
-            records = _records(connection, collection.collection_id, collection.document_ids)
-            consensus = _consensus(connection, collection.collection_id, collection.document_ids)
-            forms: dict[int, ExtractionForm | None] = {}
-            papers = []
-            for document_id in collection.document_ids:
-                saved = records.get(document_id, {})
-                state = _state(
-                    connection,
-                    collection.collection_id,
-                    saved,
-                    consensus.get(document_id),
-                    forms,
+            return self._overview_in(connection, collection)
+
+    def _overview_in(
+        self, connection: sqlite3.Connection, collection: PaperCollection
+    ) -> ExtractionOverview:
+        form = _form(connection, collection.collection_id)
+        labels = _labels(connection, collection)
+        visible, inclusion = self._team(connection, collection)
+        records = _records(connection, collection.collection_id, collection.document_ids)
+        consensus = _consensus(connection, collection.collection_id, collection.document_ids)
+        forms: dict[int, ExtractionForm | None] = {}
+        papers = []
+        for document_id in collection.document_ids:
+            saved = records.get(document_id, {})
+            state = _state(
+                connection,
+                collection.collection_id,
+                saved,
+                consensus.get(document_id),
+                forms,
+            )
+            digest = _paper(connection, document_id).digest if saved else ""
+            papers.append(
+                PaperExtraction(
+                    document_id=document_id,
+                    title=labels[document_id].title,
+                    title_truncated=labels[document_id].title_truncated,
+                    included=inclusion[document_id][0] if visible else None,
+                    screening_status=inclusion[document_id][1] if visible else None,
+                    extraction_status=state.status,
+                    consensus_status=state.consensus_status,
+                    extractors=tuple(
+                        ExtractorProgress(
+                            extractor=record.extractor,
+                            status=record.status,
+                            revision=record.revision,
+                            form_version=record.form_version,
+                            confirmed_values=len(record.values),
+                            pending_suggestions=len(record.suggestions),
+                            source_current=record.source_text_sha256 == digest,
+                        )
+                        for _, record in sorted(saved.items())
+                    ),
                 )
-                digest = _paper(connection, document_id).digest if saved else ""
-                papers.append(
-                    PaperExtraction(
-                        document_id=document_id,
-                        title=labels[document_id].title,
-                        title_truncated=labels[document_id].title_truncated,
-                        included=inclusion[document_id][0] if visible else None,
-                        screening_status=inclusion[document_id][1] if visible else None,
-                        extraction_status=state.status,
-                        consensus_status=state.consensus_status,
-                        extractors=tuple(
-                            ExtractorProgress(
-                                extractor=record.extractor,
-                                status=record.status,
-                                revision=record.revision,
-                                form_version=record.form_version,
-                                confirmed_values=len(record.values),
-                                pending_suggestions=len(record.suggestions),
-                                source_current=record.source_text_sha256 == digest,
-                            )
-                            for _, record in sorted(saved.items())
-                        ),
-                    )
-                )
+            )
         counts: dict[PaperExtractionStatus, int] = dict.fromkeys(_STATUSES, 0)
-        for paper in papers:
-            counts[paper.extraction_status] += 1
+        for item in papers:
+            counts[item.extraction_status] += 1
         return ExtractionOverview(
             collection_id=collection.collection_id,
             collection_name=collection.name,
@@ -1836,6 +1915,45 @@ class SQLiteDataExtraction:
             inclusion_visible=visible,
             counts=counts,
             papers=tuple(papers),
+        )
+
+    def paper_view(
+        self,
+        collection_id: str,
+        *,
+        collection_revision: int,
+        document_id: str,
+        extractor: str | None = None,
+    ) -> ExtractionPaperView:
+        """One revision-checked snapshot: progress, an optional own record and the comparison."""
+        revision = TypeAdapter(Revision).validate_python(collection_revision)
+        label = None if extractor is None else _NAMED.validate_python(extractor)
+        with self.collections.resolved_collection(collection_id, expected_revision=revision) as (
+            connection,
+            collection,
+        ):
+            identifier = self._member(collection, document_id)
+            overview = self._overview_in(connection, collection)
+            paper = next(item for item in overview.papers if item.document_id == identifier)
+            record = None
+            if label is not None:
+                saved = _records(connection, collection.collection_id, (identifier,))
+                own = saved.get(identifier, {}).get(label)
+                if own is not None:
+                    record = _checked(own, _paper(connection, identifier))
+            comparison, notice = None, None
+            try:
+                comparison = self._comparison_in(connection, collection, identifier)
+            except CollectionError as exc:
+                if exc.code not in _HIDDEN_COMPARISONS:
+                    raise
+                notice = str(exc)
+        return ExtractionPaperView(
+            paper=paper,
+            extractor=label,
+            record=record,
+            comparison=comparison,
+            comparison_notice=notice,
         )
 
     def evidence_table(
@@ -1881,8 +1999,20 @@ class SQLiteDataExtraction:
                 )
                 other = state.form is not None and state.form.version != form.version
                 values = {} if other else _final_values(state)
-                digest = _paper(connection, document_id).digest if state.complete else None
+                digest = None
+                if state.complete or state.consensus is not None:
+                    paper = _paper(connection, document_id)
+                    digest = paper.digest
+                    for record in state.complete:
+                        _checked(record, paper)
+                    if state.consensus is not None:
+                        _checked_consensus(state.consensus, paper)
                 source = None if other else _VALUE_SOURCES.get(state.status)
+                pinned = None
+                if source == "consensus" and state.consensus is not None:
+                    pinned = state.consensus.source_text_sha256
+                elif source is not None:
+                    pinned = state.complete[0].source_text_sha256
                 rows.append(
                     EvidenceRow(
                         document_id=document_id,
@@ -1899,8 +2029,9 @@ class SQLiteDataExtraction:
                             else None
                         ),
                         source_current=None
-                        if digest is None
+                        if digest is None or not state.complete
                         else all(record.source_text_sha256 == digest for record in state.complete),
+                        source_text_sha256=pinned,
                         values=values,
                     )
                 )

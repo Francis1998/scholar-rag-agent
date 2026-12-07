@@ -317,7 +317,7 @@ def test_pending_suggestions_are_discarded_after_form_or_source_changes(team: Te
     ok(team.form(expected=1, fields=FIELDS_V2))
     moved = ok(team.record("alice", {}, expected=1, version=2))["record"]
     assert moved["suggestions"] == {}
-    ok(team.record("bob", {}))
+    ok(team.record("bob", {}, version=2))
     team.use(answer(comparator={"status": "not_reported"}))
     ok(
         team.client.post(

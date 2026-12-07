@@ -61,6 +61,11 @@ _QUERY_FIELDS = {
     f"{PREFIX}/events": frozenset({"limit", "cursor"}),
 }
 _INTEGERS = ("version", "collection_revision", "form_version", "limit", "cursor")
+# A resource read and written on one path must advertise both methods on 405.
+_ALLOWED = {
+    f"{PREFIX}/form": "GET, PUT",
+    f"{PREFIX}/records/{{document_id:path}}": "GET, PUT",
+}
 _RESPONSES: dict[int | str, dict[str, object]] = {
     404: {"description": "Exact collection, form version or record missing"},
     405: {"description": "Unsupported method; nothing was recorded"},
@@ -98,7 +103,7 @@ class _ExtractionRoute(APIRoute):
     async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.methods is not None and scope["method"] not in self.methods:
             logger.warning("Data extraction failed: extraction_method_not_allowed")
-            allowed = ", ".join(sorted(self.methods))
+            allowed = _ALLOWED.get(self.path, ", ".join(sorted(self.methods)))
             await JSONResponse(
                 {
                     "detail": {
@@ -114,16 +119,21 @@ class _ExtractionRoute(APIRoute):
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[None, None, Response]]:
         handler = super().get_route_handler()
-        fields = _QUERY_FIELDS.get(self.path, frozenset())
+        # Read selectors belong to GET only; a write never accepts query parameters.
+        fields = (
+            _QUERY_FIELDS.get(self.path, frozenset())
+            if "GET" in (self.methods or ())
+            else frozenset()
+        )
 
         async def checked(request: Request) -> Response:
             try:
                 raw = request.scope.get("query_string", b"")
                 if len(raw) > MAX_QUERY_BYTES:
                     return _invalid_request()
-                for value in (raw, request.scope.get("raw_path", b"")):
-                    if "\0" in unquote_to_bytes(value).decode("utf-8"):
-                        return _invalid_request()
+                # Exact member IDs may contain NUL (as in the corpus); queries never may.
+                if "\0" in unquote_to_bytes(raw).decode("utf-8"):
+                    return _invalid_request()
                 if any(
                     key not in fields or len(request.query_params.getlist(key)) != 1
                     for key in request.query_params

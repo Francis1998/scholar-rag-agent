@@ -32,6 +32,7 @@ from storage.data_extraction import (
     ExtractionComparison,
     ExtractionForm,
     ExtractionOverview,
+    ExtractionPaperView,
     ExtractionRecordView,
     SuggestedValue,
 )
@@ -212,7 +213,11 @@ def _events(container: AppContainer, collection_id: str) -> list[str]:
         return ["<p>No extraction events yet.</p>"]
     items = ["<ol>"]
     for event in page.events:
-        target = "" if event.document_id is None else f" on {_escaped(event.document_id)}"
+        target = (
+            ""
+            if event.document_id is None
+            else f" on <code>{_escaped(json.dumps(event.document_id, ensure_ascii=True))}</code>"
+        )
         items.append(
             f'<li class="extraction-event">#{event.sequence} {event.event_type} by '
             f"<code>{_escaped(event.actor)}</code>{target} at "
@@ -287,51 +292,49 @@ def _comparison(comparison: ExtractionComparison) -> Iterator[str]:
             yield from _value(key, consensus.values.get(key), "consensus-value")
 
 
-def _paper(
-    container: AppContainer, selection: _Selection, document_id: str, root_path: str
-) -> Iterator[str]:
-    store = container.data_extraction
-    overview = store.overview(
-        selection.collection_id, collection_revision=selection.collection_revision
+def _paper(view: ExtractionPaperView, selection: _Selection, root_path: str) -> Iterator[str]:
+    paper = view.paper
+    yield _navigation(None, root_path)
+    yield _link(
+        "back-to-extraction",
+        _url(root_path + PATH, selection.parameters(document_id=None, extractor=None)),
+        "Back to the extraction overview",
     )
-    paper = next((item for item in overview.papers if item.document_id == document_id), None)
-    if paper is None:
-        raise CollectionError(
-            "extraction_document_not_member", "The document is not a current member.", 422
-        )
-    parts = [
-        _navigation(None, root_path),
-        _link(
-            "back-to-extraction",
-            _url(root_path + PATH, selection.parameters(document_id=None, extractor=None)),
-            "Back to the extraction overview",
-        ),
-        f"<h2>{_escaped(paper.title)}</h2>",
-        _identity(paper.document_id, "document-id"),
+    yield f"<h2>{_escaped(paper.title)}</h2>"
+    yield _identity(paper.document_id, "document-id")
+    yield (
         f'<p>Extraction status: <strong class="extraction-status">{paper.extraction_status}'
-        "</strong>.</p>",
-    ]
-    if selection.extractor is not None:
-        try:
-            view = store.record(selection.collection_id, document_id, extractor=selection.extractor)
-            parts.extend(_record(view))
-        except CollectionError as exc:
-            if exc.code != "extraction_record_not_found":
-                raise
-            parts.append('<p id="no-record">This extractor has no record for this paper.</p>')
-    try:
-        parts.extend(_comparison(store.comparison(selection.collection_id, document_id)))
-    except CollectionError as exc:
-        if exc.code not in ("extraction_comparison_hidden", "extraction_form_versions_differ"):
-            raise
-        parts.append(f'<p class="notice" id="comparison-hidden">{_escaped(str(exc))}</p>')
-    return iter(parts)
+        "</strong>.</p>"
+    )
+    stale = [progress.extractor for progress in paper.extractors if not progress.source_current]
+    if stale:
+        yield (
+            '<p class="notice" id="source-changed">The paper\'s stored text changed after '
+            "these records were saved: their quotes and offsets refer to the earlier text "
+            "(see each record's pinned SHA-256). Extractors: "
+            + ", ".join(f"<code>{_escaped(label)}</code>" for label in stale)
+            + ". Re-save the records before relying on comparisons or consensus.</p>"
+        )
+    if view.extractor is not None:
+        if view.record is None:
+            yield '<p id="no-record">This extractor has no record for this paper.</p>'
+        else:
+            yield from _record(view.record)
+    if view.comparison is not None:
+        yield from _comparison(view.comparison)
+    elif view.comparison_notice is not None:
+        yield f'<p class="notice" id="comparison-hidden">{_escaped(view.comparison_notice)}</p>'
 
 
 def _load(container: AppContainer, selection: _Selection, root_path: str) -> HTMLResponse:
     if selection.document_id is not None:
-        fragments = _paper(container, selection, selection.document_id, root_path)
-        return _page("Paper data extraction", fragments, extraction=True)
+        view = container.data_extraction.paper_view(
+            selection.collection_id,
+            collection_revision=selection.collection_revision,
+            document_id=selection.document_id,
+            extractor=selection.extractor,
+        )
+        return _page("Paper data extraction", _paper(view, selection, root_path), extraction=True)
     if selection.extractor is not None:
         raise ValueError("An extractor label needs a document_id.")
     overview = container.data_extraction.overview(

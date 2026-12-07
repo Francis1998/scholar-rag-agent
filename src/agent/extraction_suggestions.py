@@ -103,6 +103,8 @@ def _reject_constant(value: str) -> object:
 
 
 def _preview(text: str) -> str:
+    # Model JSON may escape lone surrogates; reports must stay encodable as UTF-8.
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8")
     return text if len(text) <= _PREVIEW_CHARACTERS else text[:_PREVIEW_CHARACTERS] + "\u2026"
 
 
@@ -168,11 +170,14 @@ def verify_suggestions(
                 continue
         quotes: list[SourceQuote] = []
         raw_quotes = raw.get("quotes", [])
-        for item in raw_quotes if isinstance(raw_quotes, list) else []:
+        if not isinstance(raw_quotes, list) or len(raw_quotes) > MAX_QUOTES_PER_VALUE:
+            drop(key, "invalid_value")
+            continue
+        for item in raw_quotes:
             verified, reason, preview = _quote(context.text, item)
             if verified is None:
                 drop(key, reason or "quote_not_found", preview or None)
-            elif len(quotes) < MAX_QUOTES_PER_VALUE and all(
+            elif all(
                 (verified.start, verified.end) != (kept_quote.start, kept_quote.end)
                 for kept_quote in quotes
             ):
@@ -228,8 +233,11 @@ async def suggest_values(
             "The routed model provider failed; nothing was stored.",
             502,
         ) from exc
-    suggestions, dropped = verify_suggestions(
-        context, _answers(response.text), response.raw_provider, response.model_name
+    provider = response.raw_provider[:64] or "unknown"
+    model_name = None if response.model_name is None else response.model_name[:128]
+    # Parsing and quote search scan up to the whole paper; keep them off the event loop.
+    suggestions, dropped = await asyncio.to_thread(
+        _verified, context, response.text, provider, model_name
     )
     return await asyncio.to_thread(
         store.store_suggestions,
@@ -239,7 +247,13 @@ async def suggest_values(
         context=context,
         suggestions=suggestions,
         dropped=dropped,
-        provider=response.raw_provider[:64] or "unknown",
-        model_name=response.model_name,
+        provider=provider,
+        model_name=model_name,
         context_characters=len(request.context),
     )
+
+
+def _verified(
+    context: SuggestionContext, text: str, provider: str, model_name: str | None
+) -> tuple[dict[str, SuggestedValue], tuple[DroppedSuggestion, ...]]:
+    return verify_suggestions(context, _answers(text), provider, model_name)
