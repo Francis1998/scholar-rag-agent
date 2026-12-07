@@ -11,7 +11,7 @@ accumulated feature list in the project README.
 | Follow a comparison from two astronomy notes to its frozen evidence | [Executable walkthrough and portfolio review](guides/EXOPLANET_REVIEW_GUIDE.md) |
 | Install and run without model credentials | [Quickstart](../QUICKSTART.md) |
 | Extract a local PDF, review before indexing, and explicitly wire optional OCR | [Executable local PDF ingestion and restart workflow](guides/PDF_OCR_HOOK_GUIDE.md) |
-| Work through a small corpus and prepare an honest portfolio demonstration | [Research workflow](guides/RESEARCH_WORKFLOW_GUIDE.md) |
+| Work through a small corpus and prepare an honest portfolio demonstration | [Research workflow](guides/RESEARCH_WORKFLOW_GUIDE.md) and its [portfolio checklist](guides/RESEARCH_WORKFLOW_GUIDE.md#6-present-a-portfolio-demonstration) |
 | Browse the current paper catalog and bounded passages with native browser forms/links | [Read-only local corpus explorer and actual browser demo](guides/CORPUS_EXPLORER_GUIDE.md) |
 | Browse saved papers, recover IDs after restart, and select a query corpus | [Document catalog and offline demo](guides/DOCUMENT_CATALOG_GUIDE.md) |
 | Read bounded passages from a stored paper before choosing query scope | [Stored chunk reader and offline demo](guides/DOCUMENT_CHUNKS_GUIDE.md) |
@@ -75,6 +75,7 @@ accumulated feature list in the project README.
 | [Troubleshooting](TROUBLESHOOTING.md) | Setup/runtime symptoms and the credential-free saved-failure workflow |
 | [Performance](PERFORMANCE.md) | Tuning notes, not measured product benchmarks |
 | [Contributing](../CONTRIBUTING.md) | Development, quality gates, and PR workflow |
+| [Package metadata](../pyproject.toml) · [CI](../.github/workflows/ci.yml) · [Security scan](../.github/workflows/security.yml) | Runtime dependencies, test matrix, coverage and audit checks |
 | [Security](../SECURITY.md) | Vulnerability reporting |
 | [Migrations](../migrations/README.md) | Storage migration notes |
 | [Changelog](../CHANGELOG.md) | Version history |

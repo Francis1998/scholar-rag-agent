@@ -12,6 +12,7 @@ from scripts.create_dual_reviewer_screening_gif import create_preview
 from scripts.demo_dual_reviewer_screening import OUTPUT_NAMES, run_demo
 
 from storage.dual_screening import AgreementReport, ScreeningConflicts, ScreeningResolution
+from tests.test_documentation_navigation import assert_indexed_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
@@ -114,14 +115,7 @@ def test_committed_preview_and_links_match_the_transcript(tmp_path: Path) -> Non
     with Image.open(still) as actual, Image.open(ASSETS / "dual-reviewer-screening.png") as saved:
         assert actual.size == saved.size
         assert actual.convert("RGB").tobytes() == saved.convert("RGB").tobytes()
-    for document in (ROOT / "README.md", GUIDE):
-        text = document.read_text()
-        for name in (
-            "dual-reviewer-screening.png",
-            "dual-reviewer-screening.gif",
-            "dual-reviewer-screening.txt",
-        ):
-            assert name in text, (document.name, name)
+    assert_indexed_demo(GUIDE, "dual-reviewer-screening")
 
 
 def test_standalone_python_guide_example_runs(

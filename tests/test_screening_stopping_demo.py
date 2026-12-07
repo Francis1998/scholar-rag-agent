@@ -13,6 +13,7 @@ from scripts.create_screening_stopping_gif import create_preview
 from scripts.demo_screening_stopping import OUTPUT_NAMES, run_demo
 
 from storage.screening_stopping import ScreeningStoppingAssessment
+from tests.test_documentation_navigation import assert_indexed_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
@@ -100,14 +101,7 @@ def test_committed_preview_and_links_match_the_transcript(tmp_path: Path) -> Non
     assert (ASSETS / "screening-stopping-rules.gif").stat().st_size < 800_000
     with Image.open(still) as actual, Image.open(ASSETS / "screening-stopping-rules.png") as saved:
         assert actual.convert("RGB").tobytes() == saved.convert("RGB").tobytes()
-    for document in (ROOT / "README.md", GUIDE):
-        text = document.read_text()
-        for name in (
-            "screening-stopping-rules.png",
-            "screening-stopping-rules.gif",
-            "screening-stopping-rules.txt",
-        ):
-            assert name in text, (document.name, name)
+    assert_indexed_demo(GUIDE, "screening-stopping-rules")
 
 
 def test_standalone_python_guide_example_runs(

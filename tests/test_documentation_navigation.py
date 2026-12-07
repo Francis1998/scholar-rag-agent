@@ -24,6 +24,32 @@ def local_target(document: Path, target: str) -> Path | None:
     return (document.parent / unquote(url.path)).resolve() if url.path else document
 
 
+def linked_pages(document: Path) -> set[Path]:
+    """Actual clickable destinations, not filenames mentioned in examples or comments."""
+    return {
+        path
+        for target in INLINE_LINK_PATTERN.findall(markdown_prose(document.read_text("utf-8")))
+        if (path := local_target(document, target)) is not None
+    }
+
+
+def assert_indexed_demo(guide: Path, stem: str, *, gallery: bool = False) -> None:
+    """Follow the homepage to the catalog, then the guide and each illustrated asset."""
+    assert CATALOG in linked_pages(ROOT / "README.md")
+    assert guide in linked_pages(CATALOG)
+    if gallery:
+        demo_index = ROOT / "docs/DEMO.md"
+        assert demo_index in linked_pages(CATALOG)
+        assert guide in linked_pages(demo_index)
+    media = {
+        local_target(guide, target)
+        for target in re.findall(r"\]\(([^)\s]+)\)", markdown_prose(guide.read_text("utf-8")))
+    }
+    for suffix in ("png", "gif", "txt"):
+        path = ROOT / "docs/assets" / f"{stem}.{suffix}"
+        assert path in media and path.is_file(), f"{guide.name} must link {path.name}"
+
+
 @pytest.mark.parametrize("document", ["README.md", "docs/README.md"])
 def test_entrypoint_starts_with_project_heading(document: str) -> None:
     text = (ROOT / document).read_text(encoding="utf-8")
@@ -31,9 +57,8 @@ def test_entrypoint_starts_with_project_heading(document: str) -> None:
 
 
 def test_catalog_links_every_existing_guide() -> None:
-    text = markdown_prose(CATALOG.read_text(encoding="utf-8"))
-    targets = INLINE_LINK_PATTERN.findall(text)
-    linked = {local_target(CATALOG, target) for target in targets}
+    assert CATALOG in linked_pages(ROOT / "README.md")
+    linked = linked_pages(CATALOG)
     guides = set((ROOT / "docs/guides").glob("*.md"))
     assert guides
     missing = sorted(str(guide.relative_to(ROOT)) for guide in guides - linked)

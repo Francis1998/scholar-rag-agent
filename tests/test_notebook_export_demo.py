@@ -10,6 +10,7 @@ from scripts.create_notebook_export_gif import create_preview
 from scripts.demo_notebook_export import OUTPUT_NAMES, RECORD_COUNT, run_demo
 
 from storage.review_notebook import ReviewNotebook
+from tests.test_documentation_navigation import assert_indexed_demo
 
 
 def test_executed_demo_preserves_all_records_and_produces_distinct_frames(tmp_path: Path) -> None:
@@ -128,8 +129,6 @@ def test_committed_previews_match_the_measured_transcript(
         assert reproduced.size == committed.size
         assert reproduced.mode == committed.mode == "RGB"
         assert reproduced.tobytes() == committed.tobytes()
-    for document in (root / "README.md", root / "docs/guides/PORTABLE_REVIEW_NOTEBOOK_GUIDE.md"):
-        text = document.read_text()
-        assert "portable-review-notebook.png" in text
-        assert "portable-review-notebook.gif" in text
-        assert "portable-review-notebook.txt" in text
+    assert_indexed_demo(
+        root / "docs/guides/PORTABLE_REVIEW_NOTEBOOK_GUIDE.md", "portable-review-notebook"
+    )

@@ -6,7 +6,8 @@ the license, cited guides only as unclickable code paths, and embedded GIFs that
 were byte-identical copies (blank frames or another extractor's title card).
 The catalog likewise stranded half of its cue guides under "Historical project
 records" in a table without a header row. New, well-formed sections may appear
-anywhere before the closing sections; only the documented order is fixed.
+anywhere before the closing sections. The homepage now leads with one runnable
+demo; extension listings belong in the linked catalog.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_documentation_navigation import local_target, markdown_prose
+from tests.test_documentation_navigation import INLINE_LINK_PATTERN, local_target, markdown_prose
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
@@ -27,13 +28,10 @@ README_ORDER = (
     "Start offline",
     "Choose a workflow",
     "What actually runs",
-    "Boundaries to understand",
-    "Offline evidence extractors",
-    "Documentation",
-    "Quality gates",
+    "Contributing",
     "License",
 )
-LEAF_SECTIONS = ("Quality gates", "License")
+LEAF_SECTIONS = ("Contributing", "License")
 CUE_SECTION = "Clinical and statistical evidence cues"
 HISTORY_SECTION = "Historical project records"
 CUE_GUIDE = re.compile(r"guides/[A-Z0-9_]+_CUES?_EXTRACTOR_GUIDE\.md$")
@@ -104,7 +102,12 @@ def h2_titles(text: str) -> list[str]:
 
 
 def test_readme_keeps_documented_top_level_order_with_license_last() -> None:
-    titles = h2_titles(README.read_text(encoding="utf-8"))
+    text = README.read_text(encoding="utf-8")
+    assert len(text.splitlines()) < 200, "Keep detailed navigation in the guide index."
+    intro = markdown_prose(text.split("\n## ", 1)[0])
+    assert re.search(r"!\[[^\]\n]+\]\(docs/assets/exoplanet-review\.gif\)", intro)
+    assert "docs/assets/exoplanet-review.txt" in INLINE_LINK_PATTERN.findall(intro)
+    titles = h2_titles(text)
 
     missing = [title for title in README_ORDER if titles.count(title) != 1]
     assert not missing, f"README needs exactly one '## ' section for each of: {missing}"

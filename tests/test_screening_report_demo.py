@@ -12,6 +12,7 @@ from scripts.create_screening_report_gif import create_preview
 from scripts.demo_screening_report import MEMBER_IDS, OUTPUT_NAMES, run_demo
 
 from storage.screening_report import ScreeningReport
+from tests.test_documentation_navigation import assert_indexed_demo
 
 
 def test_demo_downloads_reproduce_offline_and_render_four_distinct_frames(tmp_path: Path) -> None:
@@ -103,11 +104,7 @@ def test_committed_preview_and_links_match_executed_transcript(tmp_path: Path) -
     with Image.open(still) as actual, Image.open(assets / "screening-progress-report.png") as saved:
         assert actual.size == saved.size
         assert actual.convert("RGB").tobytes() == saved.convert("RGB").tobytes()
-    for document in (root / "README.md", root / "docs/guides/SCREENING_REPORT_GUIDE.md"):
-        text = document.read_text()
-        assert "screening-progress-report.png" in text
-        assert "screening-progress-report.gif" in text
-        assert "screening-progress-report.txt" in text
+    assert_indexed_demo(root / "docs/guides/SCREENING_REPORT_GUIDE.md", "screening-progress-report")
 
 
 def test_standalone_python_guide_saves_real_reports(

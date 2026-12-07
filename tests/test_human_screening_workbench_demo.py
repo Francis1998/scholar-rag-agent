@@ -14,6 +14,7 @@ from scripts.demo_human_screening_workbench import REASONS, SELECTED_ID, run_dem
 from storage.paper_screening import ScreeningHistory
 from tests.test_corpus_explorer import ExplorerAPI, ExplorerDOM, values
 from tests.test_corpus_explorer import api as api
+from tests.test_documentation_navigation import assert_indexed_demo
 
 ASSETS = Path(__file__).resolve().parents[1] / "docs/assets"
 
@@ -147,11 +148,7 @@ def test_guide_and_indexes_label_preview_as_measured_not_browser_footage() -> No
         "303",
     ):
         assert phrase in text
-    for path in (root / "README.md", root / "docs/README.md", root / "docs/DEMO.md"):
-        assert guide.name in path.read_text()
-    assert "](../assets/human-screening-workbench.gif)" in text
-    assert "human-screening-workbench.png" in text
-    assert "human-screening-workbench.txt" in text
+    assert_indexed_demo(guide, "human-screening-workbench", gallery=True)
 
 
 def test_documented_python_example_records_one_exact_synthetic_opinion(

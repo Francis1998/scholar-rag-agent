@@ -7,6 +7,8 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
+from scripts.create_exoplanet_review_gif import create_gif
 from scripts.demo_evidence_export import offline_settings
 from scripts.demo_exoplanet_review import NOTES, run_demo
 
@@ -78,3 +80,22 @@ def test_offline_comparison_leaves_reviewable_evidence(
     with pytest.raises(FileExistsError):
         run_demo(output)
     assert (output / "evidence.json").read_bytes() == evidence
+
+
+def test_homepage_animation_reproduces_a_fresh_cli_run(tmp_path: Path) -> None:
+    generated = tmp_path / "replayed.gif"
+    create_gif(generated)
+    committed = Path(__file__).resolve().parents[1] / "docs/assets/exoplanet-review.gif"
+    assert committed.stat().st_size <= 1_572_864
+    with Image.open(generated) as fresh, Image.open(committed) as saved:
+        assert fresh.size == saved.size == (760, 360)
+        assert fresh.n_frames == saved.n_frames == 4
+        frames = set()
+        for i in range(saved.n_frames):
+            saved.seek(i)
+            fresh.seek(i)
+            pixels = saved.convert("RGB").tobytes()
+            assert fresh.convert("RGB").tobytes() == pixels
+            assert fresh.info["duration"] == saved.info["duration"] >= 3500
+            frames.add(pixels)
+        assert len(frames) == saved.n_frames

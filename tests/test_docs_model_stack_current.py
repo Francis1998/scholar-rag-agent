@@ -9,8 +9,9 @@ GPT-6 Astra and GPT-6.2 Sol replaced GPT-6.1 Sol. For GPT-6 Astra only the API
 ID is guarded, which lineups, defaults, and rollbacks use; its prose name
 remains in helper docs that list it among compatible models. A line that
 enumerates Gemini 4 Carbon and Hydrogen must also name Neon (2026-11-18).
-The defaults tables in README, both configuration references, and the provider
-guide must name exactly the IDs in ``llm.defaults``, and the guide's dated
+The README must link the canonical defaults, rather than duplicate a release
+catalog. Both configuration references and the provider guide must name
+exactly the IDs in ``llm.defaults``, and the guide's dated
 lineup must keep the GPT-6.2 and Neon rows with their sourced list prices.
 Historical records (CHANGELOG, daily improvement and PR logs) are exempt;
 tests are not scanned.
@@ -29,6 +30,7 @@ from llm.defaults import (
     DEFAULT_KIMI_MODEL,
     DEFAULT_OPENAI_MODEL,
 )
+from tests.test_documentation_navigation import linked_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -158,6 +160,13 @@ def _table(doc: str, header: str) -> list[str]:
 @pytest.mark.parametrize("doc", DEFAULT_TABLES)
 def test_documented_default_tables_match_code_defaults(doc: str) -> None:
     """Every defaults table names exactly the model IDs that ``llm.defaults`` sends."""
+    if doc == "README.md":
+        homepage = ROOT / doc
+        pages = linked_pages(homepage)
+        assert ROOT / "CONFIGURATION.md" in pages
+        assert ROOT / "docs/guides/PROVIDER_MODELS_GUIDE.md" in pages
+        if DEFAULT_TABLES[doc] not in homepage.read_text(encoding="utf-8"):
+            return  # The compact homepage points to defaults instead of repeating the table.
     rows = {
         (FAMILIES[match["env"] or match["provider"]], match["model"])
         for line in _table(doc, DEFAULT_TABLES[doc])

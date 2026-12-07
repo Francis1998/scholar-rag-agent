@@ -14,6 +14,7 @@ from scripts.demo_frozen_annotation import AuthoringPage
 from agent.review_models import ReviewHistoryPage, SavedAnswerReview
 from tests.test_corpus_explorer import ExplorerAPI
 from tests.test_corpus_explorer import api as api
+from tests.test_documentation_navigation import assert_indexed_demo
 from tests.test_review_notebook import fixture_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,10 +155,7 @@ def test_guide_discovery_and_comparative_limits_are_explicit() -> None:
         "303",
     ):
         assert phrase in text
-    for path in (ROOT / "README.md", ROOT / "docs/README.md", ROOT / "docs/DEMO.md"):
-        assert GUIDE.name in path.read_text()
-    for suffix in ("png", "gif", "txt"):
-        assert f"saved-answer-review-workbench.{suffix}" in text
+    assert_indexed_demo(GUIDE, "saved-answer-review-workbench", gallery=True)
 
 
 def test_documented_python_confirmation_and_precise_reader_work(

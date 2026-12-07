@@ -55,6 +55,24 @@ The digest identifies this exact source order and text, not truth or a signed
 record. Run IDs and timestamps change. Sharing an export shares the full
 passages, original question and answer; use only material you may disclose.
 
+## Reproduce the animation
+
+The [four-frame GIF](../assets/exoplanet-review.gif) renders fields from the
+real command's three JSON outputs: the question and plan, the first sentence
+of each retrieved passage, the one-note refusal, and the two-note trace with
+its recorded provider and context digest prefix. It is a visualization of
+executed output, not a browser recording or a live LLM response. The
+[plain-text transcript](../assets/exoplanet-review.txt) includes the full passages and digest.
+
+```bash
+uv run --frozen --extra dev python -m scripts.create_exoplanet_review_gif
+```
+
+The [renderer](../../scripts/create_exoplanet_review_gif.py) runs the demo in a
+fresh scratch directory, removes that directory, then writes the GIF to
+`docs/assets/exoplanet-review.gif`. Use `--output another.gif` to keep the original.
+Pillow is needed to regenerate the animation, not to run the demo or view the reader.
+
 ## Reopen the same run in the public service
 
 ```bash

@@ -14,6 +14,7 @@ from scripts.demo_screening_priority import OUTPUT_NAMES, SIMULATION_SEEDS, run_
 from scripts.screening_priority_fixtures import collection_order, synthetic_papers
 
 from storage.screening_priority import ScreeningPriority, simulate_screening
+from tests.test_documentation_navigation import assert_indexed_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
@@ -108,10 +109,7 @@ def test_committed_preview_and_links_match_the_transcript(tmp_path: Path) -> Non
     with Image.open(still) as actual, Image.open(ASSETS / "screening-priority.png") as saved:
         assert actual.size == saved.size
         assert actual.convert("RGB").tobytes() == saved.convert("RGB").tobytes()
-    for document in (ROOT / "README.md", GUIDE):
-        text = document.read_text()
-        for name in ("screening-priority.png", "screening-priority.gif", "screening-priority.txt"):
-            assert name in text, (document.name, name)
+    assert_indexed_demo(GUIDE, "screening-priority")
 
 
 def test_guide_simulation_table_matches_a_fresh_simulation() -> None:

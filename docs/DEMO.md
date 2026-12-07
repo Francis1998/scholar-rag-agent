@@ -2,7 +2,8 @@
 
 ## Start with a two-note astronomy review
 
-[Read the measured transcript](assets/exoplanet-review.txt) or [inspect a completed
+[Watch the four-frame CLI walkthrough](assets/exoplanet-review.gif),
+[read the measured transcript](assets/exoplanet-review.txt), or [inspect a completed
 run's evidence JSON](assets/exoplanet-evidence.json). The [walkthrough](guides/EXOPLANET_REVIEW_GUIDE.md)
 uses `POST /ingest/text`, `/retrieve`, `/query` and saved-run reads to show both
 a comparison and a refused one-note generation. Only the notes and answer
