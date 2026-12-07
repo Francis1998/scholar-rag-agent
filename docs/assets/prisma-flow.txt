@@ -1,0 +1,26 @@
+1. Import two exports with an overlapping paper
+pubmed-search.ris   RIS        4 records (record 2 has no title)
+zotero-library.json CSL-JSON   4 records (record 1 = RIS record 1 by DOI)
+POST /collections/imports -> 201: 'Sleep and caffeine review', revision 1, 6 members
+Import record: 8 read, 1 skipped, 1 duplicate, 6 new papers
+Offline: network, model, retrieval and event guards were called 0 times.
+
+2. Screen every member with a recorded reason
+PUT /collections/{id}/screening/{paper} x6 -> 200
+Include 3; exclude 3: 'Wrong population: shift or flight crews' 2, 'Not a sleep outcome' 1
+Screening queue: 0 unscreened, 3 include, 3 exclude
+Imported labels and the priority order never decide; each reason is saved.
+
+3. GET /collections/{id}/prisma-flow: counts from records
+Identified 8: pubmed-search.ris (RIS) 4, zotero-library.json (CSL-JSON) 4
+Removed before screening: duplicates 1, automation 0, other reasons 1
+Screened 6 -> excluded 3; sought 3, assessed 3 and included 3 (derived)
+Checks hold: 8 - 2 = 6 members; 6 - 3 = 3 sought; 4 of 4
+json, markdown, svg, mermaid, csv -> 200; SVG parses as XML: true
+
+4. Supplied full-text counts are labelled; bad ones fail
+Overrides: 1 report not retrieved, 1 excluded 'No objective sleep measure'
+Not retrieved 1 (user-supplied), assessed 2, excluded 1 (user-supplied), included 1
+The SVG marks 5 lines as user-supplied; JSON keeps the values they replaced
+{"reports_not_retrieved": 9} -> 422 prisma_overrides_inconsistent
+/explore/prisma-flow -> 200; inline SVG: true; linked from the collection page: true
