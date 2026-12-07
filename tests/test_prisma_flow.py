@@ -789,7 +789,8 @@ def test_svg_is_well_formed_escaped_and_self_contained() -> None:
     assert "<script" not in diagram and "<br/>" in diagram
     rows = {line.split(",")[0]: line for line in render_csv(flow).splitlines()}
     assert "embase export 2026.csv (CSV), 3" in rows["database_specific_results"]
-    assert "'=HYPERLINK" not in render_csv(flow)
+    parsed = {row["data"]: row["n"] for row in csv.DictReader(io.StringIO(render_csv(flow)))}
+    assert not set("'\"\\") & set(parsed["database_specific_results"])
 
 
 def test_rendering_is_deterministic_golden_output() -> None:
@@ -809,7 +810,7 @@ def test_rendering_is_deterministic_golden_output() -> None:
         "markdown": "48d4f3a21ced34e2",
         "svg": "7b41134565bbc942",
         "mermaid": "e4a139fa7870d3e4",
-        "csv": "5762b5ca393f846f",
+        "csv": "eac4feb25c78797e",
     }
 
 

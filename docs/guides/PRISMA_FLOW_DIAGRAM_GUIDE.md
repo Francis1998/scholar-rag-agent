@@ -348,7 +348,7 @@ API's strict JSON rules.
 | Mermaid | `flowchart TD` with Identification, Screening and Included subgraphs, the same box text and marks, dashed classes for derived and withheld boxes. Every character outside letters, digits and plain punctuation is a Mermaid entity code (`#60;` for `<`), so labels cannot break out of their quotes. |
 | Markdown | Collection table, box counts with basis and replaced values, sources with keys, removal and exclusion reasons with member counts (whole reasons, line breaks shown as spaces; JSON keeps the exact text), consistency checks, notes and a Mermaid block that GitHub renders. User text is backslash-escaped and inert. |
 | JSON | The full `PrismaFlow` model: every count with `count`, `basis` (`recorded`, `derived`, `user_supplied`, `withheld`), `replaced_count` and `provenance` (`import_ids`, `document_ids`, `decisions`); sources, reason groups, `removed_after_import`, checks, overrides, notes and `flow_sha256`. |
-| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed ‡, 412; Embase, 380` and `dbr_excluded` reasons. The `boxtext` the app draws carries † for derived and ‡ for user-supplied counts, and source or reason entries you supplied carry ‡, so the app's diagram keeps the labels. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,`, those characters inside labels and reasons become spaces, and a label starting with `=`, `+`, `-` or `@` gets an apostrophe. Refused while blind mode withholds screening counts (`409 screening_blind_mode_on`) or while members await a decision (`409 prisma_screening_incomplete`). |
+| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed ‡, 412; Embase, 380` and `dbr_excluded` reasons. The `boxtext` the app draws carries † for derived and ‡ for user-supplied counts, and source or reason entries you supplied carry ‡, so the app's diagram keeps the labels. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,` and the app draws each entry inside a single-quoted label, those separators inside labels and reasons become spaces, straight quotes become typographic quotes (`'` to `’`, `"` to `”`), backslashes become `/`, and a leading `=`, `+`, `-` or `@` becomes its full-width form (`＝`, `＋`, `－`, `＠`) so spreadsheets never read it as a formula; no apostrophe is added. Refused while blind mode withholds screening counts (`409 screening_blind_mode_on`) or while members await a decision (`409 prisma_screening_incomplete`). |
 
 ## Worked example with real output
 
@@ -460,8 +460,9 @@ flowchart TD
   values are never mixed silently with recorded ones.
 - All text is escaped for its format. File names, source labels, reasons and collection
   names are untrusted: the SVG has no scripts, styles, links or external fonts; Mermaid
-  labels use entity codes; Markdown escapes punctuation; the CSV neutralises formula
-  prefixes. Error messages never echo submitted text.
+  labels use entity codes; Markdown escapes punctuation; the CSV turns formula-leading
+  characters into full-width forms and straight quotes into typographic ones. Error messages
+  never echo submitted text.
 - Outputs contain file names, collection names, member IDs and exclusion reasons. Review
   them before sharing outside your team.
 - The diagram documents what was recorded. It is not a quality assessment, does not check

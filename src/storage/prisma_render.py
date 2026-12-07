@@ -1004,10 +1004,19 @@ _TEMPLATE_ROWS: tuple[tuple[str, ...], ...] = (
 _CSV_SEPARATORS = re.compile(r"[,;]+")
 
 
+_CSV_QUOTES = str.maketrans({"'": "\u2019", "`": "\u2019", '"': "\u201d", "\\": "/"})
+_FORMULA_LEADS = str.maketrans({"=": "\uff1d", "+": "\uff0b", "-": "\uff0d", "@": "\uff20"})
+
+
 def _csv_label(text: str) -> str:
-    """The template splits on ';' and ','; formula-leading text gets an apostrophe."""
-    label = display_text(_CSV_SEPARATORS.sub(" ", text), 120) or "Unnamed"
-    return "'" + label if label[0] in "=+-@" else label
+    """PRISMA2020 splits entries on ';' and ',' and draws them inside single-quoted labels.
+
+    Separators become spaces, quotes and backslashes typographic quotes and '/', and a
+    leading formula character its full-width form, so no quote or apostrophe is ever added.
+    """
+    label = display_text(_CSV_SEPARATORS.sub(" ", text).translate(_CSV_QUOTES), 120)
+    label = label or "Unnamed"
+    return label[0].translate(_FORMULA_LEADS) + label[1:]
 
 
 def _specific(items: Sequence[tuple[str, int, str]], total: int) -> str:
