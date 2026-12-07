@@ -436,7 +436,8 @@ labelled `recorded`, `derived` (pass-through from the one recorded screening sta
 with a dagger) or `user_supplied` (double dagger), including in the PRISMA2020 CSV's box text,
 and inconsistent user counts fail with 422 instead of being drawn. The CSV is refused while
 screening is incomplete, because its template cannot show members awaiting a decision. File names, labels, reasons and collection names are escaped
-for each format (XML, Mermaid entity codes, Markdown backslashes, CSV formula prefixes);
+for each format (XML, Mermaid entity codes, Markdown backslashes, and in the CSV full-width
+formula leads plus typographic quotes, because PRISMA2020 draws entries in quoted labels);
 the SVG has no scripts, styles, links or external fonts, and downloads carry
 `Content-Security-Policy: default-src 'none'; sandbox`. Error messages never echo submitted
 overrides. Outputs contain names, IDs and reasons; review them before sharing. The diagram

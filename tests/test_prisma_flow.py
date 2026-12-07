@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import re
 import sqlite3
@@ -787,7 +789,8 @@ def test_svg_is_well_formed_escaped_and_self_contained() -> None:
     assert "<script" not in diagram and "<br/>" in diagram
     rows = {line.split(",")[0]: line for line in render_csv(flow).splitlines()}
     assert "embase export 2026.csv (CSV), 3" in rows["database_specific_results"]
-    assert "'=HYPERLINK" not in render_csv(flow)
+    parsed = {row["data"]: row["n"] for row in csv.DictReader(io.StringIO(render_csv(flow)))}
+    assert not set("'\"\\") & set(parsed["database_specific_results"])
 
 
 def test_rendering_is_deterministic_golden_output() -> None:
@@ -801,13 +804,13 @@ def test_rendering_is_deterministic_golden_output() -> None:
     assert {fmt: render_prisma_flow(second, fmt) for fmt in digests} == {
         fmt: render_prisma_flow(first, fmt) for fmt in digests
     }
-    assert first.flow_sha256 == "50da0d0a1feb3e5ee616dac9a29b81748ec3e77f53e9bfe54062af4cd5c6a568"
+    assert first.flow_sha256 == "c08f1c6313cf28dbc58ab5f8bf54947d5330b1f62d53026f16ade39352b62358"
     assert digests == {
-        "json": "d879e2fca0480aee",
-        "markdown": "2434ad0d6df7ee09",
-        "svg": "a96721dd0e9e5b50",
-        "mermaid": "0c30448f9c30da0f",
-        "csv": "5762b5ca393f846f",
+        "json": "23e7ce135a2278ec",
+        "markdown": "48d4f3a21ced34e2",
+        "svg": "7b41134565bbc942",
+        "mermaid": "e4a139fa7870d3e4",
+        "csv": "eac4feb25c78797e",
     }
 
 
@@ -1246,3 +1249,169 @@ def test_csv_box_text_labels_derived_and_user_supplied_counts(scenario: Scenario
     assert ",Records screened," in rows["records_screened"]
     assert '"PubMed \u2021, 4;' in rows["database_specific_results"]
     assert ",New studies included in review \u2020," in rows["new_studies"]
+
+
+# Post-merge review of #472's final head: each failed on main before its fix.
+
+
+def test_explorer_failures_unrelated_to_overrides_keep_collection_navigation(
+    scenario: Scenario,
+) -> None:
+    collection = scenario.collection
+    stale = scenario.client.get(
+        "/explore/prisma-flow",
+        params={
+            "collection_id": collection.collection_id,
+            "collection_revision": collection.revision + 1,
+            "overrides": '{"reports_not_retrieved": 0}',
+        },
+    )
+
+    assert stale.status_code == 409
+    assert 'id="back-to-collections"' in stale.text
+    assert 'id="prisma-without-overrides"' not in stale.text
+    inconsistent = scenario.client.get(
+        "/explore/prisma-flow",
+        params={
+            "collection_id": collection.collection_id,
+            "collection_revision": collection.revision,
+            "overrides": '{"reports_not_retrieved": 9}',
+        },
+    )
+    assert inconsistent.status_code == 422
+    assert 'id="prisma-without-overrides"' in inconsistent.text
+    assert 'id="back-to-collections"' in inconsistent.text
+
+
+def test_papers_screened_then_removed_are_reported_as_such(scenario: Scenario) -> None:
+    scenario.decide("light", "exclude", WRONG_POPULATION)
+    collection = scenario.collection
+    scenario.collection = scenario.container.paper_collections.edit(
+        collection.collection_id,
+        changes=CollectionEdit(
+            name=collection.name,
+            expected_revision=collection.revision,
+            remove_document_ids=(scenario.ids["light"],),
+        ),
+    )
+    flow = scenario.flow()
+
+    groups = {group.reason: group for group in flow.other_removed_reasons}
+    screened = groups["imported, screened at an earlier revision, then removed from the collection"]
+    assert screened.document_ids == (scenario.ids["light"],) and screened.count == 1
+    assert groups["imported, then removed from the collection"].document_ids == (
+        scenario.ids["exercise"],
+    )
+    assert any("1 imported record was screened at an earlier revision" in n for n in flow.notes)
+    _invariants(flow)
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        {"created_at": "2026-12-06T17:00:00"},
+        {"papers": "padded-id"},
+    ],
+)
+def test_saved_import_records_that_break_flow_models_fail_closed(
+    scenario: Scenario, update: dict[str, object]
+) -> None:
+    if update.get("papers") == "padded-id":
+        connection = sqlite3.connect(scenario.database)
+        raw = connection.execute(
+            "SELECT record FROM reference_imports ORDER BY collection_revision LIMIT 1"
+        ).fetchone()[0]
+        connection.close()
+        papers = json.loads(raw)["papers"]
+        papers[0]["document_id"] = " padded "
+        update = {"papers": papers}
+    _sqlite_record(scenario, update)
+    response = scenario.get()
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "invalid_reference_import_record"
+
+
+def test_non_text_import_records_are_rejected_before_bodies_are_fetched(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connection = sqlite3.connect(scenario.database)
+    with connection:
+        connection.execute(
+            "INSERT INTO reference_imports "
+            "(import_id, collection_id, collection_revision, created_at, record) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                "imp_" + "b" * 32,
+                scenario.collection.collection_id,
+                99,
+                "2026-12-06T17:00:00+00:00",
+                b"\x00" * 2048,
+            ),
+        )
+    connection.close()
+    monkeypatch.setattr(
+        "storage.prisma_flow._IMPORTS_SELECT", "SELECT * FROM body_select_must_not_run"
+    )
+    response = scenario.get()
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "invalid_reference_import_record"
+
+
+def test_import_records_with_an_embedded_nul_fail_closed(scenario: Scenario) -> None:
+    connection = sqlite3.connect(scenario.database)
+    with connection:
+        import_id, raw = connection.execute(
+            "SELECT import_id, record FROM reference_imports ORDER BY collection_revision LIMIT 1"
+        ).fetchone()
+        connection.execute(
+            "UPDATE reference_imports SET record = ? WHERE import_id = ?",
+            (raw + "\x00" + "x" * 4096, import_id),
+        )
+    connection.close()
+    response = scenario.get()
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "invalid_reference_import_record"
+
+
+def test_wide_characters_wrap_within_their_boxes(scenario: Scenario) -> None:
+    _screen_single(scenario)
+    key = scenario.flow().sources[0].key
+    flow = scenario.flow(
+        PrismaOverrides.model_validate({"sources": {key: {"label": "\u7814" * 50}}})
+    )
+    root = _parse_svg(render_svg(flow))
+
+    widest = max(
+        int(text.attrib["font-size"]) * (text.text or "").count("\u7814")
+        for text in root.iter("{http://www.w3.org/2000/svg}text")
+    )
+    # The main column's boxes are 400 px wide with 10 px padding on each side.
+    assert 0 < widest <= 380
+    assert "\u7814" * 50 in _svg_text(render_svg(flow)).replace(" ", "")
+
+
+def test_csv_labels_are_safe_inside_prisma2020_quoted_labels(scenario: Scenario) -> None:
+    _screen_single(scenario, direct="exclude")
+    first, second = (source.key for source in scenario.flow().sources[:2])
+    overrides = {
+        "sources": {
+            first: {"label": '=HYPERLINK("https://example.invalid")'},
+            second: {"label": "Smith's \\ library"},
+        },
+        "reports_excluded": [{"reason": "Not author's population", "count": 1}],
+    }
+    rows = {
+        row["data"]: row
+        for row in csv.DictReader(
+            io.StringIO(render_csv(scenario.flow(PrismaOverrides.model_validate(overrides))))
+        )
+    }
+
+    for name in ("database_specific_results", "dbr_excluded"):
+        assert not set("'\"\\") & set(rows[name]["n"]), rows[name]["n"]
+    assert rows["database_specific_results"]["n"].startswith("\uff1dHYPERLINK(\u201dhttps")
+    assert "Smith\u2019s / library \u2021, 3" in rows["database_specific_results"]["n"]
+    assert rows["dbr_excluded"]["n"] == "Not author\u2019s population \u2021, 1"

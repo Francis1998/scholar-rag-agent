@@ -149,6 +149,15 @@ import have no import record: they appear as `direct:<source_type>` sources such
 arithmetic still balances. A paper imported, removed from the collection and imported again
 counts once as screened and once as "imported, then removed from the collection".
 
+Collection edits are not time-stamped per member, and every membership edit makes earlier
+decisions stale, so imported papers that are no longer members count as removed before
+screening **at the current revision**, with a note saying so. When a saved decision shows
+that such a paper was screened before its removal (decisions can only be recorded for
+members), it is listed separately as "imported, screened at an earlier revision, then
+removed from the collection" and a second note gives the count; its decisions stay in
+screening history and are not counted as screened. Named reviewers' decisions and
+resolutions are only consulted for this once blind mode is off.
+
 Imported include/exclude labels (for example ASReview label columns) are never counted as
 decisions, exactly as in the import itself.
 
@@ -306,8 +315,10 @@ shows:
 - a GET form with an `overrides` text area (up to 16,384 characters) that redraws the page
   and its download links with your counts. Nothing is saved.
 
-Invalid or inconsistent overrides show an escaped explanation and a link that reopens the
-diagram without overrides.
+Invalid or inconsistent overrides (and full-text overrides refused in blind mode) show an
+escaped explanation and a link that reopens the diagram without overrides; every failure
+page also links back to the saved collections, so a stale revision or missing collection
+never traps you in a retry of the same request.
 
 ## Python
 
@@ -335,11 +346,11 @@ API's strict JSON rules.
 
 | Format | Contents |
 | --- | --- |
-| SVG | 1000 px wide PRISMA 2020 layout: yellow "Identification of new studies via databases and registers" header, blue phase bars, main and side boxes, arrows, a legend, the collection name, ID and revision, the flow digest and the template citation. Generic system fonts, no scripts, styles, links or external resources. Text is XML-escaped; control and bidirectional-override characters become U+FFFD; long labels are truncated and long lists end with "N more" lines (the full lists are in JSON and Markdown), which keep the ‡ mark when a summarised source was overridden. The SVG is one `role="img"` whose `<desc>` repeats every box's text for screen readers. |
+| SVG | 1000 px wide PRISMA 2020 layout: yellow "Identification of new studies via databases and registers" header, blue phase bars, main and side boxes, arrows, a legend, the collection name, ID and revision, the flow digest and the template citation. Generic system fonts, no scripts, styles, links or external resources. Text is XML-escaped; control and bidirectional-override characters become U+FFFD; lines wrap by conservative per-character width estimates (wide CJK and full-width glyphs count a full em), so text stays inside its box without font metrics; long labels are truncated and long lists end with "N more" lines (the full lists are in JSON and Markdown), which keep the ‡ mark when a summarised source was overridden. The SVG is one `role="img"` whose `<desc>` repeats every box's text for screen readers. |
 | Mermaid | `flowchart TD` with Identification, Screening and Included subgraphs, the same box text and marks, dashed classes for derived and withheld boxes. Every character outside letters, digits and plain punctuation is a Mermaid entity code (`#60;` for `<`), so labels cannot break out of their quotes. |
 | Markdown | Collection table, box counts with basis and replaced values, sources with keys, removal and exclusion reasons with member counts (whole reasons, line breaks shown as spaces; JSON keeps the exact text), consistency checks, notes and a Mermaid block that GitHub renders. User text is backslash-escaped and inert. |
 | JSON | The full `PrismaFlow` model: every count with `count`, `basis` (`recorded`, `derived`, `user_supplied`, `withheld`), `replaced_count` and `provenance` (`import_ids`, `document_ids`, `decisions`); sources, reason groups, `removed_after_import`, checks, overrides, notes and `flow_sha256`. |
-| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed ‡, 412; Embase, 380` and `dbr_excluded` reasons. The `boxtext` the app draws carries † for derived and ‡ for user-supplied counts, and source or reason entries you supplied carry ‡, so the app's diagram keeps the labels. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,`, those characters inside labels and reasons become spaces, and a label starting with `=`, `+`, `-` or `@` gets an apostrophe. Refused while blind mode withholds screening counts (`409 screening_blind_mode_on`) or while members await a decision (`409 prisma_screening_incomplete`). |
+| CSV | The [PRISMA2020 package template](https://github.com/prisma-flowdiagram/PRISMA2020/blob/main/inst/extdata/PRISMA.csv) (columns `data,node,box,description,boxtext,tooltips,url,n`) with our `n` values: per-source lines such as `PubMed ‡, 412; Embase, 380` and `dbr_excluded` reasons. The `boxtext` the app draws carries † for derived and ‡ for user-supplied counts, and source or reason entries you supplied carry ‡, so the app's diagram keeps the labels. Upload it to the PRISMA2020 Shiny app. Because that template separates entries with `;` and `,` and the app draws each entry inside a single-quoted label, those separators inside labels and reasons become spaces, straight quotes become typographic quotes (`'` to `’`, `"` to `”`), backslashes become `/`, and a leading `=`, `+`, `-` or `@` becomes its full-width form (`＝`, `＋`, `－`, `＠`) so spreadsheets never read it as a formula; no apostrophe is added. Refused while blind mode withholds screening counts (`409 screening_blind_mode_on`) or while members await a decision (`409 prisma_screening_incomplete`). |
 
 ## Worked example with real output
 
@@ -410,7 +421,10 @@ flowchart TD
   the IDs of papers that file added. Imports are ordered by the collection revision each one
   created (never by clock), so a re-imported paper is attributed to its latest import. Saved
   records with negative counts, repeated revisions or counts that do not partition each
-  file's records fail with `409 invalid_reference_import_record`.
+  file's records, timestamps without a time zone, paper IDs that are not exact document IDs,
+  non-text (BLOB) bodies or embedded NUL characters fail with
+  `409 invalid_reference_import_record`; BLOB and NUL records are refused before any record
+  body is fetched.
 - `flow_sha256` is the SHA-256 of the canonical JSON of every other field (sorted keys, no
   whitespace). The SVG, Mermaid and Markdown renderings print it, so a figure in a
   manuscript can be traced to the exact JSON. Renderers revalidate the flow and refuse a
@@ -448,8 +462,9 @@ flowchart TD
   values are never mixed silently with recorded ones.
 - All text is escaped for its format. File names, source labels, reasons and collection
   names are untrusted: the SVG has no scripts, styles, links or external fonts; Mermaid
-  labels use entity codes; Markdown escapes punctuation; the CSV neutralises formula
-  prefixes. Error messages never echo submitted text.
+  labels use entity codes; Markdown escapes punctuation; the CSV turns formula-leading
+  characters into full-width forms and straight quotes into typographic ones. Error messages
+  never echo submitted text.
 - Outputs contain file names, collection names, member IDs and exclusion reasons. Review
   them before sharing outside your team.
 - The diagram documents what was recorded. It is not a quality assessment, does not check
@@ -521,6 +536,9 @@ and all text is escaped. It still contains your collection's names and reasons.
   by their corpus `source_type`.
 - A member removed and later re-added by the collection editor (not by an import) still
   counts as its original import.
+- Collection edits are not time-stamped per member, so a removed paper is placed before
+  screening at the current revision; a saved decision only shows that it was screened at
+  some earlier revision. Recording membership history would let removals be ordered exactly.
 - The SVG layout is fixed-width with conservative text wrapping; very long lists are
   truncated with "N more" lines.
 - No PDF or PNG export; open the SVG in a browser or vector editor, or upload the CSV to the

@@ -14,7 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-import textwrap
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -252,8 +252,57 @@ _SIDE_X, _SIDE_W = 528, 452
 _PAD, _INDENT, _ROW_GAP, _STACK_GAP = 10, 14, 40, 12
 _SIZES = (13, 12, 12)
 _LINE = 17
-# Conservative average glyph width for Arial/Helvetica, so wrapped lines stay inside boxes.
-_CHAR = 0.56
+_WIDE_ASCII = frozenset("mwMW@%&")
+
+
+def _glyph_em(character: str) -> float:
+    """A width at or above Arial/Helvetica's for each class, so no font metrics are needed.
+
+    Wide and full-width glyphs (CJK, most emoji) take a full em; anything unknown is wide.
+    """
+    if unicodedata.combining(character):
+        return 0.0
+    if unicodedata.east_asian_width(character) in ("W", "F"):
+        return 1.0
+    if character == " ":
+        return 0.3
+    if character in _WIDE_ASCII:
+        return 0.95
+    if character.isascii():
+        return 0.78 if character.isupper() else 0.6
+    return 0.85
+
+
+def _em(text: str) -> float:
+    return sum(_glyph_em(character) for character in text)
+
+
+def _wrap(text: str, limit: float) -> list[str]:
+    """Greedy word wrap within ``limit`` em; overlong words break between characters."""
+    lines: list[str] = []
+    current = ""
+    for word in text.split(" "):
+        candidate = f"{current} {word}" if current else word
+        if _em(candidate) <= limit:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+        while _em(word) > limit:
+            width, cut = 0.0, 0
+            for character in word:
+                width += _glyph_em(character)
+                if width > limit:
+                    break
+                cut += 1
+            lines.append(word[: max(cut, 1)])
+            word = word[max(cut, 1) :]
+        current = word
+    if current or not lines:
+        lines.append(current)
+    return lines
+
+
 _INK, _MUTED = "#111827", "#6b7280"
 _DASHES = {"derived": ' stroke-dasharray="6 4"', "withheld": ' stroke-dasharray="2 3"'}
 _DASHES["awaiting"] = _DASHES["withheld"]
@@ -286,9 +335,8 @@ def _wrapped(content: _Content, width: int) -> tuple[tuple[str, int, int], ...]:
     for text, level in content.lines:
         size = _SIZES[min(level, len(_SIZES) - 1)]
         indent = level * _INDENT
-        chars = max(12, int((width - 2 * _PAD - indent - _INDENT) / (size * _CHAR)))
-        parts = textwrap.wrap(text, chars, break_long_words=True, break_on_hyphens=False)
-        for index, part in enumerate(parts or [""]):
+        parts = _wrap(text, (width - 2 * _PAD - indent - _INDENT) / size)
+        for index, part in enumerate(parts):
             lines.append((part, indent + (_INDENT if index else 0), size))
     return tuple(lines)
 
@@ -398,9 +446,7 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
         f"Flow data SHA-256: {flow.flow_sha256}",
         flow.citation,
     ]
-    footer_lines = [
-        line for text in footer for line in textwrap.wrap(text, 150, break_long_words=True)
-    ]
+    footer_lines = [line for text in footer for line in _wrap(text, (_WIDTH - 40) / 11)]
     y -= _ROW_GAP - 24
     footer_svg = [
         f'<text x="20" y="{y + index * 15}" font-size="11" fill="#374151">{_xml(line)}</text>'
@@ -958,10 +1004,19 @@ _TEMPLATE_ROWS: tuple[tuple[str, ...], ...] = (
 _CSV_SEPARATORS = re.compile(r"[,;]+")
 
 
+_CSV_QUOTES = str.maketrans({"'": "\u2019", "`": "\u2019", '"': "\u201d", "\\": "/"})
+_FORMULA_LEADS = str.maketrans({"=": "\uff1d", "+": "\uff0b", "-": "\uff0d", "@": "\uff20"})
+
+
 def _csv_label(text: str) -> str:
-    """The template splits on ';' and ','; formula-leading text gets an apostrophe."""
-    label = display_text(_CSV_SEPARATORS.sub(" ", text), 120) or "Unnamed"
-    return "'" + label if label[0] in "=+-@" else label
+    """PRISMA2020 splits entries on ';' and ',' and draws them inside single-quoted labels.
+
+    Separators become spaces, quotes and backslashes typographic quotes and '/', and a
+    leading formula character its full-width form, so no quote or apostrophe is ever added.
+    """
+    label = display_text(_CSV_SEPARATORS.sub(" ", text).translate(_CSV_QUOTES), 120)
+    label = label or "Unnamed"
+    return label[0].translate(_FORMULA_LEADS) + label[1:]
 
 
 def _specific(items: Sequence[tuple[str, int, str]], total: int) -> str:
