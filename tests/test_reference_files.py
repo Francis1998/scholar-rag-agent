@@ -1,5 +1,6 @@
 """Reference-library parsers: every supported export, malformed input and fixed bounds."""
 
+import csv
 import json
 from pathlib import Path
 
@@ -283,6 +284,17 @@ def test_spreadsheet_quoted_web_of_science_cells_are_unwrapped() -> None:
         ("Okafor, Chinwe", "Lund, Erik"),
         'Nurses said "lifeline"',
     )
+
+
+def test_web_of_science_field_size_limit_applies_to_unwrapped_cells() -> None:
+    # As for quoted CSV fields, wrapping and doubled quotes do not count toward the limit.
+    limit = csv.field_size_limit()
+    content = b'PT\tTI\tCR\nJ\tA review with many cited references\t"' + b"r" * limit + b'"\n'
+    (only,) = parse("savedrecs.txt", content).records
+    assert only.title == "A review with many cited references"
+    with pytest.raises(ReferenceFileError) as raised:
+        parse("savedrecs.txt", content.replace(b'r"', b'rr"'))
+    assert raised.value.code == "invalid_reference_file"
 
 
 def test_web_of_science_rows_never_span_lines_or_merge_cells() -> None:
