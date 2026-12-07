@@ -26,6 +26,7 @@ from retrieval.sparse import BM25Retriever
 from storage.answer_reviews import SQLiteAnswerReviews
 from storage.collection_duplicates import SQLiteCollectionDuplicates
 from storage.corpus_drift import SQLiteCorpusDrift
+from storage.data_extraction import SQLiteDataExtraction
 from storage.document_catalog import SQLiteDocumentCatalog
 from storage.document_chunks import SQLiteDocumentChunks
 from storage.document_store import SQLiteDocumentStore
@@ -71,6 +72,7 @@ class AppContainer:
         self.collection_duplicates = SQLiteCollectionDuplicates(database_path)
         self.paper_screening = SQLitePaperScreening(database_path)
         self.dual_screening = SQLiteDualScreening(self.paper_screening, database_path)
+        self.data_extraction = SQLiteDataExtraction(self.paper_screening, database_path)
         self.graph_store = SQLiteGraphStore(database_path)
         self.llm = RoutingLLMAdapter(build_model_router(settings))
         self.hybrid_retriever = HybridRetriever(

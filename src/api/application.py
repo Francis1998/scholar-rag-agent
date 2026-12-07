@@ -21,6 +21,7 @@ from api.collections import COLLECTION_HEADERS
 from api.collections import router as collections_router
 from api.comparisons import router as comparisons_router
 from api.corpus_drift import router as corpus_drift_router
+from api.data_extraction import router as data_extraction_router
 from api.dependencies import create_container
 from api.documents import router as documents_router
 from api.dual_screening import router as dual_screening_router
@@ -160,6 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(screening_priority_router)
     application.include_router(screening_stopping_router)
     application.include_router(dual_screening_router)
+    application.include_router(data_extraction_router)
     application.include_router(evidence_router)
     application.include_router(bibliography_router)
     application.include_router(runs_router)
