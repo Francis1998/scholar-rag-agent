@@ -205,6 +205,19 @@ The preview lists skipped records with line numbers, duplicates and new papers; 
 is written until the commit. Labels in the files are ignored. See the
 [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+Once the collection is screened, download its PRISMA 2020 flow diagram (records
+identified per file, duplicates, screening exclusions with reasons and inclusions) as SVG,
+Mermaid, Markdown, JSON or the PRISMA2020 CSV:
+
+```bash
+COLLECTION_ID=col_...  # the collection_id returned by the commit; use its current revision
+curl -s "$BASE_URL/collections/$COLLECTION_ID/prisma-flow?collection_revision=1&format=svg" \
+  -o prisma-flow.svg
+```
+
+Full-text counts you supply are labelled user-supplied and checked; see the
+[PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
+
 ### Preview before generating
 
 Before screening a saved selection, read

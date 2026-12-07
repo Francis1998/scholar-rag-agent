@@ -425,6 +425,23 @@ limits); file values are escaped literal text in HTML and error messages never e
 contents. Uploaded files can be sensitive and stay in the local database; there is no
 authentication. See the [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+### PRISMA 2020 flow diagram
+
+`GET /collections/{collection_id}/prisma-flow` and `/explore/prisma-flow` are read-only:
+they never record, change or suggest a decision and call no model or network. Counts come
+from saved import records and **resolved** human decisions only; while named reviewers
+screen in blind mode, every screening count is withheld so no reviewer decision, conflict or
+resolution leaks, and full-text overrides or the CSV export fail with 409. Every count is
+labelled `recorded`, `derived` (pass-through from the one recorded screening stage, dashed
+with a dagger) or `user_supplied` (double dagger), and inconsistent user counts fail with
+422 instead of being drawn. File names, labels, reasons and collection names are escaped
+for each format (XML, Mermaid entity codes, Markdown backslashes, CSV formula prefixes);
+the SVG has no scripts, styles, links or external fonts, and downloads carry
+`Content-Security-Policy: default-src 'none'; sandbox`. Error messages never echo submitted
+overrides. Outputs contain names, IDs and reasons; review them before sharing. The diagram
+records what happened, not whether the review is sound. See the
+[PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
+
 ## Read-only collection browser
 
 `/explore/collections` and `/explore/collection` expose existing metadata, not

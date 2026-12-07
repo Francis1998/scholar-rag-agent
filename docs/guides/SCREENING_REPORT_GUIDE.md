@@ -8,7 +8,10 @@ screening, a PRISMA flow diagram, study-quality scoring, recall estimation or a
 stopping recommendation. For advisory stopping evidence (consecutive excludes, a
 SAFE-style checkpoint and buscar's random-sample recall test) read the separate
 [stopping-rules assessment](SCREENING_STOPPING_RULES_GUIDE.md) and save its JSON
-beside the report; the report itself does not include it.
+beside the report; the report itself does not include it. For the PRISMA 2020 flow
+diagram built from the same resolved decisions plus the collection's import records, use
+the [PRISMA flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) download (SVG, Mermaid, Markdown,
+JSON or PRISMA2020 CSV).
 
 [![Executed synthetic human screening report preview](../assets/screening-progress-report.png)](../assets/screening-progress-report.gif)
 

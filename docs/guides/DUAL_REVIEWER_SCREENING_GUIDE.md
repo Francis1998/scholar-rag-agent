@@ -488,7 +488,10 @@ confusion matrix as JSON text.
 agreed unsure + unresolved conflict, plus `screened_at_least_once` and `double_screened`.
 These are counts for **one screening stage over current collection members**, useful
 beside PRISMA 2020 item 8 and a flow diagram, but not identification, deduplication or a
-full flow diagram.
+full flow diagram. The [PRISMA 2020 flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) uses the
+same final outcomes (resolutions first, then agreement) for "Records screened" and "Records
+excluded", adds identification from import records, and withholds every screening count
+while blind mode is on.
 
 The existing `GET /collections/{collection_id}/screening-report` (JSON and Markdown) gains
 a `dual_review` section **only** when the collection has labeled decisions or resolutions,

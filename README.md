@@ -49,6 +49,8 @@ New: [import the RIS, PubMed, CSL-JSON or CSV files your search exported](docs/g
 into a screening-ready collection, with a dry-run preview and duplicate detection. Two or
 more reviewers can also [screen the same collection blind under pseudonymous labels,
 resolve conflicts and report Cohen's kappa](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
+Then [draw the PRISMA 2020 flow diagram](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) from those
+imports and the resolved screening decisions.
 
 | What you can do | Integrated path | Next guide |
 | --- | --- | --- |
@@ -73,6 +75,7 @@ resolve conflicts and report Cohen's kappa](docs/guides/DUAL_REVIEWER_SCREENING_
 | Inspect how a human screening judgment changed | Read append-only decisions with exact reasons, original timestamps, revisions and an honest legacy boundary through Python/API/native browser pages | [Screening decision history and executed offline illustration](docs/guides/SCREENING_HISTORY_GUIDE.md) |
 | Download complete human screening results | Export every current collection member in one read snapshot as bounded JSON or spreadsheet-safe CSV, including stale and unscreened states | [Screening exports and measured offline demo](docs/guides/SCREENING_EXPORT_GUIDE.md) |
 | Save an auditable human screening progress report | Download complete JSON/literal Markdown with resolved/pending totals and exact exclusion-reason membership, derived from one export without models or writes | [Human progress report: browser/API/Python/portfolio guide and executed illustration](docs/guides/SCREENING_REPORT_GUIDE.md) |
+| Report the PRISMA 2020 flow of your review | Draw identification, duplicates, screening, exclusion reasons and inclusion from saved imports and resolved decisions as SVG, Mermaid, Markdown, JSON or the PRISMA2020 CSV, with provenance per count, labelled user-supplied full-text counts and arithmetic checks | [PRISMA 2020 flow diagram: browser/API/Python guide, example SVG and executed GIF](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
 | Restrict a query to selected ingested papers | Pass `document_ids` through hybrid and graph retrieval; preserve scope in the saved evidence | [Document scope](docs/guides/DOCUMENT_SCOPE_GUIDE.md) |
 | Inspect evidence before generating | `POST /retrieve` returns the actual prepared chunks and plan without any live/fake LLM call or agent-event writes | [Retrieval preview](docs/guides/RETRIEVAL_PREVIEW_GUIDE.md) |
 | Preview a question's prepared context in the browser | Explicitly submit corpus scope and evidence policies; inspect complete ordered passages, provenance and minimum-document diagnostics without a saved run | [Native retrieval workbench: browser/API/Python guide and measured GIF](docs/guides/NATIVE_RETRIEVAL_WORKBENCH_GUIDE.md) |
@@ -255,6 +258,32 @@ ASReview and Cochrane/PRISMA comparison. Labels are not authentication and blind
 not access control. The opt-in GIF is a **generated illustration of executed output**,
 not browser footage; the [measured transcript](docs/assets/dual-reviewer-screening.txt)
 is the text alternative. No models, retrieval or network calls are involved.
+
+## Draw the PRISMA 2020 flow diagram from your records
+
+[![Executed synthetic PRISMA 2020 flow: RIS + CSL-JSON import with an overlapping paper, screening with reasons and the rendered diagram](docs/assets/prisma-flow.png)](docs/assets/prisma-flow.gif)
+
+Choose **PRISMA 2020 flow diagram** on a saved collection, or call
+`GET /collections/{collection_id}/prisma-flow?collection_revision=N&format=svg`. Records
+identified per uploaded file, duplicates and skipped records come from the saved
+[reference-import](docs/guides/REFERENCE_IMPORT_GUIDE.md) records; records screened and
+excluded (with exact reasons) come from **resolved** human decisions only: current
+include/exclude decisions, or final team outcomes once named reviewers exist, and nothing
+while blind mode is on. One screening stage is recorded, so the full-text boxes pass
+through (dashed, †) until you supply counts, which every output labels as user-supplied (‡);
+counts that break the arithmetic fail with 422 and the equation that failed.
+
+In the synthetic demo two exports with one overlapping paper give 8 records identified,
+1 duplicate and 1 untitled record removed, 6 screened, 3 excluded for two exact reasons and
+3 included, and every output carries the collection revision and a digest of the flow data.
+Downloads come as a standalone [SVG](docs/assets/prisma-flow-diagram.svg) (no scripts, styles or
+external fonts), Mermaid, Markdown, JSON with import, member and decision provenance, and the
+PRISMA2020 package's CSV template for its Shiny app. The
+[complete guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) compares Covidence, Rayyan, the
+PRISMA2020 R package and ASReview, and documents every box, override, check and error. The
+opt-in GIF is a **generated illustration of executed output** plus a browser rendering of
+the demo's SVG; the [measured transcript](docs/assets/prisma-flow.txt) is the text alternative.
+No models, retrieval or network calls are involved.
 
 ## Browse papers and passages without generating
 
