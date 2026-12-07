@@ -635,6 +635,7 @@ def _record(
     files: list[tuple[str, str, int, int, int, int, dict[str, int]]],
     papers: list[tuple[str, int]],
     created: datetime,
+    revision: int = 1,
 ) -> ReferenceImportRecord:
     summaries = []
     for index, (name, fmt, read, within, existing, new, skipped) in enumerate(files, 1):
@@ -663,7 +664,7 @@ def _record(
         import_id=import_id,
         draft_id="imd_" + import_id[4:],
         collection_id=collection_id,
-        collection_revision=1,
+        collection_revision=revision,
         created_at=created,
         totals=ImportTotals(
             files=len(summaries),
@@ -982,3 +983,264 @@ def test_explorer_page_explains_failures_without_echoing_input(scenario: Scenari
     assert blank.status_code == 200 and "overrides=" not in blank.text.split("<figure")[0]
     posted = scenario.client.post("/explore/prisma-flow", params=base)
     assert posted.status_code == 405 and posted.headers["allow"] == "GET"
+
+
+# Regressions from the first review round: each failed before its fix.
+
+
+def _sqlite_record(scenario: Scenario, update: dict[str, object] | None = None) -> None:
+    """Rewrite the first saved import record in place, as corrupted or crafted storage."""
+    connection = sqlite3.connect(scenario.database)
+    with connection:
+        import_id, raw = connection.execute(
+            "SELECT import_id, record FROM reference_imports ORDER BY collection_revision LIMIT 1"
+        ).fetchone()
+        record = json.loads(raw)
+        for key, value in (update or {}).items():
+            record[key] = value
+        connection.execute(
+            "UPDATE reference_imports SET record = ? WHERE import_id = ?",
+            (json.dumps(record), import_id),
+        )
+    connection.close()
+
+
+def test_oversized_saved_import_records_fail_before_they_are_parsed(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connection = sqlite3.connect(scenario.database)
+    raw = connection.execute("SELECT record FROM reference_imports LIMIT 1").fetchone()[0]
+    connection.close()
+    record = json.loads(raw)
+    record["files"][0]["skipped_reasons"]["x" * 1_100_000] = 0
+    _sqlite_record(scenario, {"files": record["files"]})
+    response = scenario.get()
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "prisma_import_history_too_large"
+    monkeypatch.setattr("storage.prisma_flow._MAX_IMPORT_HISTORY_CHARACTERS", 100)
+    assert scenario.get().json()["detail"]["code"] == "prisma_import_history_too_large"
+
+
+def test_explorer_shows_the_studies_check_as_an_inequality(scenario: Scenario) -> None:
+    _screen_single(scenario)
+    collection = scenario.collection
+    page = scenario.client.get(
+        "/explore/prisma-flow",
+        params={
+            "collection_id": collection.collection_id,
+            "collection_revision": collection.revision,
+            "overrides": '{"studies_included": 1}',
+        },
+    )
+
+    assert "1 \u2264 2 (holds)" in page.text and "1 = 2 (holds)" not in page.text
+    flow = scenario.flow(PrismaOverrides(studies_included=1))
+    assert [(check.name, check.relation) for check in flow.checks][-1] == ("studies", "<=")
+
+
+def test_lone_surrogates_in_override_text_are_invalid_overrides(scenario: Scenario) -> None:
+    raw = '{"reports_excluded": [{"reason": "\\ud800", "count": 1}]}'
+    response = scenario.get(overrides=raw)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_prisma_overrides"
+    with pytest.raises(CollectionError) as raised:
+        parse_overrides(raw)
+    assert raised.value.code == "invalid_prisma_overrides"
+
+
+def test_import_order_follows_collection_revisions_not_clocks() -> None:
+    inputs = _pure_inputs()
+    first, second = sorted(inputs.imports, key=lambda record: record.import_id)
+    later_clock = first.model_copy(update={"created_at": datetime(2026, 12, 3, tzinfo=UTC)})
+    flow = build_prisma_flow(
+        inputs.model_copy(
+            update={"imports": (second.model_copy(update={"collection_revision": 2}), later_clock)}
+        )
+    )
+
+    assert flow.import_ids == (FIRST, SECOND)
+    assert [(item.import_id, item.document_id) for item in flow.removed_after_import] == [
+        (FIRST, "paper-c"),
+        (FIRST, "paper-x"),
+    ]
+
+
+def test_negative_saved_counts_fail_closed() -> None:
+    members = tuple(f"paper-{index}" for index in range(6))
+    record = _record(
+        FIRST,
+        COLLECTION_ID,
+        [("a.ris", "ris", 3, -1, 0, 4, {}), ("b.ris", "ris", 3, 1, 0, 2, {})],
+        [(member, 1 if index < 4 else 2) for index, member in enumerate(members)],
+        datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    inputs = PrismaInputs(
+        collection=PaperCollection(
+            collection_id=COLLECTION_ID, name="Corrupted", revision=1, document_ids=members
+        ),
+        imports=(record,),
+        member_source_types=dict.fromkeys(members, "reference_import"),
+        screening=ScreeningOutcomes(
+            mode="single_reviewer",
+            blind=False,
+            withheld=False,
+            outcomes=tuple(
+                MemberOutcome(document_id=member, status="awaiting", awaiting="unscreened")
+                for member in members
+            ),
+        ),
+    )
+
+    with pytest.raises(CollectionError) as raised:
+        build_prisma_flow(inputs)
+    assert (raised.value.code, raised.value.status_code) == ("invalid_reference_import_record", 409)
+
+
+def test_assessed_reports_keep_provenance_when_only_exclusions_are_supplied(
+    scenario: Scenario,
+) -> None:
+    _screen_single(scenario)
+    flow = scenario.flow(
+        PrismaOverrides.model_validate({"reports_excluded": [{"reason": "No outcome", "count": 1}]})
+    )
+
+    assert flow.reports_assessed.provenance.document_ids == (
+        scenario.ids["caffeine"],
+        scenario.ids["nap"],
+    )
+    assert flow.reports_included.provenance.document_ids == ()
+
+
+def test_source_type_is_read_from_metadata_of_any_size(scenario: Scenario) -> None:
+    connection = sqlite3.connect(scenario.database)
+    with connection:
+        connection.execute(
+            "UPDATE documents SET metadata = ? WHERE document_id = ?",
+            (json.dumps({"source_type": "pubmed", "padding": "x" * 70_000}), "pubmed-direct-1"),
+        )
+    connection.close()
+
+    assert scenario.flow().sources[-1].key == "direct:pubmed"
+
+
+def _many_sources() -> PrismaInputs:
+    members = tuple(f"paper-{index}" for index in range(10))
+    record = _record(
+        FIRST,
+        COLLECTION_ID,
+        [(f"export-{index}.ris", "ris", 1, 0, 0, 1, {}) for index in range(1, 11)],
+        [(member, index) for index, member in enumerate(members, 1)],
+        datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    reasons = [f"Reason {index}" for index in range(9)]
+    return PrismaInputs(
+        collection=PaperCollection(
+            collection_id=COLLECTION_ID, name="Many sources", revision=1, document_ids=members
+        ),
+        imports=(record,),
+        member_source_types=dict.fromkeys(members, "reference_import"),
+        screening=ScreeningOutcomes(
+            mode="single_reviewer",
+            blind=False,
+            withheld=False,
+            outcomes=tuple(
+                MemberOutcome(
+                    document_id=member,
+                    status="exclude" if index < 9 else "include",
+                    exclusion_reason=reasons[index] if index < 9 else None,
+                    decision={
+                        "document_id": member,
+                        "basis": "single_reviewer_decision",
+                        "reviewers": ("default",),
+                        "revisions": (1,),
+                    },
+                )
+                for index, member in enumerate(members)
+            ),
+        ),
+    )
+
+
+def test_summarised_sources_and_reasons_keep_their_user_marks() -> None:
+    tenth = FIRST + ":10"
+    overrides = {"sources": {tenth: {"records": 3}}, "automation_excluded": 2}
+    flow = build_prisma_flow(_many_sources(), PrismaOverrides.model_validate(overrides))
+    texts = _svg_text(render_svg(flow))
+
+    assert "Databases (n = 12)\u2021" in texts
+    assert "2 more sources (n = 4)\u2021; see the JSON or Markdown download" in texts
+    assert "1 more reasons (n = 1); see the JSON or Markdown download" in texts
+    assert "2 more sources (n = 4)#8225;" in render_mermaid(flow)
+    unmarked = build_prisma_flow(_many_sources())
+    assert "2 more sources (n = 2); see" in _svg_text(render_svg(unmarked))
+
+
+def test_awaiting_box_is_a_status_note_not_a_screening_branch(scenario: Scenario) -> None:
+    _screen_single(scenario)
+    flow = scenario.flow()
+    svg = render_svg(flow)
+
+    assert "Records awaiting a screening decision (n = 1)" in _svg_text(svg)
+    assert svg.count("marker-end") == 8
+    mermaid = render_mermaid(flow)
+    assert "awaiting[" in mermaid and "-> awaiting" not in mermaid
+
+
+def test_svg_description_carries_every_box_for_screen_readers(scenario: Scenario) -> None:
+    _screen_single(scenario)
+    root = _parse_svg(render_svg(scenario.flow()))
+    description = root.find("{http://www.w3.org/2000/svg}desc")
+
+    assert description is not None and description.text is not None
+    for text in (
+        "Records identified from: Databases (n = 10)",
+        "Records screened (n = 5)",
+        f"{WRONG_POPULATION} (n = 2)",
+        "Studies included in review (n = 2)",
+    ):
+        assert text in description.text
+
+
+def test_markdown_keeps_long_reasons_whole(scenario: Scenario) -> None:
+    reason = " ".join(["word"] * 150)
+    scenario.decide("light", "exclude", reason)
+
+    assert reason in render_markdown(scenario.flow())
+
+
+def test_csv_refuses_incomplete_screening(scenario: Scenario) -> None:
+    _screen_single(scenario)
+    response = scenario.get(format="csv")
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "prisma_screening_incomplete"
+
+
+def test_csv_box_text_labels_derived_and_user_supplied_counts(scenario: Scenario) -> None:
+    for key, decision in (
+        ("caffeine", "include"),
+        ("nap", "include"),
+        ("light", "exclude"),
+        ("jetlag", "exclude"),
+        ("weekend", "exclude"),
+        ("direct", "exclude"),
+    ):
+        scenario.decide(key, decision, "Synthetic reason")
+    derived = {line.split(",")[0]: line for line in render_csv(scenario.flow()).splitlines()}
+    key = scenario.flow().sources[0].key
+    supplied = render_csv(
+        scenario.flow(
+            PrismaOverrides.model_validate(
+                {"sources": {key: {"label": "PubMed"}}, "reports_not_retrieved": 0}
+            )
+        )
+    )
+    rows = {line.split(",")[0]: line for line in supplied.splitlines()}
+
+    assert ",Reports not retrieved \u2020," in derived["dbr_notretrieved_reports"]
+    assert ",Reports not retrieved \u2021," in rows["dbr_notretrieved_reports"]
+    assert ",Records screened," in rows["records_screened"]
+    assert '"PubMed \u2021, 4;' in rows["database_specific_results"]
+    assert ",New studies included in review \u2020," in rows["new_studies"]
