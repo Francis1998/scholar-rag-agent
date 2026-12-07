@@ -1,5 +1,13 @@
 # Demo
 
+## Start with a two-note astronomy review
+
+[Read the measured transcript](assets/exoplanet-review.txt) or [inspect a completed
+run's evidence JSON](assets/exoplanet-evidence.json). The [walkthrough](guides/EXOPLANET_REVIEW_GUIDE.md)
+uses `POST /ingest/text`, `/retrieve`, `/query` and saved-run reads to show both
+a comparison and a refused one-note generation. Only the notes and answer
+adapter are fixtures; no remote service is contacted.
+
 ## Native saved-answer review workbench
 
 [![Actual browser frame of the original synthetic saved answer](assets/saved-answer-review-workbench.png)](assets/saved-answer-review-workbench.gif)

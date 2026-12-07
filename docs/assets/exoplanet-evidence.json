@@ -1,0 +1,430 @@
+{
+  "agent_id": "local-agent",
+  "answer": {
+    "answer": "The retrieved literature indicates: How does transit photometry differ from radial velocity? [chunk-dc7944f6958a417d], [chunk-c65bfe4249aca5e0]",
+    "citations": [
+      {
+        "chunk_id": "chunk-dc7944f6958a417d",
+        "document_id": "doc-api-v2-c2a00f060c5e1635",
+        "snippet": "Radial velocity follows shifts in a star's spectral lines over time. A star moving toward or away from the observer changes the wavelengths we measure.",
+        "title": "Radial velocity"
+      },
+      {
+        "chunk_id": "chunk-c65bfe4249aca5e0",
+        "document_id": "doc-api-v2-3f9547412b439dff",
+        "snippet": "Transit photometry follows a star's brightness over time. A planet passing in front of the star can produce a repeating dip in the light curve.",
+        "title": "Transit photometry"
+      }
+    ],
+    "claims": [
+      {
+        "chunk_ids": [
+          "chunk-dc7944f6958a417d",
+          "chunk-c65bfe4249aca5e0"
+        ],
+        "grounded": true,
+        "text": "Retrieved evidence addresses How does transit photometry differ from radial velocity?"
+      }
+    ],
+    "ungrounded": false,
+    "warnings": []
+  },
+  "citation_evidence": [
+    {
+      "chunk_id": "chunk-dc7944f6958a417d",
+      "citation_number": 1,
+      "evidence_rank": 1
+    },
+    {
+      "chunk_id": "chunk-c65bfe4249aca5e0",
+      "citation_number": 2,
+      "evidence_rank": 2
+    }
+  ],
+  "claim_evidence": [
+    {
+      "claim_number": 1,
+      "evidence_ranks": [
+        1,
+        2
+      ],
+      "grounded_chunk_ids": [
+        "chunk-dc7944f6958a417d",
+        "chunk-c65bfe4249aca5e0"
+      ],
+      "missing_chunk_ids": [],
+      "proposed_chunk_ids": [
+        "chunk-dc7944f6958a417d",
+        "chunk-c65bfe4249aca5e0"
+      ]
+    }
+  ],
+  "completed_at": "2026-12-07T00:53:45.447Z",
+  "configuration": {
+    "max_hops": 5,
+    "max_source_docs": 50,
+    "reasoning_timeout_seconds": 60.0,
+    "retrieval_timeout_seconds": 30.0
+  },
+  "events": [
+    {
+      "agent_id": "local-agent",
+      "event_type": "state_transition",
+      "id": 7,
+      "payload": {
+        "from_state": "IDLE",
+        "payload": {
+          "configuration": {
+            "max_hops": 5,
+            "max_source_docs": 50,
+            "reasoning_timeout_seconds": 60.0,
+            "retrieval_timeout_seconds": 30.0
+          },
+          "document_ids": [
+            "doc-api-v2-3f9547412b439dff",
+            "doc-api-v2-c2a00f060c5e1635"
+          ],
+          "evidence_policy": {
+            "min_evidence_documents": 2
+          },
+          "query": "How does transit photometry differ from radial velocity?"
+        },
+        "to_state": "PLANNING"
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.416Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "decision_log",
+      "id": 8,
+      "payload": {
+        "observation": {
+          "constraints": {},
+          "document_ids": [
+            "doc-api-v2-3f9547412b439dff",
+            "doc-api-v2-c2a00f060c5e1635"
+          ],
+          "entities": [
+            "How"
+          ],
+          "evidence_policy": {
+            "min_evidence_documents": 2
+          },
+          "intent": "comparison",
+          "original_query": "How does transit photometry differ from radial velocity?"
+        },
+        "rationale_trace": [
+          "comparison-evidence: Retrieve evidence for each compared concept before synthesis.",
+          "contrast-findings: Find disagreements, limitations, and methodological differences."
+        ],
+        "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+        "tasks": [
+          {
+            "max_hops": 3,
+            "query": "How does transit photometry differ from radial velocity?",
+            "rationale": "Retrieve evidence for each compared concept before synthesis.",
+            "target_entities": [
+              "How"
+            ],
+            "task_id": "comparison-evidence"
+          },
+          {
+            "max_hops": 2,
+            "query": "contrasting results for How does transit photometry differ from radial velocity?",
+            "rationale": "Find disagreements, limitations, and methodological differences.",
+            "target_entities": [
+              "How"
+            ],
+            "task_id": "contrast-findings"
+          }
+        ]
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.420Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "state_transition",
+      "id": 9,
+      "payload": {
+        "from_state": "PLANNING",
+        "payload": {
+          "observation": {
+            "constraints": {},
+            "document_ids": [
+              "doc-api-v2-3f9547412b439dff",
+              "doc-api-v2-c2a00f060c5e1635"
+            ],
+            "entities": [
+              "How"
+            ],
+            "evidence_policy": {
+              "min_evidence_documents": 2
+            },
+            "intent": "comparison",
+            "original_query": "How does transit photometry differ from radial velocity?"
+          },
+          "rationale_trace": [
+            "comparison-evidence: Retrieve evidence for each compared concept before synthesis.",
+            "contrast-findings: Find disagreements, limitations, and methodological differences."
+          ],
+          "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+          "tasks": [
+            {
+              "max_hops": 3,
+              "query": "How does transit photometry differ from radial velocity?",
+              "rationale": "Retrieve evidence for each compared concept before synthesis.",
+              "target_entities": [
+                "How"
+              ],
+              "task_id": "comparison-evidence"
+            },
+            {
+              "max_hops": 2,
+              "query": "contrasting results for How does transit photometry differ from radial velocity?",
+              "rationale": "Find disagreements, limitations, and methodological differences.",
+              "target_entities": [
+                "How"
+              ],
+              "task_id": "contrast-findings"
+            }
+          ]
+        },
+        "to_state": "RETRIEVING"
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.425Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "state_transition",
+      "id": 10,
+      "payload": {
+        "from_state": "RETRIEVING",
+        "payload": {
+          "chunk_ids": [
+            "chunk-c65bfe4249aca5e0",
+            "chunk-dc7944f6958a417d"
+          ]
+        },
+        "to_state": "REASONING"
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.432Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "evidence_snapshot",
+      "id": 11,
+      "payload": null,
+      "payload_omitted": false,
+      "payload_ref": "snapshot",
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.435Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "generation_record",
+      "id": 12,
+      "payload": null,
+      "payload_omitted": false,
+      "payload_ref": "generation",
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.440Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "state_transition",
+      "id": 13,
+      "payload": {
+        "from_state": "REASONING",
+        "payload": {
+          "answer": "The retrieved literature indicates: How does transit photometry differ from radial velocity? [chunk-dc7944f6958a417d], [chunk-c65bfe4249aca5e0]",
+          "citations": [
+            {
+              "chunk_id": "chunk-dc7944f6958a417d",
+              "document_id": "doc-api-v2-c2a00f060c5e1635",
+              "snippet": "Radial velocity follows shifts in a star's spectral lines over time. A star moving toward or away from the observer changes the wavelengths we measure.",
+              "title": "Radial velocity"
+            },
+            {
+              "chunk_id": "chunk-c65bfe4249aca5e0",
+              "document_id": "doc-api-v2-3f9547412b439dff",
+              "snippet": "Transit photometry follows a star's brightness over time. A planet passing in front of the star can produce a repeating dip in the light curve.",
+              "title": "Transit photometry"
+            }
+          ],
+          "claims": [
+            {
+              "chunk_ids": [
+                "chunk-dc7944f6958a417d",
+                "chunk-c65bfe4249aca5e0"
+              ],
+              "grounded": true,
+              "text": "Retrieved evidence addresses How does transit photometry differ from radial velocity?"
+            }
+          ],
+          "ungrounded": false,
+          "warnings": []
+        },
+        "to_state": "ANSWERING"
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.445Z"
+    },
+    {
+      "agent_id": "local-agent",
+      "event_type": "state_transition",
+      "id": 14,
+      "payload": {
+        "from_state": "ANSWERING",
+        "payload": {
+          "ungrounded": false
+        },
+        "to_state": "DONE"
+      },
+      "payload_omitted": false,
+      "payload_ref": null,
+      "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+      "timestamp": "2026-12-07T00:53:45.447Z"
+    }
+  ],
+  "generation": {
+    "claim_chunk_ids": [
+      [
+        "chunk-dc7944f6958a417d",
+        "chunk-c65bfe4249aca5e0"
+      ]
+    ],
+    "model_name": null,
+    "provider": "fake",
+    "task_type": "reasoning"
+  },
+  "plan": {
+    "observation": {
+      "constraints": {},
+      "document_ids": [
+        "doc-api-v2-3f9547412b439dff",
+        "doc-api-v2-c2a00f060c5e1635"
+      ],
+      "entities": [
+        "How"
+      ],
+      "evidence_policy": {
+        "min_evidence_documents": 2
+      },
+      "intent": "comparison",
+      "original_query": "How does transit photometry differ from radial velocity?"
+    },
+    "rationale_trace": [
+      "comparison-evidence: Retrieve evidence for each compared concept before synthesis.",
+      "contrast-findings: Find disagreements, limitations, and methodological differences."
+    ],
+    "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+    "tasks": [
+      {
+        "max_hops": 3,
+        "query": "How does transit photometry differ from radial velocity?",
+        "rationale": "Retrieve evidence for each compared concept before synthesis.",
+        "target_entities": [
+          "How"
+        ],
+        "task_id": "comparison-evidence"
+      },
+      {
+        "max_hops": 2,
+        "query": "contrasting results for How does transit photometry differ from radial velocity?",
+        "rationale": "Find disagreements, limitations, and methodological differences.",
+        "target_entities": [
+          "How"
+        ],
+        "task_id": "contrast-findings"
+      }
+    ]
+  },
+  "query": "How does transit photometry differ from radial velocity?",
+  "run_id": "69180c16-660f-42ca-85cd-f7476c516b2d",
+  "schema_version": "1.0",
+  "snapshot": {
+    "context_format": "chunk-id-title-text-v1",
+    "context_sha256": "56ba6e5d2323020cfb25507c41a37e967a8b08ed0ff29617350e34e9ee061f04",
+    "limits": {
+      "max_context_bytes": 262144,
+      "max_snapshot_bytes": 1048576,
+      "max_sources": 50
+    },
+    "request": {
+      "citation_chunk_ids": [
+        "chunk-dc7944f6958a417d",
+        "chunk-c65bfe4249aca5e0"
+      ],
+      "context": "[chunk-dc7944f6958a417d] Radial velocity: Radial velocity follows shifts in a star's spectral lines over time. A star moving toward or away from the observer changes the wavelengths we measure.\n[chunk-c65bfe4249aca5e0] Transit photometry: Transit photometry follows a star's brightness over time. A planet passing in front of the star can produce a repeating dip in the light curve.",
+      "prompt": "How does transit photometry differ from radial velocity?",
+      "task_type": "reasoning"
+    },
+    "schema_version": "1.0",
+    "sources": [
+      {
+        "chunk": {
+          "chunk_id": "chunk-dc7944f6958a417d",
+          "document_id": "doc-api-v2-c2a00f060c5e1635",
+          "metadata": {
+            "chunk_index": "0",
+            "source_type": "api"
+          },
+          "source": "fixture:astronomy",
+          "text": "Radial velocity follows shifts in a star's spectral lines over time. A star moving toward or away from the observer changes the wavelengths we measure.",
+          "title": "Radial velocity"
+        },
+        "path": [
+          "dense",
+          "bm25",
+          "rrf"
+        ],
+        "rank": 1,
+        "retriever": "lexical_rerank",
+        "score": 0.40752247488101534,
+        "text_sha256": "69432357c78f84eb079f9f9e330481285570df7d6fbc8ce8e66b3eedeca5a830"
+      },
+      {
+        "chunk": {
+          "chunk_id": "chunk-c65bfe4249aca5e0",
+          "document_id": "doc-api-v2-3f9547412b439dff",
+          "metadata": {
+            "chunk_index": "0",
+            "source_type": "api"
+          },
+          "source": "fixture:astronomy",
+          "text": "Transit photometry follows a star's brightness over time. A planet passing in front of the star can produce a repeating dip in the light curve.",
+          "title": "Transit photometry"
+        },
+        "path": [
+          "dense",
+          "bm25",
+          "rrf"
+        ],
+        "rank": 2,
+        "retriever": "lexical_rerank",
+        "score": 0.28252247488101534,
+        "text_sha256": "c0e55c71dae231799aac56c5701dd329ffe77eeaa31717f3f5eb893004589fbb"
+      }
+    ]
+  },
+  "status": "DONE",
+  "warnings": [
+    "Review before sharing: this artifact contains original queries, full source text, metadata, and generated answers, which may be sensitive.",
+    "Citation grounding uses token overlap, not semantic entailment or proof.",
+    "Frozen evidence does not promise identical future model output or a signed, tamper-proof record."
+  ]
+}

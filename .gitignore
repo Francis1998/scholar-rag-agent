@@ -11,6 +11,7 @@ htmlcov/
 *.sqlite3
 *.db
 evidence-demo/
+exoplanet-demo/
 document-scope-demo/
 paper-collections-demo/
 run-history-demo/

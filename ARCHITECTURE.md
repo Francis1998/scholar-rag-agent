@@ -34,6 +34,10 @@ stores `timestamp`, `agent_id`, `run_id`, event type, and a JSON payload; state
 transition payloads contain the source and target states. The plan includes
 operational rationale, not a model's hidden reasoning.
 
+For a concrete trace, inspect `events` in the [saved astronomy run](docs/assets/exoplanet-evidence.json).
+Its `decision_log` contains the two planned tasks; its `evidence_snapshot`
+and `generation_record` reference the full `snapshot` and `generation` fields in the export.
+
 New event payloads are serialized before opening SQLite. Non-finite floats
 (`NaN`, positive/negative infinity), including nested values and mapping keys,
 raise the standard JSON encoder's `ValueError`; unsupported objects raise

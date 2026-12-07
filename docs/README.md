@@ -8,6 +8,7 @@ accumulated feature list in the project README.
 
 | Goal | Guide |
 | --- | --- |
+| Follow a comparison from two astronomy notes to its frozen evidence | [Executable walkthrough and portfolio review](guides/EXOPLANET_REVIEW_GUIDE.md) |
 | Install and run without model credentials | [Quickstart](../QUICKSTART.md) |
 | Extract a local PDF, review before indexing, and explicitly wire optional OCR | [Executable local PDF ingestion and restart workflow](guides/PDF_OCR_HOOK_GUIDE.md) |
 | Work through a small corpus and prepare an honest portfolio demonstration | [Research workflow](guides/RESEARCH_WORKFLOW_GUIDE.md) |

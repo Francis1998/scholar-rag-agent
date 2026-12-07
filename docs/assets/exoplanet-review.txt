@@ -1,0 +1,9 @@
+Question: How does transit photometry differ from radial velocity?
+Plan: comparison (comparison-evidence, contrast-findings)
+Retrieved from the two original teaching notes:
+  1. [chunk-dc7944f6958a417d] Radial velocity follows shifts in a star's spectral lines over time. A star moving toward or away from the observer changes the wavelengths we measure.
+  2. [chunk-c65bfe4249aca5e0] Transit photometry follows a star's brightness over time. A planet passing in front of the star can produce a repeating dip in the light curve.
+One-note control: ERROR (insufficient_evidence_documents; 1/2 documents; 0 generation records)
+Two-note run: IDLE -> PLANNING -> RETRIEVING -> REASONING -> ANSWERING -> DONE
+Placeholder (fake): The retrieved literature indicates: How does transit photometry differ from radial velocity? [chunk-dc7944f6958a417d], [chunk-c65bfe4249aca5e0]
+Preview and frozen context SHA-256: 56ba6e5d2323020cfb25507c41a37e967a8b08ed0ff29617350e34e9ee061f04

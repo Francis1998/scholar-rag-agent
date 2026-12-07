@@ -4,6 +4,12 @@ These are local execution and evidence-inspection controls, not production
 deployment hardening or scientific validation. Use the API on loopback and
 review source permissions before ingesting non-synthetic material.
 
+The [astronomy demo](docs/guides/EXOPLANET_REVIEW_GUIDE.md) exercises a failure
+as well as a success: the one-note request returns HTTP 200 but records `ERROR`,
+the inspected passage and **no generation record**. The two-note request meets
+the count, not a scientific standard of proof. Both the database and offline
+exports retain source text; treat them as copies of the material you ingest.
+
 ## Timeout Policy
 
 Retrieval defaults to 30 seconds and reasoning defaults to 60 seconds. Both are

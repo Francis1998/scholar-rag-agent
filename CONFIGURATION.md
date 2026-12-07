@@ -2,6 +2,13 @@
 
 Scholar RAG Agent uses `pydantic-settings` and environment variables.
 
+For the [astronomy walkthrough](docs/guides/EXOPLANET_REVIEW_GUIDE.md), skip
+`.env`: the script builds an isolated app with validated defaults, empty keys
+and a new database inside its output directory. The table below and
+[`.env.example`](.env.example) describe **normal API startup**. For an offline
+`scholar-rag-api`, clear all four generation keys; `SCHOLAR_RAG_DEFAULT_MODEL=fake` alone
+does not override a configured preferred provider.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SCHOLAR_RAG_DATABASE_PATH` | `.scholar-rag-agent.sqlite3` | SQLite event/document/graph store path. |
