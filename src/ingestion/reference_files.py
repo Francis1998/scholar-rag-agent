@@ -58,9 +58,11 @@ _PUBMED_URL = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/([0-9]{1,9})(?:[/?#]|$)",
 _RIS_TAG = re.compile(r"^([A-Z][A-Z0-9])[ ]{1,2}-(?:[ ]+(.*?))?\s*$")
 _MEDLINE_TAG = re.compile(r"^([A-Z][A-Z0-9]{0,3})[ ]*-(?: (.*?))?\s*$")
 _WOS_TAG = re.compile(r"[A-Z][A-Z0-9]")
-_QUOTED = r'"([^"]*(?:""[^"]*)*)"'
+# Possessive quantifiers keep no backtracking state, so long cells scan in constant memory.
+_QUOTED = r'"([^"]*+(?:""[^"]*+)*+)"'
 _SPREADSHEET_QUOTED = re.compile(_QUOTED)
-_QUOTED_FIELD = re.compile(rf"(?<![^\t\r\n]){_QUOTED}(?![^\t\r\n])")
+_QUOTED_FIELD = re.compile(rf"{_QUOTED}(?![^\t\r\n])")
+_CELL_QUOTE = re.compile(r'(?<![^\t\r\n])"')
 
 
 class ReferenceFileError(ValueError):
@@ -691,19 +693,34 @@ def _web_of_science_rows(text: str) -> Iterator[tuple[int, list[str]]]:
 
 
 def _split_quoted_spans(text: str) -> Iterator[tuple[int, int]]:
-    """Yield, in file order, the line spans of quoted cells that hold a tab or line break.
+    """Yield, in file order, line spans that quotation marks may enclose a tab or line break in.
 
-    Web of Science never writes such a cell and its rows are read line by line, so the
-    fields of every line a span touches cannot be aligned, even when empty final columns
-    make the field count fit.
+    A quotation mark starting a cell and the first later one ending a cell (inner ones
+    doubled) may be a spreadsheet-quoted cell holding a tab or line break, or stray
+    quotation marks; Web of Science writes neither, and the fields of the lines spanned
+    cannot be aligned, even when empty final columns make the field count fit. Every
+    quotation mark starting a cell is tried, and overlapping spans are merged.
     """
     line, position = 1, 0
-    for match in _QUOTED_FIELD.finditer(text):
-        line += sum(1 for _ in _LINES.finditer(text, position, match.start()))
-        inner = sum(1 for _ in _LINES.finditer(match.group()))
-        if inner or "\t" in match.group():
-            yield line, line + inner
-        line, position = line + inner, match.end()
+    current: tuple[int, int] | None = None
+    for opening in _CELL_QUOTE.finditer(text):
+        start = opening.start()
+        line += sum(1 for _ in _LINES.finditer(text, position, start))
+        position = start
+        match = _QUOTED_FIELD.match(text, start)
+        if match is None:
+            continue
+        inner = sum(1 for _ in _LINES.finditer(text, start, match.end()))
+        if not inner and text.find("\t", start, match.end()) < 0:
+            continue
+        if current is not None and line <= current[1]:
+            current = (current[0], max(current[1], line + inner))
+            continue
+        if current is not None:
+            yield current
+        current = (line, line + inner)
+    if current is not None:
+        yield current
 
 
 def _rows(
@@ -748,8 +765,9 @@ def _rows(
             lines = f"line {first}" if first == last else f"lines {first}-{last}"
             raw.problem = (
                 "column_count_mismatch",
-                f"A quoted cell on {lines} holds a tab or line break, which Web of Science "
-                "never writes, so the fields cannot be aligned.",
+                f"Quotation marks on {lines}, one starting a cell and one ending a later cell, "
+                "enclose a tab or line break, which no Web of Science cell holds, so the "
+                "fields cannot be aligned; fix those quotation marks or re-export the file.",
             )
             yield raw
             continue

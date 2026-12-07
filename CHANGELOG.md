@@ -369,10 +369,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   tab-delimited file whose header is Web of Science field tags (`PT` first, then
   two-character tags) is now split on tabs only, keeping quotation marks as text; a cell
   a spreadsheet re-saved wholly in quotation marks is still unwrapped, rows are single
-  lines (every line a quoted cell with a tab or line break touches is reported as
-  `column_count_mismatch`, even when empty final columns make the field count fit, and
-  is never merged), and comma-, semicolon- and other tab-delimited files keep CSV
-  quoting.
+  lines (every line that a cell-starting and a later cell-ending quotation mark enclose a
+  tab or line break across is reported as `column_count_mismatch`, even when empty final
+  columns make the field count fit, and is never merged), and comma-, semicolon- and
+  other tab-delimited files keep CSV quoting.
 - Reference import (`parse_reference_file`, `POST /collections/imports/preview`) skipped
   every record of a Web of Science tab-delimited export as `column_count_mismatch`
   ("The row has 60 fields; the header has 59."): Web of Science ends each data row, but
