@@ -66,6 +66,11 @@ By contrast, importing the server entrypoint `api.main` creates its default
 | `GET /explore/screening-stopping?collection_id=...&collection_revision=N` | Script-free native stopping-rules page with a seed form, the sample queue linked to the existing decision form and every assumption; GET only, no writes |
 | `PUT /collections/{collection_id}/reviewer-screening/{document_id}` | Record one pseudonymous reviewer's independent decision (`reviewer`, `collection_revision`, `expected_decision_revision`, `decision`, `reason`); `GET .../reviewer-screening?reviewer=r1&collection_revision=N` returns your queue, blind to others until you decide each paper. [Guide](guides/DUAL_REVIEWER_SCREENING_GUIDE.md) |
 | `GET /collections/{collection_id}/screening-agreement?collection_revision=N&format=json\|markdown\|csv` | Cohen's kappa with a 95% CI, PABAK, Landis-Koch band, conflict and PRISMA-style counts once blind mode is off; `screening-conflicts`, `screening-resolutions/{document_id}` and `screening-final-decisions` cover conflicts, append-only resolutions and final decisions |
+| `PUT /collections/{collection_id}/extraction/form` | Append a versioned extraction form (`name`, typed `fields`, `expected_version`, `changed_by`); `GET .../extraction/form?version=N` reads any version. [Guide](guides/DATA_EXTRACTION_GUIDE.md) |
+| `PUT /collections/{collection_id}/extraction/records/{document_id}` | Save one extractor's typed values; every reported value cites quotes verified at exact Unicode code-point offsets against the pinned `source_text_sha256` (`GET .../extraction/sources/{document_id}`); 422 on any mismatch. [Guide](guides/DATA_EXTRACTION_GUIDE.md#quotes-and-offsets) |
+| `POST /collections/{collection_id}/extraction/suggestions/{document_id}` | Routed model suggestions with verified quotes stored as pending (fabricated/ambiguous quotes dropped and reported); accept or reject with `POST .../extraction/suggestion-reviews/{document_id}`. [Guide](guides/DATA_EXTRACTION_GUIDE.md#model-suggestions) |
+| `GET /collections/{collection_id}/extraction/comparisons/{document_id}` | Field-by-field agreement once every started record is complete; resolve disagreements with `PUT .../extraction/consensus/{document_id}`. [Guide](guides/DATA_EXTRACTION_GUIDE.md#double-extraction-and-consensus) |
+| `GET /collections/{collection_id}/extraction/evidence-table?collection_revision=N&format=json\|csv&scope=included\|all` | One row per included paper (or every member) with value, status and quote columns per field; apostrophe-prefixed CSV. [Guide](guides/DATA_EXTRACTION_GUIDE.md#evidence-table) |
 | `GET /collections/{collection_id}/screening/history?document_id=...&collection_revision=N` | Bounded newest-first human-decision history, original reasons/timestamps, latest status and explicit legacy boundary; [API/Python contract](guides/SCREENING_HISTORY_GUIDE.md) |
 | `GET /explore/screening-history?collection_id=...&document_id=...&collection_revision=N` | Script-free native history with exact query selectors, revision pagination and validated collection return navigation; no writes |
 | `POST /query` | `{"result": ...}`; plan, answer, citations, warnings, and run status |
@@ -132,6 +137,61 @@ if preview.can_commit:
 
 Re-running the same file reports `blocking_reason == "nothing_new"`; imported labels never
 become screening decisions. See the [reference import guide](guides/REFERENCE_IMPORT_GUIDE.md).
+
+## Extract quoted data into an evidence table in Python
+
+```python
+from api.dependencies import create_container
+from storage.data_extraction import ExtractionFormSubmission, RecordSubmission
+
+container = create_container()
+store = container.data_extraction
+store.save_form(
+    collection_id,
+    ExtractionFormSubmission.model_validate(
+        {
+            "name": "PICO",
+            "changed_by": "lead",
+            "expected_version": 0,
+            "fields": [
+                {
+                    "key": "sample_size",
+                    "label": "Randomised participants",
+                    "type": "integer",
+                    "required": True,
+                    "unit": "participants",
+                }
+            ],
+        }
+    ),
+)
+source = store.source(collection_id, document_id)  # exact stored text + text_sha256
+start = source.text.index("n = 120")
+store.save_record(
+    collection_id,
+    document_id,
+    RecordSubmission.model_validate(
+        {
+            "extractor": "alice",
+            "form_version": 1,
+            "expected_revision": 0,
+            "source_text_sha256": source.text_sha256,
+            "status": "complete",
+            "values": {
+                "sample_size": {
+                    "status": "reported",
+                    "value": 120,
+                    "quotes": [{"start": start, "end": start + 7, "quote": "n = 120"}],
+                }
+            },
+        }
+    ),
+)
+table = store.export_evidence_table(collection_id, collection_revision=1, format="csv")
+```
+
+A quote that is not exactly `source.text[start:end]` raises a `CollectionError` with code
+`invalid_extraction_quote`. See the [data extraction guide](guides/DATA_EXTRACTION_GUIDE.md).
 
 ## Ingest a local PDF in Python
 

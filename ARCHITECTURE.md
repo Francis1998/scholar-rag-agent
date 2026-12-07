@@ -772,6 +772,42 @@ snapshot that must see the same unlabeled decisions as the export (else 409), an
 the key entirely when no labeled data exists so existing report bytes are unchanged. See
 the [dual-reviewer guide](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
 
+### Structured data extraction
+
+`storage.data_extraction.SQLiteDataExtraction`, wired as `AppContainer.data_extraction`,
+composes `SQLitePaperScreening` (and reads the dual-screening `_Snapshot`) without
+changing either. Startup creates four additive tables: `data_extraction_forms` (one row
+per immutable form version), `data_extraction_records` (current record per collection,
+member and pseudonymous extractor), `data_extraction_consensus` (current consensus per
+member) and the append-only `data_extraction_events` audit log. Every call resolves the
+collection with `resolved_collection` and reads the form, the member's stored text
+(bounded to 1,000,000 characters and hashed with `agent.evidence.text_digest`), records and
+consensus in that one transaction; writes reserve it (`BEGIN IMMEDIATE`) and check the form
+version, the record or consensus revision and the pinned `source_text_sha256`. Quotes are
+verified as `text[start:end] == quote` over Unicode code points with no normalization, the
+same contract as `storage.evidence_annotations`; reads re-verify them while the digest
+still matches and otherwise report `source_current: false`. Records are size- and
+schema-checked JSON and fail closed with `invalid_extraction_record`.
+
+A pure `_state` derives each member's extraction status: any draft keeps the comparison
+blind; complete records must share one form version and one pinned text digest
+(`form_version_mismatch` / `source_mismatch` otherwise) and are then compared field by
+field (status plus value, exact int/float equality, quotes ignored); a consensus is current
+only while its basis (extractor, revision) equals the complete records. Comparisons,
+consensus writes and exports re-verify record and consensus quotes whose digest still
+names the stored text, and suggestions, reviews and consensus require the current form
+version. Inclusion for the evidence table is the
+dual-screening team outcome (agreement or current resolution) or a lone legacy `default`
+include, hidden while blind screening has named decisions. `agent.extraction_suggestions`
+builds an `LLMRequest` for `container.llm` (the same `RoutingLLMAdapter` as runs), parses
+the model's JSON, keeps quotes that match at their offsets or occur exactly once, drops the
+rest with reasons, and stores survivors as pending suggestions in a second transaction
+that re-checks the form, revision and digest read before the await. `api.data_extraction`
+exposes the JSON routes under `/collections/{collection_id}/extraction` with strict query
+validation; `api.extraction_explorer` adds read-only, escaped pages through
+`_page(extraction=True)`. No run, `agent_events` row, retrieval call or setting is added.
+See the [data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md).
+
 `api.collection_explorer` adds GET `/explore/collections` and `/explore/collection`
 without a storage implementation or schema change. Discovery uses
 `SQLitePaperCollections.list_collections`; detail decodes the existing bounded

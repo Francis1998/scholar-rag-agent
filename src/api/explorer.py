@@ -293,6 +293,20 @@ _EDITING_FOOTER = (
     "using the unchanged JSON API. Membership binds IDs, not frozen paper contents."
     "</p></footer></body></html>"
 )
+_EXTRACTION_FOOTER = (
+    "</main><footer><h2>Read-only data extraction view</h2>"
+    "<p>This page reads one collection revision, its extraction form, every extractor's "
+    "progress and, once comparison is unblinded, field-by-field answers with their exact "
+    "quotes. It never writes, never calls a model and never decides inclusion; record, "
+    "suggestion and consensus writes go through the JSON API or Python.</p>"
+    "<p>Quotes are checked against the stored paper text at Unicode code-point offsets "
+    "under a pinned SHA-256. Values are human answers or model suggestions a named "
+    "extractor accepted; they are not verified findings or meta-analysis inputs.</p>"
+    "<p>No JavaScript, external resources, cookies or browser storage are used. There is no "
+    "built-in authentication; keep this app on loopback or behind your own access controls. "
+    "Titles, quotes and values may be sensitive; no-store cannot prevent saving or "
+    "screenshots.</p></footer></body></html>"
+)
 _IMPORT_FOOTER = (
     "</main><footer><h2>Explicit import, local trusted use only</h2>"
     "<p>Preview parses your files and keeps their exact bytes as a private local draft for up "
@@ -486,6 +500,7 @@ def _page(
     dual_review: bool = False,
     stopping: bool = False,
     importing: bool = False,
+    extraction: bool = False,
 ) -> HTMLResponse:
     subject = "SAVED RUNS" if saved_runs else "CURRENT CORPUS"
     description = (
@@ -546,6 +561,10 @@ def _page(
         subject = "REFERENCE IMPORT"
         description = "Upload exported references, review duplicates and skips, then import."
         footer = _IMPORT_FOOTER
+    if extraction:
+        subject = "DATA EXTRACTION"
+        description = "Inspect forms, progress, blind comparisons and the evidence table."
+        footer = _EXTRACTION_FOOTER
     writes = screening or annotation or review or creation or editing or dual_review or importing
     mode = "EXPLICIT HUMAN WRITE" if writes else "READ-ONLY"
     prefix = (
@@ -593,6 +612,7 @@ def _error(
     dual_review: bool = False,
     stopping: bool = False,
     importing: bool = False,
+    extraction: bool = False,
 ) -> HTMLResponse:
     logger.warning("Local explorer failed: %s", code)
     return _page(
@@ -619,6 +639,7 @@ def _error(
         dual_review=dual_review,
         stopping=stopping,
         importing=importing,
+        extraction=extraction,
     )
 
 

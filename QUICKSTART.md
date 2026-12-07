@@ -218,6 +218,23 @@ curl -s "$BASE_URL/collections/$COLLECTION_ID/prisma-flow?collection_revision=1&
 Full-text counts you supply are labelled user-supplied and checked; see the
 [PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
 
+### Extract data from included studies
+
+After screening, define a form and record quoted values (offsets count Unicode code
+points of `GET $BASE_URL/collections/$C/extraction/sources/<document_id>`):
+
+```bash
+curl -s -X PUT "$BASE_URL/collections/$C/extraction/form" -H "Content-Type: application/json" \
+  -d '{"name": "PICO", "changed_by": "lead", "expected_version": 0, "fields": [
+       {"key": "sample_size", "label": "Randomised participants", "type": "integer",
+        "required": true, "unit": "participants"}]}'
+curl -s -OJ "$BASE_URL/collections/$C/extraction/evidence-table?collection_revision=1&format=csv"
+```
+
+Model suggestions need provider keys and stay pending until you accept them; the
+[data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md) covers records, double
+extraction, consensus and every error.
+
 ### Preview before generating
 
 Before screening a saved selection, read
