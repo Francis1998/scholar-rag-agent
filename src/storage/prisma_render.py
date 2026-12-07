@@ -383,8 +383,9 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
     )
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>\n' if standalone else "",
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_WIDTH}" height="{height}" '
-        f'viewBox="0 0 {_WIDTH} {height}" role="img" '
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        + (f'width="{_WIDTH}" height="{height}" ' if standalone else 'width="100%" ')
+        + f'viewBox="0 0 {_WIDTH} {height}" role="img" '
         'aria-labelledby="prisma-flow-title prisma-flow-desc" '
         'font-family="Arial, Helvetica, sans-serif">',
         f'<title id="prisma-flow-title">{_xml(title)}</title>',

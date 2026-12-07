@@ -1095,3 +1095,31 @@ def read_prisma_inputs(
         )
     except ValidationError as exc:
         raise _invalid_import() from exc
+
+
+OVERRIDES_HELP = (
+    "overrides must be one JSON object using only: sources (keyed by sources[].key, each "
+    "with label, kind database|register and/or records), duplicates_removed, "
+    "automation_excluded, other_removed, reports_not_retrieved, reports_excluded (a list of "
+    "{reason, count}) and studies_included. Counts are whole numbers from 0 to 100000000; "
+    "labels and reasons are one line of 1-200 characters; duplicate keys or reasons fail."
+)
+
+
+def _unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("Duplicate JSON object keys.")
+    return dict(pairs)
+
+
+def _no_constant(value: str) -> object:
+    raise ValueError("NaN and Infinity are not counts.")
+
+
+def parse_overrides(text: str) -> PrismaOverrides:
+    """Strict JSON: duplicate keys, non-finite numbers and unknown fields fail with 422."""
+    try:
+        value = json.loads(text, object_pairs_hook=_unique_pairs, parse_constant=_no_constant)
+        return PrismaOverrides.model_validate(value)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise _invalid_overrides(OVERRIDES_HELP) from exc
