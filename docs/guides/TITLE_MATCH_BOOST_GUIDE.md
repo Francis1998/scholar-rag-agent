@@ -8,7 +8,7 @@ only**. It is inspired by LlamaIndex title-metadata boost and Haystack
 keyword-in-title stages, but is fully local and deterministic via
 `retrieval.sparse.meaningful_terms`. Unlike `LexicalOverlapBooster`, which
 measures overlap over title + text, body terms never affect the boost signal.
-Re-ranked evidence can then feed GPT-6 Astra, Claude Opus 5.5, Gemini 4 Argon, or
+Re-ranked evidence can then feed GPT-6.2 Astra, Claude Opus 5.5, Gemini 4 Neon, or
 Kimi K3.1 Pro.
 
 ## How scoring works

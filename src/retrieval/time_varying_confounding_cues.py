@@ -4,7 +4,7 @@ Detects advisory cues from title/abstract/methods via deterministic patterns.
 Never calls the network. Distinct from ConfoundingAdjustmentCueExtractor /
 MediationAnalysisCueExtractor.
 Fills an Elicit / Consensus / AJE time-varying confounding gap.
-Optional later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+Optional later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 """
 
 from __future__ import annotations

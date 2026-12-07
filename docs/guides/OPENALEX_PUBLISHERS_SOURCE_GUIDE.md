@@ -4,7 +4,7 @@
 
 Use this guide when wiring OpenAlex **publishers** into **scholar-rag-agent**.
 Discovery is deterministic HTTP against the public OpenAlex publishers API —
-enrichment with GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro is optional
+enrichment with GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro is optional
 after documents are collected.
 
 ## Why OpenAlex publishers
@@ -46,5 +46,5 @@ Bare OpenAlex publisher ids such as `P4310319900` resolve directly.
 
 ## Suggested repo metadata
 
-- **Description:** Agentic scholarly RAG with multi-source ingestion, hybrid retrieval, and GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro reasoning.
+- **Description:** Agentic scholarly RAG with multi-source ingestion, hybrid retrieval, and GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro reasoning.
 - **Topics:** `rag`, `scholarly`, `openalex`, `arxiv`, `pubmed`, `llm`, `python`

@@ -3,7 +3,7 @@
 ![Dryad connector demo](../assets/dryad_source.gif)
 
 Use this guide when wiring Dryad into **scholar-rag-agent**. The agent can
-route downstream synthesis through GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+route downstream synthesis through GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro when enabled, but the Dryad connector itself is deterministic JSON; no
 LLM is required to list matching research datasets.
 
@@ -55,4 +55,4 @@ for document in documents:
 - Datasets without a title are skipped rather than raising.
 - No API key is required for public Dryad search.
 - Prefer frontier models for downstream synthesis over raw dataset metadata:
-  **GPT-6 Astra**, **Claude Opus 5.5**, **Gemini 4 Argon**, **Kimi K3.1 Pro**.
+  **GPT-6.2 Astra**, **Claude Opus 5.5**, **Gemini 4 Neon**, **Kimi K3.1 Pro**.

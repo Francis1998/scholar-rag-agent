@@ -8,8 +8,8 @@ ISBNs embedded in otherwise free-form input are extracted and filtered
 directly. General free text uses ``query`` with ``has-isbn:true``. This
 connector is distinct from the general Crossref and ISSN/type connectors.
 
-Prefer frontier models for downstream synthesis: GPT-6 Astra / Claude Opus 5.5 /
-Gemini 4 Argon / Kimi K3.1 Pro.
+Prefer frontier models for downstream synthesis: GPT-6.2 Astra / Claude Opus 5.5 /
+Gemini 4 Neon / Kimi K3.1 Pro.
 """
 
 from __future__ import annotations
