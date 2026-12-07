@@ -335,10 +335,9 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
             placed = _Placed(side.content, side.x, top, side.width, side.lines)
             body += _box_svg(placed)
             elbow = _MAIN_X + _MAIN_W + 28
+            start = placed.middle if abs(placed.middle - main.middle) <= 2 else main.middle
             arrows.append(
-                _arrow(
-                    f"M{_MAIN_X + _MAIN_W} {main.middle} H{elbow} V{placed.middle} H{_SIDE_X - 2}"
-                )
+                _arrow(f"M{_MAIN_X + _MAIN_W} {start} H{elbow} V{placed.middle} H{_SIDE_X - 2}")
             )
             top += placed.height + _STACK_GAP
         body += _box_svg(main)
@@ -382,7 +381,7 @@ def render_svg(flow: PrismaFlow, *, standalone: bool = True) -> str:
         f"{flow.collection_revision}; flow data SHA-256 {flow.flow_sha256}. {_LEGEND}"
     )
     parts = [
-        '<?xml version="1.0" encoding="UTF-8"?>\n' if standalone else "",
+        '<?xml version="1.0" encoding="UTF-8"?>' if standalone else "",
         '<svg xmlns="http://www.w3.org/2000/svg" '
         + (f'width="{_WIDTH}" height="{height}" ' if standalone else 'width="100%" ')
         + f'viewBox="0 0 {_WIDTH} {height}" role="img" '
