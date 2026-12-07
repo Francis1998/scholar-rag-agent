@@ -1,0 +1,31 @@
+1. A versioned PICO extraction form
+PUT /extraction/form -> 200: version 1, 5 fields (key, label, type, required, unit)
+population, intervention, comparator: text (required)
+sample_size: integer, unit participants (required); hba1c_change: number, points
+Same form again -> 409 extraction_form_unchanged; an edit appends version 2 and
+saved records keep the version they used.
+3 synthetic papers: 2 screened in, 1 excluded (single-reviewer screening).
+
+2. Quoted values; a fabricated model quote is dropped
+Model suggested population, sample_size as PENDING (never complete)
+sample_size quote had wrong offsets; found once -> [38:45] 'n = 120'
+Dropped: intervention quote 'metformin 1000 mg once daily' -> quote_not_found
+alice accepted 2 suggestions (origin: llm_suggestion) and typed the rest with quotes
+A human quote shifted by one code point -> 422 invalid_extraction_quote
+Record saved: complete (HTTP 200)
+
+3. Blind double extraction, then a named consensus
+bob still drafting -> comparison 409 extraction_comparison_hidden (blind)
+Both complete: 4 fields agree, 1 disagrees
+sample_size: alice 120 vs bob 118 (same quote 'n = 120', different values)
+PUT /extraction/consensus -> 200: lead adopted alice's 120 with a rationale
+Audit log: 8 extraction events (who and what, never values)
+
+4. Spreadsheet-safe CSV evidence table
+GET /extraction/evidence-table?format=csv -> 2 rows, included papers only
+pmid:90000001: sample_size 120 from consensus, quote [38:45] n = 120
+pmid:90000002: single extraction; comparator not_reported
+Text cells carry an apostrophe prefix (apostrophe-prefix-v1), so a formula-like
+value stays inert text: '=HYPERLINK("http://evil.invalid")
+scope=all adds the excluded paper with included=false
+Offline: 1 scripted model call; network, retrieval and run guards: 0 calls.

@@ -713,6 +713,28 @@ reused, never rewritten. `POST /collections/imports/preview`, `POST /collections
 pages expose it; the collection list and detail pages link to it. No setting, model or
 network call is added. See the [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+### PRISMA 2020 flow diagram
+
+`storage.prisma_flow.read_prisma_inputs` reads, in one `resolved_collection` read
+transaction at the requested revision, the collection, every `reference_imports` record for
+it (in collection-revision order; count and size are bounded before any body is fetched),
+each member's corpus `source_type` (extracted with SQLite's JSON functions) and the resolved
+screening outcomes: the unlabeled reviewer's current include/exclude decisions, or, when
+named-reviewer decisions or resolutions exist, `_Snapshot.final` team outcomes (resolution
+first, then agreement); while the protocol is blind no decision is read. The pure
+`build_prisma_flow` validates every import record's per-file partition (records read =
+skipped + duplicates + added), derives each PRISMA 2020 box with a `basis` (`recorded`,
+`derived`, `user_supplied`, `withheld`) and provenance (import IDs, member IDs, decision
+references), applies optional `PrismaOverrides`, runs the consistency checks (422
+`prisma_overrides_inconsistent`) and seals the result with `flow_sha256`, the SHA-256 of its
+canonical JSON. `storage.prisma_render` revalidates that model and renders a standalone SVG
+(computed layout, escaped text, no scripts, styles or external resources), Mermaid,
+Markdown, JSON and the PRISMA2020 package's CSV template. `GET
+/collections/{collection_id}/prisma-flow` (GET-only, strict query parsing) and the
+read-only `/explore/prisma-flow` page expose it; the collection page and the unblinded team
+view link to it. No table, setting, model or network call is added. See the
+[PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
+
 ### Independent dual-reviewer screening
 
 `storage.dual_screening.SQLiteDualScreening`, wired as `AppContainer.dual_screening`,
@@ -749,6 +771,42 @@ shared `native_forms` parser and a write-aware `_page(dual_review=True)` footer.
 snapshot that must see the same unlabeled decisions as the export (else 409), and omits
 the key entirely when no labeled data exists so existing report bytes are unchanged. See
 the [dual-reviewer guide](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
+
+### Structured data extraction
+
+`storage.data_extraction.SQLiteDataExtraction`, wired as `AppContainer.data_extraction`,
+composes `SQLitePaperScreening` (and reads the dual-screening `_Snapshot`) without
+changing either. Startup creates four additive tables: `data_extraction_forms` (one row
+per immutable form version), `data_extraction_records` (current record per collection,
+member and pseudonymous extractor), `data_extraction_consensus` (current consensus per
+member) and the append-only `data_extraction_events` audit log. Every call resolves the
+collection with `resolved_collection` and reads the form, the member's stored text
+(bounded to 1,000,000 characters and hashed with `agent.evidence.text_digest`), records and
+consensus in that one transaction; writes reserve it (`BEGIN IMMEDIATE`) and check the form
+version, the record or consensus revision and the pinned `source_text_sha256`. Quotes are
+verified as `text[start:end] == quote` over Unicode code points with no normalization, the
+same contract as `storage.evidence_annotations`; reads re-verify them while the digest
+still matches and otherwise report `source_current: false`. Records are size- and
+schema-checked JSON and fail closed with `invalid_extraction_record`.
+
+A pure `_state` derives each member's extraction status: any draft keeps the comparison
+blind; complete records must share one form version and one pinned text digest
+(`form_version_mismatch` / `source_mismatch` otherwise) and are then compared field by
+field (status plus value, exact int/float equality, quotes ignored); a consensus is current
+only while its basis (extractor, revision) equals the complete records. Comparisons,
+consensus writes and exports re-verify record and consensus quotes whose digest still
+names the stored text, and suggestions, reviews and consensus require the current form
+version. Inclusion for the evidence table is the
+dual-screening team outcome (agreement or current resolution) or a lone legacy `default`
+include, hidden while blind screening has named decisions. `agent.extraction_suggestions`
+builds an `LLMRequest` for `container.llm` (the same `RoutingLLMAdapter` as runs), parses
+the model's JSON, keeps quotes that match at their offsets or occur exactly once, drops the
+rest with reasons, and stores survivors as pending suggestions in a second transaction
+that re-checks the form, revision and digest read before the await. `api.data_extraction`
+exposes the JSON routes under `/collections/{collection_id}/extraction` with strict query
+validation; `api.extraction_explorer` adds read-only, escaped pages through
+`_page(extraction=True)`. No run, `agent_events` row, retrieval call or setting is added.
+See the [data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md).
 
 `api.collection_explorer` adds GET `/explore/collections` and `/explore/collection`
 without a storage implementation or schema change. Discovery uses

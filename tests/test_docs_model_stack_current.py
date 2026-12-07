@@ -5,14 +5,15 @@ Guides, module docstrings, and rendered markdown footers used to advertise
 to GPT-6, Claude 5.5, Gemini 4, and Kimi K3.1. Superseded models stay
 available but may only be named beside their successors: Claude Fable 5.2
 replaced Fable 5.1 on 2026-11-09, and on 2026-11-17 GPT-6.2 Astra replaced
-GPT-6 Astra and GPT-6.2 Sol replaced GPT-6.1 Sol. For GPT-6 Astra only the API
-ID is guarded, which lineups, defaults, and rollbacks use; its prose name
-remains in helper docs that list it among compatible models. A line that
-enumerates Gemini 4 Carbon and Hydrogen must also name Neon (2026-11-18).
-The README must link the canonical defaults, rather than duplicate a release
-catalog. Both configuration references and the provider guide must name
-exactly the IDs in ``llm.defaults``, and the guide's dated
-lineup must keep the GPT-6.2 and Neon rows with their sourced list prices.
+GPT-6 Astra and GPT-6.2 Sol replaced GPT-6.1 Sol; GPT-6 Astra may no longer head
+a "GPT-6 Astra / ..." compatible-model list. A line that enumerates Gemini 4
+Carbon and Hydrogen must also name Neon (2026-11-18). Google deprecated Gemini 4
+Argon on 2026-12-01 and serves it with Carbon from 2026-12-15, so every
+paragraph or table row naming Argon must call it deprecated.
+The homepage links the canonical configuration and provider guide; any defaults
+table there, in either configuration reference, or in the guide must match
+``llm.defaults``. The guide's dated lineup must keep the GPT-6.2, Neon, Carbon
+and deprecated Argon rows with their sourced list prices.
 Historical records (CHANGELOG, daily improvement and PR logs) are exempt;
 tests are not scanned.
 """
@@ -60,6 +61,10 @@ REQUIRED_COMPANIONS = {
         re.compile(r"\bNeon\b|\bgemini-4-neon\b"),
     ),
 }
+# The superseded flagship heading a "GPT-6 Astra / Claude ..." list, even when the list
+# wraps across lines, bold markers, or implicitly concatenated string literals.
+STALE_LIST_HEAD = re.compile(r"\bGPT-6\s+Astra[\s*\"#>]*[/,][\s*\"#>]*Claude\b")
+DEPRECATED_ARGON = re.compile(r"\bArgon\b|\bgemini-4-argon\b")
 
 EXEMPT = {
     Path("CHANGELOG.md"),
@@ -110,6 +115,66 @@ def test_lineup_prose_names_the_current_models(rule: str) -> None:
     assert offenders == [], f"stale {rule} prose:\n" + "\n".join(offenders[:40])
 
 
+def test_compatible_model_lists_start_with_the_current_openai_flagship() -> None:
+    """Docstrings, footers, and guides list GPT-6.2 Astra, not GPT-6 Astra, first."""
+    offenders = [
+        f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, match.start()) + 1}"
+        for path in _prose_files()
+        for text in [path.read_text(encoding="utf-8")]
+        for match in STALE_LIST_HEAD.finditer(text)
+    ]
+
+    assert offenders == [], "superseded GPT-6 Astra lists:\n" + "\n".join(offenders[:40])
+    assert not STALE_LIST_HEAD.search("GPT-6.2 Astra costs 20% less than GPT-6 Astra, keeps")
+    assert STALE_LIST_HEAD.search('use GPT-6 Astra / "\n    "Claude Opus 5.5')
+
+
+def _paragraphs_and_rows(text: str) -> list[str]:
+    """Split markdown or docstrings into blank-line paragraphs; table rows stand alone."""
+    units: list[str] = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = block.splitlines()
+        units += [line for line in lines if line.lstrip().startswith("|")]
+        units.append("\n".join(line for line in lines if not line.lstrip().startswith("|")))
+    return units
+
+
+def _names_argon_as_current(unit: str) -> bool:
+    """Return whether a paragraph or table row names Argon without calling it deprecated."""
+    return bool(DEPRECATED_ARGON.search(unit)) and not re.search("deprecat", unit, re.IGNORECASE)
+
+
+def test_gemini_4_argon_is_only_named_as_deprecated() -> None:
+    """Argon (deprecated 2026-12-01, served by Carbon from 2026-12-15) is never current."""
+    offenders = [
+        f"{path.relative_to(ROOT)}: {' '.join(unit.split())[:120]}"
+        for path in _prose_files()
+        for unit in _paragraphs_and_rows(path.read_text(encoding="utf-8"))
+        if _names_argon_as_current(unit)
+    ]
+
+    assert offenders == [], "Gemini 4 Argon named as current:\n" + "\n".join(offenders[:40])
+
+
+def test_argon_guard_flags_current_lineups_but_not_deprecation_notes() -> None:
+    """The paragraph guard catches the old lineup wording and accepts the new notes."""
+    stale = "Google lists Gemini 4 Carbon, Neon,\nArgon, and Hydrogen.\n\nOther text."
+    noted = "Google lists Gemini 4 Carbon, Neon, and Hydrogen;\nArgon is deprecated."
+    row = "| `gemini-4-argon` | Efficient frontier reasoning |\n| `gemini-4-neon` | deprecated? |"
+
+    flagged = [
+        unit
+        for text in (stale, noted, row)
+        for unit in _paragraphs_and_rows(text)
+        if _names_argon_as_current(unit)
+    ]
+
+    assert flagged == [
+        "Google lists Gemini 4 Carbon, Neon,\nArgon, and Hydrogen.",
+        "| `gemini-4-argon` | Efficient frontier reasoning |",
+    ]
+
+
 CODE_DEFAULTS = {
     ("openai", DEFAULT_OPENAI_MODEL),
     ("anthropic", DEFAULT_ANTHROPIC_MODEL),
@@ -139,13 +204,22 @@ DEFAULT_TABLES = {
     "docs/guides/PROVIDER_MODELS_GUIDE.md": "| Provider | Requested API model ID |",
 }
 LINEUP_HEADER = "| Provider | Model ID | Official positioning | List price |"
-# Model ID -> fragments its lineup row must carry (sourced 2026-11-19 list prices).
+# Model ID -> fragments its lineup row must carry (sourced 2026-11-19 list prices;
+# Gemini 4 Carbon and the deprecated Argon rechecked 2026-12-06).
 LINEUP_FACTS = {
     "gpt-6.2-astra": ("**New 2026-11-17.**", "supersedes `gpt-6-astra`", "$8 / $40"),
     "gpt-6.2-sol": ("**New 2026-11-17.**", "supersedes `gpt-6.1-sol`", "$2 / $10"),
     "gpt-6-astra": ("superseded by `gpt-6.2-astra`, still available", "$10 / $50"),
     "gpt-6.1-sol": ("superseded by `gpt-6.2-sol`, still available", "$2 / $10"),
     "gemini-4-neon": ("**New 2026-11-18.**", "paid tier only", "`high` (default)", "$3 / $15"),
+    "gemini-4-carbon": ("serves every request for the deprecated `gemini-4-argon`", "$4 / $20"),
+    "gemini-4-argon": (
+        "**Deprecated 2026-12-01.**",
+        "**2026-12-15**",
+        "routed to `gemini-4-carbon` at Carbon rates",
+        "explicit overrides stay accepted",
+        "$4 / $20",
+    ),
 }
 
 
@@ -177,7 +251,7 @@ def test_documented_default_tables_match_code_defaults(doc: str) -> None:
 
 
 def test_provider_guide_lineup_marks_defaults_and_successors() -> None:
-    """The dated lineup marks the code defaults and pins the 2026-11-19 additions."""
+    """The dated lineup marks the code defaults and pins the 2026-11-19 / 12-06 facts."""
     rows = {
         match["model"]: line
         for line in _table("docs/guides/PROVIDER_MODELS_GUIDE.md", LINEUP_HEADER)

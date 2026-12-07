@@ -3,8 +3,8 @@
 Deterministic heuristic extraction of Population, Intervention, Comparison,
 Outcome, and study-design cues from title/abstract text. Fills an Elicit /
 Consensus / SciSpace methods-extraction gap with offline, reproducible
-parsing (no LLM call). Optional later enrichment can use GPT-6 Astra /
-Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+parsing (no LLM call). Optional later enrichment can use GPT-6.2 Astra /
+Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 """
 
 from __future__ import annotations
@@ -78,8 +78,8 @@ class MethodCard:
 class MethodExtractCard:
     """Extract a PICO/methods card from abstract (and optional title) text.
 
-    Offline heuristic extractor for GPT-6 Astra / Claude Opus 5.5 /
-    Gemini 4 Argon / Kimi K3.1 Pro pipelines — Elicit/Consensus/SciSpace methods
+    Offline heuristic extractor for GPT-6.2 Astra / Claude Opus 5.5 /
+    Gemini 4 Neon / Kimi K3.1 Pro pipelines — Elicit/Consensus/SciSpace methods
     extraction gap. Deterministic: identical inputs always yield the same card.
     """
 

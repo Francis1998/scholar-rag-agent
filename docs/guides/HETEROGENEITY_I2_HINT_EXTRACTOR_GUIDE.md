@@ -12,7 +12,7 @@ Distinct from `EffectSizeHintExtractor` (Cohen's d / OR / HR / RR / AUC),
 `ConfidenceIntervalHintExtractor` (CI bounds), and `PValueHintExtractor`
 (p-value cues). Fills an Elicit / Consensus / SciSpace / PaperQA
 heterogeneity / I2 surfacing gap with deterministic heuristics. Optional
-later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 
 ## Usage
 

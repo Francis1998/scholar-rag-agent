@@ -156,9 +156,9 @@ def test_does_not_mutate_inputs() -> None:
 
 def test_docstring_mentions_frontier_models() -> None:
     doc = CitationGraphExpander.__doc__ or ""
-    assert "GPT-6 Astra" in doc
+    assert "GPT-6.2 Astra" in doc
     assert "Claude Opus 5.5" in doc
-    assert "Gemini 4 Argon" in doc
+    assert "Gemini 4 Neon" in doc
     assert "Kimi K3.1 Pro" in doc
 
 

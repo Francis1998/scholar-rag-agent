@@ -425,6 +425,45 @@ limits); file values are escaped literal text in HTML and error messages never e
 contents. Uploaded files can be sensitive and stay in the local database; there is no
 authentication. See the [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+### PRISMA 2020 flow diagram
+
+`GET /collections/{collection_id}/prisma-flow` and `/explore/prisma-flow` are read-only:
+they never record, change or suggest a decision and call no model or network. Counts come
+from saved import records and **resolved** human decisions only; while named reviewers
+screen in blind mode, every screening count is withheld so no reviewer decision, conflict or
+resolution leaks, and full-text overrides or the CSV export fail with 409. Every count is
+labelled `recorded`, `derived` (pass-through from the one recorded screening stage, dashed
+with a dagger) or `user_supplied` (double dagger), including in the PRISMA2020 CSV's box text,
+and inconsistent user counts fail with 422 instead of being drawn. The CSV is refused while
+screening is incomplete, because its template cannot show members awaiting a decision. File names, labels, reasons and collection names are escaped
+for each format (XML, Mermaid entity codes, Markdown backslashes, CSV formula prefixes);
+the SVG has no scripts, styles, links or external fonts, and downloads carry
+`Content-Security-Policy: default-src 'none'; sandbox`. Error messages never echo submitted
+overrides. Outputs contain names, IDs and reasons; review them before sharing. The diagram
+records what happened, not whether the review is sound. See the
+[PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
+
+### Structured data extraction
+
+Extracted values are human transcriptions of what a paper reports, not verified findings;
+nothing computes effect sizes, pools results or judges risk of bias. Every reported value
+must cite a quote that equals the stored paper text at exact Unicode code-point offsets
+under a pinned SHA-256; mismatches are rejected, never repaired or fuzzy-matched, and a
+changed paper text marks records `source_current: false` instead of re-anchoring them.
+Model suggestions are opt-in per request and **never decide**: unverifiable or ambiguous
+quotes are dropped and reported, survivors stay pending (a record with pending suggestions
+cannot be completed) and enter comparisons, consensus or the evidence table only after a
+named extractor accepts them, with `origin: llm_suggestion` and `accepted_by` kept.
+Paper text leaves the machine only when you request suggestions with provider keys
+configured; the default fake adapter makes no network call and returns no suggestions.
+Double extraction stays blind until every started record for a paper is complete, the
+overview never shows values, and a consensus names its resolver and rationale. The audit
+log stores labels, counts and field keys, never values or quotes; logs record stable
+error codes only. CSV exports apostrophe-prefix every text cell, HTML pages escape every
+stored string, and exports are refused while blind dual screening hides team inclusion.
+There is no authentication: use pseudonymous labels and keep the service on loopback. See
+the [data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md).
+
 ## Read-only collection browser
 
 `/explore/collections` and `/explore/collection` expose existing metadata, not
@@ -964,9 +1003,10 @@ waits. Direct callers needing a total deadline must wrap the call in an async
 timeout. Cancellation always stops the wait rather than forcing an early retry.
 The default reasoning-phase deadline is also 60 seconds. These limits have not
 been raised to Google's longer Gemini 4 latency/long-decode recommendations;
-selecting `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, or `gemini-4-hydrogen` does not
+selecting `gemini-4-carbon`, `gemini-4-neon`, or `gemini-4-hydrogen`, or the deprecated
+`gemini-4-argon` that Google serves with Carbon from 2026-12-15, does not
 add continuation, streaming, or background execution. Slow or unfinished
-Gemini 4 responses, most likely on Carbon, Argon, or Neon, can fail within the current
+Gemini 4 responses, most likely on Carbon or Neon, can fail within the current
 runtime. See the [dated Gemini limitations](docs/guides/PROVIDER_MODELS_GUIDE.md#google-gemini).
 This per-instance attempt limit is not a token/spend budget or an account-wide
 provider quota.

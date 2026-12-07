@@ -1012,6 +1012,7 @@ def _team_fragments(container: AppContainer, options: _TeamOpen, root_path: str)
         ("agreement-csv", "screening-agreement", "csv", "Agreement statistics CSV"),
         ("final-json", "screening-final-decisions", "json", "Final decisions JSON"),
         ("final-csv", "screening-final-decisions", "csv", "Final decisions CSV"),
+        ("prisma-flow-svg", "prisma-flow", "svg", "PRISMA 2020 flow diagram SVG"),
     ):
         yield _link(
             f"download-{identifier}",

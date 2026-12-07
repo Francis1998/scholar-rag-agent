@@ -6,7 +6,7 @@ Inspired by LlamaIndex diversity postprocessors and Maximal Marginal Relevance
 (MMR); greedily re-ranks hits while soft-demoting near-duplicate chunk text via
 token Jaccard overlap (not a DOI connector).
 
-Works with GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro answer stacks.
+Works with GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro answer stacks.
 
 ## How it differs from peers
 

@@ -65,6 +65,17 @@ def test_catalog_links_every_existing_guide() -> None:
     assert not missing, "Add clickable relative catalog links for:\n" + "\n".join(missing)
 
 
+@pytest.mark.parametrize(
+    ("name", "stem"),
+    [
+        ("DATA_EXTRACTION_GUIDE.md", "data-extraction"),
+        ("PRISMA_FLOW_DIAGRAM_GUIDE.md", "prisma-flow"),
+    ],
+)
+def test_review_workflows_remain_reachable_with_their_measured_media(name: str, stem: str) -> None:
+    assert_indexed_demo(ROOT / "docs/guides" / name, stem, gallery=True)
+
+
 def test_local_markdown_links_and_assets_exist() -> None:
     documents = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
     missing: list[str] = []

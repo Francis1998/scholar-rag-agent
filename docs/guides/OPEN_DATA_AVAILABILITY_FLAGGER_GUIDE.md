@@ -12,8 +12,8 @@ Distinct from `CodeAvailabilityBooster` (code-host / source-code score
 boosting), `FundingDisclosureFlagger` (funder cues), and
 `PreregistrationFlagDetector` (registry / preregistration cues). Fills an
 Elicit / Consensus / SciSpace / PaperQA open-data-availability surfacing gap
-with deterministic heuristics. Optional later narrative can use GPT-6 Astra /
-Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+with deterministic heuristics. Optional later narrative can use GPT-6.2 Astra /
+Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 
 ## Usage
 

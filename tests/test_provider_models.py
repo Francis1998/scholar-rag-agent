@@ -623,8 +623,10 @@ async def test_gemini_4_speed_overrides_keep_provider_default_thinking(
 ) -> None:
     """Gemini 4 IDs get no sampling or thinking level, so provider defaults apply.
 
-    Neon and Hydrogen default to ``high`` and reject ``minimal``; Carbon and Argon
-    default to ``medium``. None of them may receive ``temperature``/``topP``/``topK``.
+    Neon and Hydrogen default to ``high`` and reject ``minimal``; Carbon defaults to
+    ``medium``. The deprecated ``gemini-4-argon`` stays an accepted override that
+    Google serves with Carbon from 2026-12-15, and provenance keeps the requested ID.
+    None of them may receive ``temperature``/``topP``/``topK``.
     """
     monkeypatch.setenv("GEMINI_API_KEY", "test-provider-key")
     monkeypatch.setenv("SCHOLAR_RAG_GEMINI_MODEL", model)

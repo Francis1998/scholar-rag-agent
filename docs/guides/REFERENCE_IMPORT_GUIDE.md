@@ -197,7 +197,8 @@ as `not_an_object`.
 Column names are matched case-insensitively after trimming, in this priority order (the
 names ASReview LAB documents, plus common Zotero, Scopus and Web of Science headers).
 Comma, semicolon (when the header has more `;` than `,`) and tab delimiters are supported,
-as are quoted multi-line cells and Excel's UTF-8 BOM.
+as are quoted multi-line cells (except in Web of Science files, below) and Excel's UTF-8
+BOM.
 
 | Paper field | Column names |
 | --- | --- |
@@ -219,13 +220,30 @@ unlabelled. A row whose field count differs from the header is skipped as
 tab-delimited file are ignored (Web of Science ends every data row, but not its header,
 with a tab); a missing title column or repeated header name fails the file.
 
+**Web of Science tab-delimited files.** Web of Science never quotes a cell, so a
+tab-delimited file whose header row is Web of Science field tags (`PT` first, then
+two-character tags such as `AU`, `TI`, `SO` and `UT`) is split on tabs only: a quotation
+mark at the start, middle or end of a cell, or a cell that is only `"`, is kept as text,
+and a title that opens with a quoted phrase imports intact instead of failing the whole
+file. A cell that is entirely wrapped in quotation marks, with any inner ones doubled (as
+a spreadsheet writes when it re-saves the export), is unwrapped as before, so a title
+that is itself one complete quotation also loses its outer quotation marks. Web of
+Science writes no tab or line break inside a cell, so when a quotation mark starting a
+cell and a later one ending a cell enclose a tab or line break (a quoted cell from an
+edited file, or stray quotation marks), the fields cannot be aligned: every line they
+span is reported as `column_count_mismatch` with the line span, even when empty final
+columns would make the field count fit, and is never merged with the records after it.
+Fix those quotation marks, or re-export the file, and import it again. Other
+tab-delimited files (for example ASReview LAB exports) keep CSV quoting, including quoted
+multi-line cells.
+
 ## Exporting from common tools
 
 | Source | Export | Format to expect |
 | --- | --- | --- |
 | PubMed | Select results, **Send to > Citation manager** | MEDLINE/NBIB |
 | Embase, Ovid, Scopus, ScienceDirect, IEEE Xplore | Export as RIS | RIS |
-| Web of Science | Export as RIS, or as a tab-delimited file with the full record and abstract | RIS, or TSV with its field-tag columns (`TI`, `AB`, `AF`/`AU`, `PY`, `DI`, `PM`, `SO`); its own plain-text format is not supported |
+| Web of Science | Export as RIS, or as a tab-delimited file with the full record and abstract | RIS, or TSV with its field-tag columns (`TI`, `AB`, `AF`/`AU`, `PY`, `DI`, `PM`, `SO`), read without quote processing; its own plain-text format is not supported |
 | Zotero | Select items, **Export Items...** and choose CSL JSON or RIS | CSL-JSON or RIS |
 | Mendeley | **Export > RIS** | RIS |
 | EndNote | **File > Export** with the RefMan (RIS) output style | RIS |
@@ -474,8 +492,11 @@ and the file and record of every added paper.
   so `collection_id` queries and previews can use them; `authors`, `year`, `journal`,
   `doi` and `url` metadata feed the [saved bibliography](SAVED_BIBLIOGRAPHY_GUIDE.md).
 - **Reporting**: the import record's counts per file are honest identification numbers
-  (records per source file and duplicates found). They are not a PRISMA flow diagram, and
-  the [screening progress report](SCREENING_REPORT_GUIDE.md) does not merge them.
+  (records per source file and duplicates found). The
+  [PRISMA 2020 flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) reads every import record of a
+  collection: one source line per file, duplicates within the import and of existing
+  members as "duplicates removed", skipped records as "removed for other reasons". The
+  [screening progress report](SCREENING_REPORT_GUIDE.md) does not merge them.
 
 ## Safety and privacy
 
@@ -518,6 +539,7 @@ and the file and record of every added paper.
 | `missing_title` for many CSV rows | The title column has another name; rename it to `title` |
 | `reference_columns_invalid` | No title column, or a repeated header name |
 | `column_count_mismatch` | An unquoted delimiter inside a cell; re-export with quoting |
+| `invalid_reference_file`: "The table is malformed near line N" | A CSV cell, or a cell of a tab-delimited file that is not a Web of Science export, starts with a quotation mark but is not properly quoted (for example `"Quoted" phrase` or an unclosed quote): wrap such cells in quotation marks with inner ones doubled, or re-export with quoting. In any table, including Web of Science exports, it also means one cell's text exceeds Python's CSV field size limit (131,072 characters by default; wrapping quotation marks are not counted), for example a very long cited-references column: export without it |
 | `nothing_new` on re-import | Every record is already a member (see `previously_imported`); this is the idempotency guarantee |
 | `capacity_exceeded` | Split the export, or import into several collections |
 | `collection_revision_conflict` on commit | The collection changed after the preview; preview again |
@@ -551,5 +573,6 @@ Kimi K3.1 Pro); import itself never calls one.
 - Fuzzy-title duplicates are reported by duplicate inspection after import, not removed
   during import; DOI and PMID conflicts between records are not reconciled.
 - Abstract text is stored as exported; HTML or JATS markup inside fields is not stripped.
-- Import counts are not merged into the screening progress report or a PRISMA diagram.
+- Import counts are not merged into the screening progress report; the
+  [PRISMA 2020 flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) combines them with screening.
 - Web of Science plain-text and Endnote `.enw` formats are not parsed.

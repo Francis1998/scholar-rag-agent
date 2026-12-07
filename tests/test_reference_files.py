@@ -1,6 +1,8 @@
 """Reference-library parsers: every supported export, malformed input and fixed bounds."""
 
+import csv
 import json
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -29,8 +31,55 @@ CASES = [
      [(3, None, "not_an_object"), (4, None, "missing_title")]),
     ("asreview.csv", "csv", [(1, 2), (2, 4)],
      [(3, 5, "missing_title"), (4, 6, "column_count_mismatch")]),
-    ("wos.tsv", "tsv", [(1, 2)], []),
+    ("wos.tsv", "tsv", [(1, 2), (2, 3)], []),
 ]  # fmt: skip
+# A full-record Web of Science tab-delimited header: two-character field tags, PT first.
+WOS_TAGS = (
+    "PT", "AU", "BA", "BE", "GP", "AF", "BF", "CA", "TI", "SO", "SE", "BS", "LA", "DT", "CT",
+    "CY", "CL", "SP", "HO", "DE", "ID", "AB", "C1", "C3", "RP", "EM", "RI", "OI", "FU", "FP",
+    "FX", "CR", "NR", "TC", "Z9", "U1", "U2", "PU", "PI", "PA", "SN", "EI", "BN", "J9", "JI",
+    "PD", "PY", "VL", "IS", "PN", "SU", "SI", "MA", "BP", "EP", "AR", "DI", "DL", "D2", "EA",
+    "PG", "WC", "WE", "SC", "GA", "PM", "OA", "HC", "HP", "DA", "UT",
+)  # fmt: skip
+# Web of Science never quotes a cell, so quotation marks anywhere in a cell are text.
+QUOTED_WOS = (
+    {
+        "PT": "J",
+        "AU": "Okafor, C; Lund, E",
+        "AF": "Okafor, Chinwe; Lund, Erik",
+        "TI": '"Just one more coffee": caffeine use and sleep in night-shift nurses',
+        "SO": "JOURNAL OF SYNTHETIC SLEEP RESEARCH",
+        "AB": '"Lifeline" was how nurses described caffeine on night shifts.',
+        "PY": "2022",
+        "DI": "10.5555/sleep.2022.014",
+        "UT": "WOS:000000000000014",
+    },
+    {
+        "PT": "J",
+        "AF": "Roe, Rachel",
+        "TI": 'Shift work and "social jet lag" in hospital nurses',
+        "DE": 'circadian rhythm; "social jet lag"',
+        "AB": '"',
+        "PY": "2016",
+        "UT": "WOS:000000000000015",
+    },
+    {
+        "PT": "J",
+        "AF": "Lee, Kim",
+        "TI": '"Unbalanced opening quote in a night-shift sleep survey',
+        "PY": "2017",
+        "PM": "28000001",
+        "UT": "WOS:000000000000016",
+    },
+)
+
+
+def wos_export(*records: dict[str, str], newline: str = "\n", trailing_tab: bool = True) -> bytes:
+    """Web of Science layout: unquoted cells, one line per record, data rows end with a tab."""
+    end = ("\t" if trailing_tab else "") + newline
+    lines = ["\t".join(WOS_TAGS) + newline]
+    lines += ["\t".join(record.get(tag, "") for tag in WOS_TAGS) + end for record in records]
+    return "".join(lines).encode()
 
 
 def parse(
@@ -199,12 +248,160 @@ def test_tab_delimited_rows_ignore_only_empty_cells_beyond_the_header() -> None:
     assert [item.reason for item in table.skipped] == ["column_count_mismatch"]
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("trailing_tab", [True, False])
+def test_web_of_science_quotation_marks_are_text(newline: str, trailing_tab: bool) -> None:
+    content = wos_export(*QUOTED_WOS, newline=newline, trailing_tab=trailing_tab)
+    parsed = parse("savedrecs.txt", content)
+    assert parsed.format == "tsv" and parsed.skipped == ()
+    assert [(record.line, record.title) for record in parsed.records] == [
+        (2, QUOTED_WOS[0]["TI"]),
+        (3, QUOTED_WOS[1]["TI"]),
+        (4, QUOTED_WOS[2]["TI"]),
+    ]
+    first, second, third = parsed.records
+    assert first.abstract == QUOTED_WOS[0]["AB"]
+    assert (first.authors, first.year, first.doi) == (
+        ("Okafor, Chinwe", "Lund, Erik"),
+        "2022",
+        "10.5555/sleep.2022.014",
+    )
+    assert second.abstract == '"' and second.keywords == ("circadian rhythm", '"social jet lag"')
+    assert (third.authors, third.year, third.pmid) == (("Lee, Kim",), "2017", "28000001")
+
+
+def test_spreadsheet_quoted_web_of_science_cells_are_unwrapped() -> None:
+    # A spreadsheet re-save wraps cells holding commas or quotes and doubles inner quotes.
+    record = {
+        "PT": "J",
+        "AF": '"Okafor, Chinwe; Lund, Erik"',
+        "TI": '"""Just one more coffee"": caffeine, sleep and night shifts"',
+        "AB": '"Nurses said ""lifeline"""',
+        "PY": "2022",
+    }
+    (only,) = parse("savedrecs.txt", wos_export(record, trailing_tab=False)).records
+    assert only.title == '"Just one more coffee": caffeine, sleep and night shifts'
+    assert (only.authors, only.abstract) == (
+        ("Okafor, Chinwe", "Lund, Erik"),
+        'Nurses said "lifeline"',
+    )
+
+
+def test_web_of_science_field_size_limit_applies_to_unwrapped_cells() -> None:
+    # As for quoted CSV fields, wrapping and doubled quotes do not count toward the limit.
+    limit = csv.field_size_limit()
+    content = b'PT\tTI\tCR\nJ\tA review with many cited references\t"' + b"r" * limit + b'"\n'
+    (only,) = parse("savedrecs.txt", content).records
+    assert only.title == "A review with many cited references"
+    with pytest.raises(ReferenceFileError) as raised:
+        parse("savedrecs.txt", content.replace(b'r"', b'rr"'))
+    assert raised.value.code == "invalid_reference_file"
+
+
+def test_web_of_science_rows_never_span_lines_or_merge_cells() -> None:
+    # Web of Science writes no tab or line break inside a cell; an edited file's row is
+    # split there and reported instead of swallowing the records after it.
+    content = wos_export(
+        {"PT": "J", "TI": '"Caffeine and\nsleep in nurses"', "UT": "WOS:1"},
+        {
+            "PT": "J",
+            "TI": "Night shifts and sleep debt",
+            "AB": '"Background\tMethods"',
+            "UT": "WOS:2",
+        },
+        {"PT": "J", "TI": "Light exposure before bed and melatonin", "UT": "WOS:3"},
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert [(item.record_index, item.line, item.reason) for item in parsed.skipped] == [
+        (1, 2, "column_count_mismatch"),
+        (2, 3, "column_count_mismatch"),
+        (3, 4, "column_count_mismatch"),
+    ]
+    assert [(record.record_index, record.line) for record in parsed.records] == [(4, 5)]
+
+
+def test_web_of_science_split_quoted_cells_are_reported_even_when_the_count_fits() -> None:
+    # Empty final columns (and the trailing tab) let a split row pass the field count.
+    content = (
+        b"PT\tTI\tAB\tPY\tPM\n"
+        b'J\tNight shifts and sleep debt\t"Background\tMethods"\t2022\t\n'
+        b'J\tShift work and sleep in nurses\t"Background\tMethods"\t2016\t\t\n'
+        b'J\t"Caffeine and\nsleep in nurses"\tBackground.\t2017\t\t\n'
+        b"J\tLight exposure before bed and melatonin\t\t2018\t\t\n"
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert [(item.record_index, item.line, item.reason) for item in parsed.skipped] == [
+        (1, 2, "column_count_mismatch"),
+        (2, 3, "column_count_mismatch"),
+        (3, 4, "column_count_mismatch"),
+        (4, 5, "column_count_mismatch"),
+    ]
+    assert "lines 4-5" in parsed.skipped[2].message
+    assert [(record.line, record.title, record.pmid) for record in parsed.records] == [
+        (6, "Light exposure before bed and melatonin", "")
+    ]
+
+
+def test_web_of_science_overlapping_quote_spans_are_all_reported() -> None:
+    # The quotation mark opening line 3's cell also closes a span from line 2's lone one.
+    content = (
+        b"PT\tTI\tAB\tPY\tPM\n"
+        b'J\tFirst valid title\t"\t2020\t\n'
+        b'J\t"\nsleep in nurses"\tBackground.\t2017\t\t\n'
+        b"J\tLight exposure before bed and melatonin\t\t2018\t\t\n"
+    )
+    parsed = parse("savedrecs.txt", content)
+    assert [(item.line, item.reason) for item in parsed.skipped] == [
+        (2, "column_count_mismatch"),
+        (3, "column_count_mismatch"),
+        (4, "column_count_mismatch"),
+    ]
+    message = parsed.skipped[0].message
+    assert message.startswith("Quotation marks on lines 2-4") and "re-export" in message
+    assert [record.line for record in parsed.records] == [5]
+
+
+def test_web_of_science_quote_scanning_memory_stays_bounded() -> None:
+    # A 2 MiB cell of doubled quotation marks must not build a regex backtracking stack.
+    cell = b'"' + b'""' * (reference_files.MAX_FILE_BYTES // 2 - 64) + b'"'
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    tracemalloc.reset_peak()
+    before = tracemalloc.get_traced_memory()[0]
+    try:
+        with pytest.raises(ReferenceFileError) as raised:
+            parse("savedrecs.txt", b"PT\tTI\tAB\nJ\tTitle here\t" + cell + b"\n")
+        peak = tracemalloc.get_traced_memory()[1] - before
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+    assert raised.value.code == "invalid_reference_file"
+    assert peak < 48 * 2**20
+
+
+def test_other_tab_delimited_files_keep_quoted_cells() -> None:
+    content = (
+        b"title\tabstract\tauthors\tincluded\n"
+        b'"""Just one more coffee"": caffeine and sleep"\t"First line\nsecond\tline"\t'
+        b'"Okafor, C; Lund, E"\t1\n'
+    )
+    (record,) = parse("asreview.tsv", content).records
+    assert record.title == '"Just one more coffee": caffeine and sleep'
+    assert (record.abstract, record.authors, record.label) == (
+        "First line\nsecond line",
+        ("Okafor, C", "Lund, E"),
+        "included",
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "content", "chosen", "code"),
     [
         ("x.csv", b"x,y\n1,2\n", "auto", "reference_columns_invalid"),
         ("x.csv", b"title,Title\na,b\n", "auto", "reference_columns_invalid"),
         ("x.csv", b'title,abstract\n"unclosed,quote\n', "auto", "invalid_reference_file"),
+        ("x.tsv", b'title\tabstract\n"unclosed\tquote\n', "auto", "invalid_reference_file"),
         ("x.json", b"[1, 2", "auto", "invalid_reference_file"),
         ("x.json", b'[{"volume": ' + b"9" * 5000 + b"}]", "auto", "invalid_reference_file"),
         ("x.tsv", b"\xff\xfeA\x00\x00\xd8", "auto", "reference_file_not_utf8"),

@@ -4,8 +4,8 @@
 
 Use this guide when venue retrieval needs publisher/host, source type, and ISSN
 ancestry in addition to a flat source profile. Discovery is deterministic HTTP
-against the public OpenAlex API; optional downstream synthesis can use GPT-6 Astra /
-Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+against the public OpenAlex API; optional downstream synthesis can use GPT-6.2 Astra /
+Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 
 ## Why source hierarchy
 

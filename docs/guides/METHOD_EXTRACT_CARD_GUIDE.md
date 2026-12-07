@@ -7,8 +7,8 @@ abstracts (and optional titles): Population, Intervention, Comparison, Outcome,
 and study-design cues.
 
 Fills an Elicit / Consensus / SciSpace methods-extraction gap with offline
-heuristics (no LLM call). Optional later enrichment can use GPT-6 Astra /
-Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro.
+heuristics (no LLM call). Optional later enrichment can use GPT-6.2 Astra /
+Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro.
 
 ## Usage
 

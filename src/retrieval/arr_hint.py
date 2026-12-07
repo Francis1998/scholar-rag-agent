@@ -7,7 +7,7 @@ the network. Distinct from
 :class:`~retrieval.effect_size_hint.EffectSizeHintExtractor`, and
 :class:`~retrieval.p_value_hint.PValueHintExtractor`.
 Fills an Elicit / Consensus / SciSpace / PaperQA ARR surfacing gap.
-Optional later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+Optional later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro.
 """
 

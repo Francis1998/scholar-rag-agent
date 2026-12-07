@@ -26,7 +26,7 @@ class AbstractKeywordBoost:
     Distinct from :class:`~retrieval.abstract_overlap_boost.AbstractOverlapBooster`
     (Jaccard overlap) and :class:`~retrieval.keyword_match_gate.KeywordMatchGate`
     (hard coverage filter). Inputs are not mutated. Local postprocessor for
-    GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro pipelines (not a DOI
+    GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro pipelines (not a DOI
     connector).
     """
 

@@ -50,8 +50,9 @@ pass `--output-dir exoplanet-demo-2` for another run.
 
 Select the still to play the browser sequence, or
 [read its text alternative](docs/assets/saved-answer-review-workbench.txt).
-For screening, collections, PDF ingestion and opt-in Python extensions, use the
-[categorized guide index](docs/README.md).
+Working on a review? The [guide index](docs/README.md#start-here) covers importing
+search results, screening papers, extracting quoted values into an evidence
+table, and drawing a PRISMA flow diagram from the recorded decisions.
 
 ## What actually runs
 

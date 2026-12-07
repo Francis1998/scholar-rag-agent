@@ -262,10 +262,17 @@ A `.env` copied from an older `.env.example` still pins that previous ID until y
 edit it; `docker compose` reads the updated template directly.
 Anthropic lists `claude-fable-5-2`, which supersedes `claude-fable-5-1`. Google
 lists `gemini-4-carbon` (its strongest reasoning model), the new `gemini-4-neon` (paid tier only, between Hydrogen and Carbon),
-`gemini-4-argon`, and `gemini-4-hydrogen`, its recommended upgrade from Gemini 3.8 Flash. This
+and `gemini-4-hydrogen`, its recommended upgrade from Gemini 3.8 Flash. This
 repository retains `claude-sonnet-5-5` for REASONING and `gemini-3.8-flash` for
 its SPEED route; Fable 5.2, Neon, and Hydrogen are opt-in overrides, as explained in the
 [defaults decision](docs/guides/PROVIDER_MODELS_GUIDE.md#defaults-decision-for-the-2026-11-19-lineup).
+The lifecycle pages were rechecked on **2026-12-06 America/Los_Angeles**: Google
+deprecated `gemini-4-argon` on 2026-12-01 and, from **2026-12-15**, routes every
+request for it to `gemini-4-carbon` at Carbon rates. No default selects Argon. An
+explicit `SCHOLAR_RAG_GEMINI_MODEL=gemini-4-argon` stays accepted and is recorded
+under that requested ID; replace it with `gemini-4-carbon` (direct replacement) or
+`gemini-4-neon` (faster, lower per-turn spend) and restart, as the
+[Argon deprecation notes](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-4-argon-deprecation) explain.
 OpenAI's `gpt-6.2-sol` and `gpt-6.1-terra` are optional text-model overrides here,
 not replacements for the flagship default.
 Their tool calling requires Responses; selecting an ID does not add Responses,
@@ -289,7 +296,8 @@ Use `SCHOLAR_RAG_KIMI_MODEL=kimi-k3` to keep the previous model, or
 then restart. Explicit Settings arguments still take precedence over environment,
 then `.env`, then defaults; remove older overrides to adopt the new default.
 Apart from the OpenAI default, all selected defaults and separately dated
-migration contracts are unchanged by today's catalog recheck.
+migration contracts are unchanged by the 2026-11-19 catalog recheck, and the
+2026-12-06 lifecycle recheck changes no default.
 Documentation and offline HTTPX contract tests do not establish live inference
 compatibility or account entitlement.
 The screening progress workflow performs zero model calls; this catalog check
@@ -299,10 +307,11 @@ Gemini still uses `generateContent`, not the current Interactions quickstart.
 Google rejects unrestricted standard keys; auth keys and appropriately restricted
 standard keys are covered in the [Gemini compatibility notes](docs/guides/PROVIDER_MODELS_GUIDE.md#google-gemini).
 Setting an API key header does not migrate the endpoint or the key's permissions.
-A Gemini 4 (Carbon, Neon, Argon, or Hydrogen) model override does not add long-decode
-continuation or adopt Google's longer timeout recommendations. It sends no
-thinking level, so each model's documented default applies (`high` for Neon and Hydrogen,
-`medium` for Carbon and Argon). HTTPX network-operation timeouts remain 60 seconds;
+A Gemini 4 (Carbon, Neon, or Hydrogen) model override, or the deprecated Argon ID,
+does not add long-decode continuation or adopt Google's longer timeout
+recommendations. It sends no thinking level, so each model's documented default
+applies (`high` for Neon and Hydrogen, `medium` for Carbon, which serves deprecated
+Argon requests from 2026-12-15). HTTPX network-operation timeouts remain 60 seconds;
 the reasoning-phase deadline remains 60 seconds by default, including retries
 and waits. See the same compatibility notes before choosing an alternative.
 

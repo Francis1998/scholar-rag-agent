@@ -79,6 +79,35 @@ returns identical JSON; no models or network run. This is a **generated illustra
 executed output**, not browser footage or a benchmark on real literature; the
 [measured transcript](assets/screening-stopping-rules.txt) is the text alternative.
 
+## PRISMA 2020 flow diagram
+
+[![Executed synthetic PRISMA 2020 flow: import, screening with reasons and the rendered diagram, not browser footage](assets/prisma-flow.png)](assets/prisma-flow.gif)
+
+`python -m scripts.demo_prisma_flow --output-dir <new directory>` imports a RIS and a
+CSL-JSON export with one overlapping paper through the JSON API, records six screening
+decisions with reasons and downloads the [PRISMA flow](guides/PRISMA_FLOW_DIAGRAM_GUIDE.md)
+in every format, with and without labelled full-text counts, plus the browser page. IDs and
+the import clock are deterministic, so the committed
+[example SVG](assets/prisma-flow-diagram.svg) is byte-identical to a rerun. The GIF's four
+text frames are measured output and its last two frames are a browser rendering of that
+SVG; the [measured transcript](assets/prisma-flow.txt) is the text alternative. Network,
+model, retrieval and event calls stay at zero.
+
+## Structured data extraction
+
+[![Executed synthetic data extraction, not browser footage](assets/data-extraction.png)](assets/data-extraction.gif)
+
+`uv run python -m scripts.demo_data_extraction --output-dir data-extraction-demo` defines a
+five-field PICO form, lets a scripted offline model routed through `ModelRouter` suggest
+values (its fabricated quote `metformin 1000 mg once daily` is dropped as
+`quote_not_found`), rejects a human quote shifted by one code point with 422, keeps the
+comparison blind (409) while the second extractor drafts, reports 4 agreeing fields and one
+disagreement (sample size 120 vs 118), records a named consensus and exports a two-row CSV
+evidence table whose formula-like value stays apostrophe-prefixed text. Network, retrieval
+and run-event guards are never called. This is a **generated illustration of executed
+output**, not browser footage; the [measured transcript](assets/data-extraction.txt) is the
+text alternative and the [guide](guides/DATA_EXTRACTION_GUIDE.md) documents every step.
+
 ## Independent dual-reviewer screening
 
 [![Executed synthetic dual-reviewer screening, not browser footage](assets/dual-reviewer-screening.png)](assets/dual-reviewer-screening.gif)

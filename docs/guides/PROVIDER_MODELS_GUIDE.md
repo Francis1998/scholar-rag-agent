@@ -15,6 +15,23 @@
 OpenAI default migration below, it is not a new migration or inference test;
 separately dated model-specific contracts below retain their original check dates.
 
+**Lifecycle recheck: 2026-12-06 America/Los_Angeles.** The Gemini API
+[release notes](https://aistudio.google.com/docs/changelog) and
+[deprecations page](https://aistudio.google.com/docs/deprecations), OpenAI's
+[API changelog](https://developers.openai.com/api/docs/changelog), Anthropic's
+[model deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations),
+and Kimi's [K3.1 Pro pricing](https://www.kimi.ai/resources/kimi-k3-1-pro-pricing)
+were read directly on **2026-12-06**. Google **deprecated Gemini 4 Argon
+(`gemini-4-argon`) on 2026-12-01**: from **2026-12-15** it can no longer be
+selected in AI Studio, and every API request naming it is routed to
+`gemini-4-carbon` at Carbon rates. No repository default, route, or example
+selects Argon, so this recheck changes no runtime default; see
+[Gemini 4 Argon deprecation](#gemini-4-argon-deprecation) for explicit overrides.
+OpenAI, Anthropic, and Kimi list no new general-purpose text model since the
+2026-11-19 review: OpenAI's 2026-11-24 healthcare model configurations are
+Responses-only, and its updated `chat-latest` snapshot is meant for testing.
+Their lifecycle changes are in the [lineup notes](#model-lineup-verified-2026-12-06).
+
 OpenAI now positions **`gpt-6.2-astra`** (released 2026-11-17; supersedes `gpt-6-astra`)
 as its flagship for complex reasoning and coding and **`gpt-6.2-sol`** (supersedes `gpt-6.1-sol`)
 as its go-to model for everyday work, from coding to agents at scale.
@@ -26,14 +43,15 @@ the general-purpose starting recommendation; it is not a new RAG default here.
 Anthropic generally recommends `claude-opus-5-5` and lists
 **`claude-fable-5-2`** (released 2026-11-09; supersedes `claude-fable-5-1`) for
 demanding reasoning and long-horizon agentic work, alongside `claude-sonnet-5-5`
-and `claude-haiku-5-5`. Google's Gemini 4 family is **Gemini 4 Carbon
+and `claude-haiku-5-5`. Google's current Gemini 4 family is **Gemini 4 Carbon
 (`gemini-4-carbon`)**, its strongest reasoning model; **Gemini 4 Neon
 (`gemini-4-neon`)**, generally available 2026-11-18 between Hydrogen and Carbon,
 with frontier-level intelligence and fast end-to-end task completion on the
-paid tier only; **Gemini 4 Argon (`gemini-4-argon`)**, its efficient frontier
-reasoning model; and **Gemini 4 Hydrogen (`gemini-4-hydrogen`)**, released
+paid tier only; and **Gemini 4 Hydrogen (`gemini-4-hydrogen`)**, released
 2026-11-12 as the fast agentic model that Google recommends as the upgrade from
-Gemini 3.8 Flash. Kimi recommends **`kimi-k3.1-pro`** as its latest flagship
+Gemini 3.8 Flash. Gemini 4 Argon (`gemini-4-argon`), listed on 2026-11-19 as its
+efficient frontier reasoning model, is deprecated since 2026-12-01 (see above).
+Kimi recommends **`kimi-k3.1-pro`** as its latest flagship
 and lists `kimi-k3.1-pro-highspeed` as the optional high-speed variant.
 
 This recheck changes one runtime default: OpenAI moves from `gpt-6-astra` to its successor `gpt-6.2-astra`,
@@ -70,10 +88,13 @@ checks and existing offline HTTPX contract tests are
 aliases, prices, latency, and output quality can change; evaluate them for your
 account and workload.
 
-## Model Lineup Verified 2026-11-19
+## Model Lineup Verified 2026-12-06
 
-Prices are standard paid-tier list prices in USD per 1M input / output tokens,
-as published on 2026-11-19. They are dated observations with scheduled changes,
+Rows list each catalog's current models as of the **2026-12-06** lifecycle
+recheck, followed by superseded or deprecated IDs that existing overrides may
+still name. Prices are standard paid-tier list prices in USD per 1M input /
+output tokens, as published on 2026-11-19; the Gemini 4 Carbon and Argon prices
+were rechecked on 2026-12-06. They are dated observations with scheduled changes,
 not cost estimates for this repository's requests.
 
 | Provider | Model ID | Official positioning | List price |
@@ -88,12 +109,12 @@ not cost estimates for this repository's requests.
 | Anthropic | `claude-opus-5-5` | Recommended starting point for most workloads | $4 / $20 |
 | Anthropic | `claude-sonnet-5-5` | Best combination of speed and intelligence; **repository default** | $2 / $10 |
 | Anthropic | `claude-haiku-5-5` | High-volume, latency-sensitive tasks | from $0.10 / $0.50 |
-| [Google](https://aistudio.google.com/docs/models) | `gemini-4-carbon` | Strongest reasoning model; thinking `low`, `medium` (default), `high` | $2 / $10 through 2026-11-30, then $4 / $20 |
+| [Google](https://aistudio.google.com/docs/models) | [`gemini-4-carbon`](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) | Strongest reasoning model; thinking `low`, `medium` (default), `high`. From 2026-12-15 it also serves every request for the deprecated `gemini-4-argon` | $4 / $20 (Standard since 2026-12-01; the $2 / $10 introductory price ended 2026-11-30) |
 | Google | [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) | **New 2026-11-18.** Frontier-level intelligence with fast end-to-end task completion, between Hydrogen and Carbon; paid tier only; thinking `low`, `medium`, `high` (default), `xhigh` | $3 / $15 |
-| Google | `gemini-4-argon` | Efficient Gemini 4 frontier reasoning; thinking `low`, `medium` (default), `high` | $2 / $10 through 2026-11-30, then $4 / $20 |
 | Google | [`gemini-4-hydrogen`](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) | Released 2026-11-12. Fast agentic workhorse; Google's recommended upgrade from Gemini 3.8 Flash; thinking `low`, `medium`, `high` (default), `xhigh` | $1.50 / $7.50 |
 | Google | `gemini-3.8-flash` | Stable previous-generation Flash; **repository SPEED default** | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 |
 | Google | `gemini-3.5-flash-lite` | Fastest, lowest-cost model | $0.30 / $2.50 |
+| Google | `gemini-4-argon` | **Deprecated 2026-12-01.** Formerly the efficient Gemini 4 frontier reasoning model. From **2026-12-15** it can no longer be selected in AI Studio, and API requests are routed to `gemini-4-carbon` at Carbon rates with the same API schema and rate limits. Never a repository default; explicit overrides stay accepted | $4 / $20 (Carbon rates) |
 | [Kimi](https://platform.kimi.ai/docs/models) | `kimi-k3.1-pro` | Flagship with a 1,048,576-token context; **repository default** | $2 / $10 |
 | Kimi | `kimi-k3.1-pro-highspeed` | Same intelligence at about 2-3x the speed | $4 / $20 |
 | Kimi | `kimi-k3` | Previous-generation flagship | $3 / $15 |
@@ -111,11 +132,16 @@ and Kimi prices from its [pricing page](https://platform.kimi.ai/docs/pricing/ch
 Gemini 4 Neon's output price includes thinking tokens; it supports only implicit
 context caching ($0.15 per 1M cached input tokens), and Batch and Flex cost
 $1.50 / $7.50. All Gemini 4 models share one 1,048,576-token window for input,
-thinking, and output. Effective **2026-12-01**, Google automatically routes requests for the
+thinking, and output. Since **2026-12-01**, Google automatically routes requests for the
 deprecated `gemini-2.5-pro` to `gemini-3.8-flash` and `gemini-2.5-flash` to
-`gemini-3.5-flash-lite`. An explicit override naming either 2.5 ID would still be
+`gemini-3.5-flash-lite`, at the target model's rates (`gemini-2.5-flash-lite` is not
+deprecated). From **2026-12-15** it likewise serves the deprecated `gemini-4-argon` with
+`gemini-4-carbon`. An explicit override naming any of these routed IDs is still
 recorded as the requested `model_name`, not the model that served it; replace
-such overrides deliberately. Kimi's K2 series is closed to new users and due to
+such overrides deliberately. Anthropic retired `claude-sonnet-4-5-20250929` (and the
+`claude-sonnet-4-5` alias) on 2026-11-30, so requests to it now fail, and its deprecated
+`claude-opus-4-5-20251101` retires on 2027-01-22 (replacement `claude-opus-5-5`); neither
+is a repository default. Kimi's K2 series is closed to new users and due to
 retire by the end of December 2026; see the
 [K2 notice](#kimi-legacy-overrides-and-retirement-notice).
 
@@ -148,6 +174,36 @@ and restart. A `.env` copied from an older `.env.example` still pins that previo
 `docker compose` reads the updated `.env.example` directly and adopts `gpt-6.2-astra`.
 Follow the [selection and migration checklist](#selection-and-migration-checklist)
 for bounded evaluation, saved provider/model evidence, and rollback.
+
+### Gemini 4 Argon deprecation
+
+Google [deprecated `gemini-4-argon`](https://aistudio.google.com/docs/deprecations#gemini-4-models)
+on 2026-12-01 and names `gemini-4-carbon` as its recommended replacement. Its
+[release note](https://aistudio.google.com/docs/changelog) says that from
+**2026-12-15** Argon can no longer be selected in AI Studio and every API request
+to `gemini-4-argon` is routed to `gemini-4-carbon` at Carbon rates. Both share the
+API schema, rate limits, and $4 / $20 Standard price, but Carbon can spend more
+thinking tokens per request, which raises output spend and latency. Google points
+to `gemini-4-neon` for faster responses and lower per-turn spend.
+
+| Question | This repository |
+| --- | --- |
+| Does a default, route, fallback, or example select the deprecated Argon? | No. The SPEED route defaults to `gemini-3.8-flash` (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)), and neither `.env.example` nor any fallback names Argon. |
+| Is the deprecated `SCHOLAR_RAG_GEMINI_MODEL=gemini-4-argon` still accepted? | Yes. Settings accept custom IDs, and the ID keeps the same `contents`-only `generateContent` body, so requests keep working through Google's routing. |
+| What changes for such an override from 2026-12-15? | Carbon answers with its `medium` default thinking, because this adapter sends no `thinking_level`, output budget, or sampling field. As Carbon can think longer, these requests are more likely to hit the 60-second HTTPX timeouts and reasoning deadline, or to end in the rejected `CONTINUATION` hop. |
+| What does saved provenance record for the deprecated ID? | The requested `gemini-4-argon`, not the Carbon model that served it, as for the routed `gemini-2.5-pro` and `gemini-2.5-flash` IDs above. |
+
+To migrate an explicit override, choose one replacement, restart, and follow the
+[selection and migration checklist](#selection-and-migration-checklist). Edit or
+delete a matching `.env` line too: removing only the environment variable can
+expose an older `.env` value. These commands set no credential and make no request:
+
+```bash
+grep -n "gemini-4-argon" .env  # find a deprecated Argon override
+export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-carbon  # Google's direct replacement, same price
+export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-neon    # or: faster, lower per-turn spend; paid tier only
+unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-flash SPEED default
+```
 
 ## Selected Defaults
 
@@ -594,8 +650,9 @@ and sampling overrides remain omitted. Accepted answer parsing concatenates all
 answer-text parts and excludes parts marked `thought: true`.
 
 The **2026-10-13 America/Los_Angeles**
-[latest-model guide](https://ai.google.dev/gemini-api/docs/latest-model) now covers
-`gemini-4-argon`, with `medium` thinking by default. Its REST quickstart sends `model`/`input` to
+[latest-model guide](https://ai.google.dev/gemini-api/docs/latest-model) then covered
+`gemini-4-argon` (deprecated since 2026-12-01), with `medium` thinking by default. Its REST
+quickstart sends `model`/`input` to
 `POST /v1beta/interactions`, not `generateContent`. This repository has not
 migrated to that API/SDK: it still sends `contents`/`parts` and reads
 `candidates` from `generateContent`. The Interactions example is not proof of
@@ -610,8 +667,8 @@ Gemini 4 Carbon and Hydrogen were checked **2026-11-12** and Gemini 4 Neon **202
 The [Hydrogen guide](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen)
 says `gemini-4-hydrogen` is served by both `generateContent` and the Interactions
 API. It defaults to `high` thinking, adds `xhigh`, and rejects `minimal`;
-[Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) and Argon
-default to `medium` and cap at `high`. The
+[Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) defaults to
+`medium` and caps at `high`, as the deprecated Argon did. The
 [Neon guide](https://aistudio.google.com/docs/whats-new-gemini-4-neon) says moving
 from another Gemini 4 model to `gemini-4-neon` needs no request-schema change; it
 is served by `generateContent` and the Interactions API, and like Hydrogen it
@@ -620,21 +677,23 @@ Google asks callers to remove `temperature`, `top_p`, and `top_k`. This adapter
 sends no generation configuration at all, so every Gemini 4 ID, Neon included,
 gets no sampling values and no thinking level: each model's documented default
 applies, and no thinking-level setting is added. A non-streaming REST hop holds
-up to 32,768 tokens on Carbon and Argon and 65,536 on Hydrogen and Neon; a longer
+up to 32,768 tokens on Carbon (and Argon) and 65,536 on Hydrogen and Neon; a longer
 answer ends in the `CONTINUATION` hop rejected above. Hydrogen and Neon do not
-support explicit context caching, which this adapter never requests. Carbon,
-Argon, and Neon are paid-tier only, and Carbon spends more thinking tokens per
-turn than Argon. Neon's guide also warns against prompting for raw-text JSON tool
-calls without declared tools, which can end in `MALFORMED_FUNCTION_CALL`; this
-adapter declares no tools, sends no system instruction, and rejects that finish
-reason as nonfinal output.
+support explicit context caching, which this adapter never requests. Carbon and
+Neon are paid-tier only, as Argon was, and Carbon spends more thinking tokens per
+turn than Argon, which it serves from 2026-12-15. Neon's guide also warns against
+prompting for raw-text JSON tool calls without declared tools, which can end in
+`MALFORMED_FUNCTION_CALL`; this adapter declares no tools, sends no system
+instruction, and rejects that finish reason as nonfinal output.
 
-Google's Argon and Neon migration checklists recommend client timeouts of at least
-15 minutes for hard prompts; the generateContent long-decode guide recommends a
-20-minute HTTP read timeout. This repository instead retains **60-second HTTPX
+Google's Neon migration checklist, like the earlier Argon one, recommends client
+timeouts of at least 15 minutes for hard prompts, and the Argon deprecation note
+asks callers to review client timeouts before 2026-12-15; the generateContent
+long-decode guide recommends a 20-minute HTTP read timeout. This repository instead retains **60-second HTTPX
 network-operation timeouts** and a **60-second reasoning-phase deadline by
-default**, including retries and waits. Slow Argon, Carbon, or Neon overrides can
-therefore time out or return an explicit response error rather than a completed answer.
+default**, including retries and waits. Slow Carbon or Neon overrides, and deprecated
+Argon overrides that Carbon serves from 2026-12-15, can therefore time out or return an
+explicit response error rather than a completed answer.
 No timeout, output-budget, thinking-level, endpoint, SDK, or selected-default
 change is made. Catalog presence and offline HTTPX regressions do not establish
 account entitlement, live compatibility, or workload suitability.
@@ -741,9 +800,9 @@ custom IDs reaching routed payloads/URLs, mocked HTTP request/response contracts
 multipart answer extraction without thought text, and unchanged routing/fakes.
 Sonnet regressions check exact model-specific controls, unchanged headers and
 budget, legacy rollback, and the absence of those controls for unknown/Opus/Fable
-IDs, including `claude-fable-5-2` and `claude-haiku-5-5`. Gemini 4 Carbon, Neon,
-Argon, and Hydrogen overrides on the SPEED route keep the exact `contents`-only body,
-with no sampling fields or thinking level. The routed `gpt-6.2-astra` default and a
+IDs, including `claude-fable-5-2` and `claude-haiku-5-5`. Gemini 4 Carbon, Neon, and
+Hydrogen overrides, and the deprecated Argon ID, on the SPEED route keep the exact
+`contents`-only body, with no sampling fields or thinking level. The routed `gpt-6.2-astra` default and a
 `gpt-6.2-sol` override keep the exact Chat Completions body of `model` plus
 system/user `messages`, with no reasoning-effort, sampling, logprob, tool, or
 service-tier field.

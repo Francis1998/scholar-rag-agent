@@ -237,15 +237,19 @@ These fields accept custom IDs, not a hard-coded catalog allowlist. The selected
 model must support the adapter's endpoint and bounded, single-turn text payload.
 No model discovery, account-entitlement check, or inference call happens during
 settings validation. See the [provider model guide](guides/PROVIDER_MODELS_GUIDE.md)
-for the **2026-11-19 America/Los_Angeles** four-provider catalog review and
-[verified lineup](guides/PROVIDER_MODELS_GUIDE.md#model-lineup-verified-2026-11-19),
+for the **2026-11-19 America/Los_Angeles** four-provider catalog review, the
+**2026-12-06** lifecycle recheck and
+[verified lineup](guides/PROVIDER_MODELS_GUIDE.md#model-lineup-verified-2026-12-06),
 the separate **2026-10-24 America/Los_Angeles** Kimi K3.1 migration-contract check,
 the separately dated **2026-10-01 America/Los_Angeles** Anthropic migration-contract check,
 and model-specific limitations.
 OpenAI's 2026-11-17 `gpt-6.2-astra` replaces `gpt-6-astra` as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6-astra` restores the previous, still-available model.
-Google's Gemini 4 lineup is now `gemini-4-carbon`, the new `gemini-4-neon`
-(paid tier only), `gemini-4-argon`, and `gemini-4-hydrogen`, its recommended upgrade from
-3.8 Flash; the selected SPEED-route default remains `gemini-3.8-flash`. OpenAI
+Google's current Gemini 4 lineup is `gemini-4-carbon`, the new `gemini-4-neon`
+(paid tier only), and `gemini-4-hydrogen`, its recommended upgrade from
+3.8 Flash; the selected SPEED-route default remains `gemini-3.8-flash`. Google
+deprecated `gemini-4-argon` on 2026-12-01 and serves it with `gemini-4-carbon` from
+2026-12-15; an explicit Argon override stays accepted, but no default uses it (see the
+[Argon deprecation notes](guides/PROVIDER_MODELS_GUIDE.md#gemini-4-argon-deprecation)). OpenAI
 GPT-6.2 Sol (superseding 6.1 Sol), 6.1 Terra, Anthropic Haiku 5.5 and Fable 5.2, and Gemini 4
 Neon and Hydrogen are catalog alternatives, not live adapter-compatibility claims.
 OpenAI documents Chat Completions without tools for
@@ -258,8 +262,9 @@ Selecting Terra adds no vision, computer use, or reasoning-state replay.
 Except for the OpenAI default, all selected defaults, including `kimi-k3.1-pro`,
 endpoints, routing, and budgets remain unchanged by this catalog recheck.
 
-Selecting a Gemini 4 model (Carbon, Neon, Argon, or Hydrogen) does not implement its
-long-decode loop or background execution, and sends no thinking level.
+Selecting a Gemini 4 model (Carbon, Neon, or Hydrogen, or the deprecated Argon ID)
+does not implement its long-decode loop or background execution, and sends no
+thinking level.
 Google recommends longer client timeouts for that workload; this repository
 keeps 60-second HTTPX network-operation timeouts and a 60-second reasoning-phase
 deadline by default, including retries and waits. A slow or unfinished response

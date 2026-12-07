@@ -30,9 +30,11 @@ accumulated feature list in the project README.
 | Order still-pending members most likely relevant first from your current includes/excludes, with auditable scores and terms, without any automatic decision | [Screening prioritization: browser/API/Python guide, simulation and executed GIF/still/text](guides/SCREENING_PRIORITIZATION_GUIDE.md) |
 | Decide when to stop prioritized screening with evidence: consecutive excludes, a SAFE-style checkpoint and buscar's exact random-sample recall test, all advisory | [Screening stopping rules: browser/API/Python guide, worked numbers and executed GIF/still/text](guides/SCREENING_STOPPING_RULES_GUIDE.md) |
 | Screen with two or more independent, blind reviewers under pseudonymous labels, resolve conflicts with append-only final decisions and report Cohen's kappa with a 95% CI and PABAK | [Dual-reviewer screening: browser/API/Python guide and executed GIF/still/text](guides/DUAL_REVIEWER_SCREENING_GUIDE.md) |
+| Extract PICO-style data from included studies with a versioned form, values backed by verbatim offset-verified quotes, model suggestions a human must accept, blind double extraction with consensus and a CSV/JSON evidence table | [Data extraction: API/Python/browser guide and executed GIF/still/text](guides/DATA_EXTRACTION_GUIDE.md) |
 | Inspect append-only human decisions, original reasons/timestamps and an explicit legacy boundary without writes | [Screening history: user/API/Python/browser/portfolio guide and executed GIF](guides/SCREENING_HISTORY_GUIDE.md) |
 | Download all current screening results as atomic, bounded JSON or spreadsheet-safe CSV | [Screening exports and measured offline demo](guides/SCREENING_EXPORT_GUIDE.md) |
 | Save resolved/needs-review totals and auditable exact exclusion-reason groups from one complete snapshot | [Human screening report: browser/API/Python/portfolio guide and executed GIF/still](guides/SCREENING_REPORT_GUIDE.md) |
+| Draw the PRISMA 2020 flow diagram from saved import records and resolved screening decisions, with provenance per count, labelled user-supplied full-text counts and arithmetic checks (SVG, Mermaid, Markdown, JSON, PRISMA2020 CSV) | [PRISMA 2020 flow diagram: browser/API/Python guide, example SVG and executed GIF/still/text](guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
 | Restrict every query retrieval path to selected ingested papers | [Document scope and offline demo](guides/DOCUMENT_SCOPE_GUIDE.md) |
 | Inspect the actual prepared evidence without generation or agent-event writes | [Retrieval preview and offline demo](guides/RETRIEVAL_PREVIEW_GUIDE.md) |
 | Submit a scoped question in the browser and inspect ordered prepared passages, policies and count diagnostics | [Native retrieval workbench: offline/browser/API/Python/portfolio guide and GIF/still/text](guides/NATIVE_RETRIEVAL_WORKBENCH_GUIDE.md) |
@@ -99,7 +101,7 @@ lexical or metadata heuristics. Their labels are advisory, not proof of factual
 support, study quality, causality, novelty, or completeness. Connector calls may
 need network access, service credentials, and permission to use the returned text.
 
-Guide prose names the provider flagships verified on 2026-11-07, but generated
+Guide prose names the provider flagships verified on 2026-12-06, but generated
 animations for older guides may still show historical model names and
 illustrative examples. Use the dated, source-linked
 [provider model guide](guides/PROVIDER_MODELS_GUIDE.md) for current defaults and

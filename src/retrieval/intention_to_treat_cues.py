@@ -5,7 +5,7 @@ title/abstract/methods via deterministic patterns. Never calls the network.
 Distinct from :class:`~retrieval.blinding_status_cues.BlindingStatusCueExtractor`
 and :class:`~retrieval.risk_of_bias_cues.RiskOfBiasCueExtractor`.
 Fills an Elicit / Consensus / Cochrane / PaperQA ITT-analysis gap.
-Optional later narrative can use GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+Optional later narrative can use GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
 Kimi K3.1 Pro.
 """
 

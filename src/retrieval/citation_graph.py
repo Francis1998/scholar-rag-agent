@@ -118,7 +118,7 @@ class CitationGraphExpander:
     Inspired by Semantic Scholar citation-graph expansion and PaperQA-style
     related-paper gathering. Operates entirely on an in-memory
     :class:`CitationGraphIndex` (no network). Distinct from entity multi-hop
-    GraphRAG. Local expander for GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon /
+    GraphRAG. Local expander for GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon /
     Kimi K3.1 Pro pipelines (not a DOI connector).
     """
 

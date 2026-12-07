@@ -5,7 +5,7 @@
 Offline bias-cue extractor for literature triage.
 Gap vs Elicit/Consensus/Connected Papers healthy-adherer bias cue extractors. Distinct from `HealthyUserBiasCueExtractor` / `VolunteerBiasCueExtractor`.
 
-Stack: **GPT-6 Astra / Claude Opus 5.5 / Gemini 4 Argon / Kimi K3.1 Pro**.
+Stack: **GPT-6.2 Astra / Claude Opus 5.5 / Gemini 4 Neon / Kimi K3.1 Pro**.
 
 ## Usage
 
