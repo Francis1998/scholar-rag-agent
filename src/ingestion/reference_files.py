@@ -58,7 +58,9 @@ _PUBMED_URL = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/([0-9]{1,9})(?:[/?#]|$)",
 _RIS_TAG = re.compile(r"^([A-Z][A-Z0-9])[ ]{1,2}-(?:[ ]+(.*?))?\s*$")
 _MEDLINE_TAG = re.compile(r"^([A-Z][A-Z0-9]{0,3})[ ]*-(?: (.*?))?\s*$")
 _WOS_TAG = re.compile(r"[A-Z][A-Z0-9]")
-_SPREADSHEET_QUOTED = re.compile(r'"([^"]*(?:""[^"]*)*)"')
+_QUOTED = r'"([^"]*(?:""[^"]*)*)"'
+_SPREADSHEET_QUOTED = re.compile(_QUOTED)
+_QUOTED_FIELD = re.compile(rf"(?<![^\t\r\n]){_QUOTED}(?![^\t\r\n])")
 
 
 class ReferenceFileError(ValueError):
@@ -642,7 +644,12 @@ def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
             strict=True,
         )
         try:
-            yield from _rows(reader, tab_delimited=chosen == "\t", web_of_science=web_of_science)
+            yield from _rows(
+                reader,
+                tab_delimited=chosen == "\t",
+                web_of_science=web_of_science,
+                split_spans=_split_quoted_spans(text) if web_of_science else iter(()),
+            )
         except csv.Error as exc:
             raise ReferenceFileError(
                 "invalid_reference_file",
@@ -665,12 +672,33 @@ def _spreadsheet_cell(cell: str) -> str:
     return match.group(1).replace('""', '"') if match else cell
 
 
+def _split_quoted_spans(text: str) -> Iterator[tuple[int, int]]:
+    """Yield, in file order, the line spans of quoted cells that hold a tab or line break.
+
+    Web of Science never writes such a cell and its rows are read line by line, so the
+    fields of every line a span touches cannot be aligned, even when empty final columns
+    make the field count fit.
+    """
+    line, position = 1, 0
+    for match in _QUOTED_FIELD.finditer(text):
+        line += sum(1 for _ in _LINES.finditer(text, position, match.start()))
+        inner = sum(1 for _ in _LINES.finditer(match.group()))
+        if inner or "\t" in match.group():
+            yield line, line + inner
+        line, position = line + inner, match.end()
+
+
 def _rows(
-    reader: Iterator[list[str]], *, tab_delimited: bool, web_of_science: bool
+    reader: Iterator[list[str]],
+    *,
+    tab_delimited: bool,
+    web_of_science: bool,
+    split_spans: Iterator[tuple[int, int]],
 ) -> Iterator[_Raw]:
     header: list[str] | None = None
     previous = 0
     index = 0
+    span = next(split_spans, None)
     for row in reader:
         line_num = getattr(reader, "line_num", 0)
         start, previous = previous + 1, line_num
@@ -699,6 +727,18 @@ def _rows(
             continue
         index += 1
         raw = _Raw(index, start)
+        while span is not None and span[1] < start:
+            span = next(split_spans, None)
+        if span is not None and span[0] <= start:
+            first, last = span
+            lines = f"line {first}" if first == last else f"lines {first}-{last}"
+            raw.problem = (
+                "column_count_mismatch",
+                f"A quoted cell on {lines} holds a tab or line break, which Web of Science "
+                "never writes, so the fields cannot be aligned.",
+            )
+            yield raw
+            continue
         extra = row[len(header) :]
         if tab_delimited and extra and not any(cell.strip() for cell in extra):
             # Web of Science ends every data row, but not its header, with a tab.

@@ -228,10 +228,12 @@ and a title that opens with a quoted phrase imports intact instead of failing th
 file. A cell that is entirely wrapped in quotation marks, with any inner ones doubled (as
 a spreadsheet writes when it re-saves the export), is unwrapped as before, so a title
 that is itself one complete quotation also loses its outer quotation marks. Web of
-Science writes no tab or line break inside a cell: if an edited file has one, the row
-is split there and each part is reported as `column_count_mismatch` rather than merged
-with the records after it. Other tab-delimited files (for example ASReview LAB exports)
-keep CSV quoting, including quoted multi-line cells.
+Science writes no tab or line break inside a cell, so a quoted cell that holds one (for
+example after editing the file) cannot be aligned: every line it touches is reported as
+`column_count_mismatch` with its line span, even when empty final columns would make the
+field count fit, and is never merged with the records after it. Other tab-delimited
+files (for example ASReview LAB exports) keep CSV quoting, including quoted multi-line
+cells.
 
 ## Exporting from common tools
 
