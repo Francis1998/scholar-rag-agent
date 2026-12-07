@@ -410,7 +410,10 @@ flowchart TD
   the IDs of papers that file added. Imports are ordered by the collection revision each one
   created (never by clock), so a re-imported paper is attributed to its latest import. Saved
   records with negative counts, repeated revisions or counts that do not partition each
-  file's records fail with `409 invalid_reference_import_record`.
+  file's records, timestamps without a time zone, paper IDs that are not exact document IDs,
+  non-text (BLOB) bodies or embedded NUL characters fail with
+  `409 invalid_reference_import_record`; BLOB and NUL records are refused before any record
+  body is fetched.
 - `flow_sha256` is the SHA-256 of the canonical JSON of every other field (sorted keys, no
   whitespace). The SVG, Mermaid and Markdown renderings print it, so a figure in a
   manuscript can be traced to the exact JSON. Renderers revalidate the flow and refuse a

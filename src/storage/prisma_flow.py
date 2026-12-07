@@ -27,6 +27,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    TypeAdapter,
     ValidationError,
     model_validator,
 )
@@ -401,10 +402,27 @@ def _negative(record: ReferenceImportRecord) -> bool:
     )
 
 
+_IDENTITY = TypeAdapter(Identity)
+
+
+def _readable(record: ReferenceImportRecord) -> bool:
+    """Saved fields that the import schema allows but the flow's models cannot represent."""
+    if record.created_at.utcoffset() is None:
+        return False
+    try:
+        for paper in record.papers:
+            _IDENTITY.validate_python(paper.document_id)
+    except ValidationError:
+        return False
+    return True
+
+
 def _checked_imports(
     records: Sequence[ReferenceImportRecord], collection_revision: int
 ) -> tuple[ReferenceImportRecord, ...]:
     """In commit order (each import increments the collection revision); counts partition."""
+    if not all(_readable(record) for record in records):
+        raise _invalid_import()
     ordered = tuple(
         sorted(
             records,
@@ -723,10 +741,15 @@ def build_prisma_flow(inputs: PrismaInputs, overrides: PrismaOverrides | None = 
         raise _invalid_overrides("The overrides are invalid.") from exc
     try:
         data = PrismaInputs.model_validate(inputs.model_dump())
+        return _build(data, options)
     except ValidationError as exc:
+        # Saved values the input schemas allow but a flow model cannot represent fail closed.
         raise CollectionError(
             "invalid_prisma_inputs", "The PRISMA inputs are inconsistent; nothing was drawn.", 409
         ) from exc
+
+
+def _build(data: PrismaInputs, options: PrismaOverrides) -> PrismaFlow:
     collection = data.collection
     members = collection.document_ids
     imports = _checked_imports(data.imports, collection.revision)
@@ -942,8 +965,11 @@ _DUAL_TABLES = frozenset(
         "paper_screening_protocols",
     }
 )
+# length() and substr() stop at an embedded NUL and BLOBs are not text, so both are refused
+# before any body is fetched; otherwise the measured sizes would not bound what is read.
 _IMPORTS_SIZE = """
 SELECT COUNT(*) AS records,
+       COALESCE(SUM(typeof(record) != 'text' OR instr(record, char(0)) > 0), 0) AS unreadable,
        COALESCE(SUM(CASE WHEN typeof(record) = 'text' THEN length(record) ELSE 0 END), 0)
            AS characters,
        COALESCE(MAX(CASE WHEN typeof(record) = 'text' THEN length(record) ELSE 0 END), 0)
@@ -951,8 +977,10 @@ SELECT COUNT(*) AS records,
 FROM reference_imports WHERE collection_id = :collection_id
 """
 _IMPORTS_SELECT = """
-SELECT import_id, substr(record, 1, :record_limit + 1) AS record,
-       typeof(record) != 'text' OR length(record) > :record_limit AS invalid
+SELECT import_id,
+       CASE WHEN typeof(record) = 'text' THEN substr(record, 1, :record_limit + 1) END AS record,
+       typeof(record) != 'text' OR length(record) > :record_limit
+           OR instr(record, char(0)) > 0 AS invalid
 FROM reference_imports WHERE collection_id = :collection_id
 ORDER BY collection_revision, created_at, import_id LIMIT :row_limit
 """
@@ -974,6 +1002,8 @@ def _imports(
     connection: sqlite3.Connection, collection_id: str
 ) -> tuple[ReferenceImportRecord, ...]:
     size = connection.execute(_IMPORTS_SIZE, {"collection_id": collection_id}).fetchone()
+    if size["unreadable"] and size["records"] <= MAX_IMPORT_RECORDS:
+        raise _invalid_import()
     if (
         size["records"] > MAX_IMPORT_RECORDS
         or size["largest"] > _MAX_IMPORT_RECORD_CHARACTERS
