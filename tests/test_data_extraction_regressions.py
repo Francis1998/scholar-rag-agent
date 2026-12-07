@@ -20,6 +20,7 @@ from tests.test_data_extraction import (
     INTERVENTION,
     POPULATION,
     TEXT,
+    TEXTS,
     Team,
     answer,
     complete_values,
@@ -34,6 +35,8 @@ from tests.test_data_extraction import (
 
 __all__ = ["team"]
 FIELDS_V2 = [*FORM["fields"], {"key": "funding", "label": "Funding", "type": "text"}]
+TEXTS_1 = TEXTS[1]
+SAMPLE_120 = reported(120, span(TEXT, "n = 120"))
 
 
 def replace_text(team: Team, text: str, index: int = 0) -> None:
@@ -362,3 +365,176 @@ def test_consensus_requires_records_on_the_current_form(team: Team) -> None:
     ok(team.form(expected=1, fields=FIELDS_V2))
     response: httpx.Response = consensus(team, {"sample_size": {"adopt": "alice"}}, basis=basis)
     failed(response, 409, "extraction_form_version_stale")
+
+
+# Review round 2.
+
+
+def rewrite_value(key: str, value: object) -> Callable[[dict[str, Any]], None]:
+    def change(data: dict[str, Any]) -> None:
+        data["values"][key]["value"] = value
+
+    return change
+
+
+def test_saved_answers_are_checked_against_their_form_version(team: Team) -> None:
+    ok(team.form())
+    ok(team.record("alice", complete_values(), status="complete"))
+    overview = f"{team.base}/overview"
+    tamper(team, "data_extraction_records", rewrite_value("sample_size", "120"))
+    failed(
+        team.client.get(overview, params={"collection_revision": 1}),
+        409,
+        "invalid_extraction_record",
+    )
+    tamper(team, "data_extraction_records", rewrite_value("sample_size", 120))
+    tamper(team, "data_extraction_records", lambda data: data["values"].pop("population"))
+    failed(
+        team.client.get(overview, params={"collection_revision": 1}),
+        409,
+        "invalid_extraction_record",
+    )
+
+
+def test_current_consensus_must_pin_the_records_digest(team: Team) -> None:
+    ok(team.form())
+    basis = disagreeing_records(team)
+    ok(consensus(team, {"sample_size": {"adopt": "alice"}}, basis=basis))
+    tamper(team, "data_extraction_consensus", lambda data: data.update(source_text_sha256="0" * 64))
+    failed(team.client.get(team.url("comparisons", 0)), 409, "invalid_extraction_record")
+
+
+def test_forms_requiring_two_extractors_withhold_single_extractions(team: Team) -> None:
+    ok(team.form(required_extractors=2))
+    ok(team.record("alice", complete_values(), status="complete"))
+    url = f"{team.base}/evidence-table"
+    row = ok(team.client.get(url, params={"collection_revision": 1}))["rows"][0]
+    assert (row["extraction_status"], row["values"], row["value_source"]) == (
+        "awaiting_extractors",
+        {},
+        None,
+    )
+    ok(team.record("bob", complete_values(), status="complete"))
+    row = ok(team.client.get(url, params={"collection_revision": 1}))["rows"][0]
+    assert (row["extraction_status"], row["value_source"]) == ("agreed", "agreement")
+
+
+def test_suggestion_answer_maps_and_drop_reports_are_complete(team: Team) -> None:
+    fields = [{"key": f"f{index}", "label": f"F{index}", "type": "text"} for index in range(40)]
+    ok(team.form(fields=fields))
+    many = {f"x{index}": {"status": "not_reported"} for index in range(41)}
+    team.use(json.dumps({"values": many}))
+    failed(suggest(team), 502, "extraction_suggestion_invalid_output")
+    bad = [{"quote": f"absent {index}"} for index in range(5)]
+    team.use(json.dumps({"values": {f"f{i}": reported("x", *bad) for i in range(40)}}))
+    report = ok(suggest(team))
+    assert len(report["dropped"]) == 240
+
+
+def test_contradictory_not_reported_answers_are_dropped(team: Team) -> None:
+    ok(team.form())
+    team.use(answer(sample_size={"status": "not_reported", "value": 120}))
+    report = ok(suggest(team))
+    assert report["suggested_fields"] == []
+    assert [(item["field_key"], item["reason"]) for item in report["dropped"]] == [
+        ("sample_size", "invalid_value")
+    ]
+
+
+def test_absence_is_not_suggested_from_a_truncated_context(team: Team) -> None:
+    ok(team.form())
+    long_text = TEXT + " filler" * 10_000
+    replace_text(team, long_text)
+    team.use(answer(comparator={"status": "not_reported"}, population=POPULATION))
+    report = ok(suggest(team))
+    assert report["context_truncated"] is True
+    assert report["suggested_fields"] == ["population"]
+    assert [(item["field_key"], item["reason"]) for item in report["dropped"]] == [
+        ("comparator", "context_truncated")
+    ]
+
+
+def test_loaded_records_have_an_aggregate_budget(
+    team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ok(team.form())
+    ok(team.record("alice", complete_values()))
+    ok(team.record("bob", complete_values()))
+    monkeypatch.setattr("storage.data_extraction.MAX_LOADED_RECORD_CHARACTERS", 1500)
+    failed(
+        team.client.get(f"{team.base}/overview", params={"collection_revision": 1}),
+        413,
+        "extraction_records_too_large",
+    )
+
+
+def test_resaving_an_accepted_value_after_a_type_change_keeps_the_new_type(team: Team) -> None:
+    numeric = [
+        {**field, "type": "number"} if field["key"] == "sample_size" else field
+        for field in FORM["fields"]
+    ]
+    ok(team.form(fields=numeric))
+    team.use(answer(sample_size={**SAMPLE_120, "value": 120.0}))
+    ok(suggest(team))
+    review = f"{team.base}/suggestion-reviews/{url_quote(IDS[0], safe='')}"
+    accept = {"extractor": "alice", "expected_revision": 1, "accept": ["sample_size"]}
+    accepted = ok(team.client.post(review, json=accept))["record"]
+    assert type(accepted["values"]["sample_size"]["value"]) is float
+    ok(team.form(expected=1, fields=FORM["fields"]))
+    saved = ok(team.record("alice", {"sample_size": SAMPLE_120}, expected=2, version=2))
+    assert type(saved["record"]["values"]["sample_size"]["value"]) is int
+
+
+def test_suggestion_writes_recheck_every_saved_quote(team: Team) -> None:
+    ok(team.form())
+    ok(team.record("alice", {"sample_size": SAMPLE_120}))
+    tamper(team, "data_extraction_records", shift_sample_quote)
+    team.use(answer(population=POPULATION))
+    failed(suggest(team, expected=1), 409, "invalid_extraction_record")
+
+
+def test_reviews_recheck_every_saved_quote(team: Team) -> None:
+    ok(team.form())
+    team.use(answer(population=POPULATION, sample_size=SAMPLE_120))
+    ok(suggest(team))
+    tamper(team, "data_extraction_records", lambda data: shift_suggested(data))
+    review = f"{team.base}/suggestion-reviews/{url_quote(IDS[0], safe='')}"
+    response = team.client.post(
+        review, json={"extractor": "alice", "expected_revision": 1, "accept": ["population"]}
+    )
+    failed(response, 409, "invalid_extraction_record")
+
+
+def shift_suggested(data: dict[str, Any]) -> None:
+    quote = data["suggestions"]["sample_size"]["quotes"][0]
+    quote["start"] += 1
+    quote["end"] += 1
+
+
+def test_paper_page_reads_only_the_selected_paper(
+    team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import storage.data_extraction as module
+
+    ok(team.form())
+    ok(team.record("alice", complete_values(), status="complete"))
+    values = {"population": reported("Children", span(TEXTS_1, "Children (n = 40)"))}
+    ok(team.record("alice", values, index=1))
+    read: list[str] = []
+    original = module._paper
+
+    def counted(connection: sqlite3.Connection, document_id: str) -> object:
+        read.append(document_id)
+        return original(connection, document_id)
+
+    monkeypatch.setattr(module, "_paper", counted)
+    page = team.client.get(
+        "/explore/collections/extraction/paper",
+        params={
+            "collection_id": team.collection.collection_id,
+            "collection_revision": 1,
+            "document_id": IDS[0],
+        },
+    )
+    assert page.status_code == 200, page.text
+    assert set(read) == {IDS[0]}
