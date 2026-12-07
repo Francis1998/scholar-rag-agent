@@ -474,8 +474,11 @@ and the file and record of every added paper.
   so `collection_id` queries and previews can use them; `authors`, `year`, `journal`,
   `doi` and `url` metadata feed the [saved bibliography](SAVED_BIBLIOGRAPHY_GUIDE.md).
 - **Reporting**: the import record's counts per file are honest identification numbers
-  (records per source file and duplicates found). They are not a PRISMA flow diagram, and
-  the [screening progress report](SCREENING_REPORT_GUIDE.md) does not merge them.
+  (records per source file and duplicates found). The
+  [PRISMA 2020 flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) reads every import record of a
+  collection: one source line per file, duplicates within the import and of existing
+  members as "duplicates removed", skipped records as "removed for other reasons". The
+  [screening progress report](SCREENING_REPORT_GUIDE.md) does not merge them.
 
 ## Safety and privacy
 
@@ -551,5 +554,6 @@ Kimi K3.1 Pro); import itself never calls one.
 - Fuzzy-title duplicates are reported by duplicate inspection after import, not removed
   during import; DOI and PMID conflicts between records are not reconciled.
 - Abstract text is stored as exported; HTML or JATS markup inside fields is not stripped.
-- Import counts are not merged into the screening progress report or a PRISMA diagram.
+- Import counts are not merged into the screening progress report; the
+  [PRISMA 2020 flow diagram](PRISMA_FLOW_DIAGRAM_GUIDE.md) combines them with screening.
 - Web of Science plain-text and Endnote `.enw` formats are not parsed.

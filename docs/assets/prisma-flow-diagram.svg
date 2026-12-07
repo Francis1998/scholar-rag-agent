@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="729" viewBox="0 0 1000 729" role="img" aria-labelledby="prisma-flow-title prisma-flow-desc" font-family="Arial, Helvetica, sans-serif">
+<title id="prisma-flow-title">PRISMA 2020 flow diagram: Sleep and caffeine review</title>
+<desc id="prisma-flow-desc">PRISMA 2020 flow diagram for new systematic reviews which included searches of databases and registers only. Collection col_42b643ca77341fa608146921da51aac2, revision 1; flow data SHA-256 789feeba8533c18e7616fa242618b30fb4334fb098cf8ef7f8ad62a987cc5c08. Records identified from: Databases (n = 8) pubmed-search.ris (RIS) (n = 4) zotero-library.json (CSL-JSON) (n = 4) Registers (n = 0). Records removed before screening: Duplicate records removed (n = 1) Records marked as ineligible by automation tools (n = 0) Records removed for other reasons (n = 1). Records screened (n = 6). Records excluded (n = 3) Wrong population: shift or flight crews (n = 2) Not a sleep outcome (n = 1). Reports sought for retrieval (n = 3)†. Reports not retrieved (n = 0)†. Reports assessed for eligibility (n = 3)†. Reports excluded (n = 0)†. Studies included in review (n = 3)† Reports of included studies (n = 3)†. Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless supplied. ‡ Supplied by the user, not read from stored records.</desc>
+<defs><marker id="prisma-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#111827"/></marker></defs>
+<rect width="1000" height="729" fill="#ffffff"/>
+<rect x="72" y="20" width="908" height="34" rx="3" fill="#ffe699" stroke="#111827" stroke-width="1.3"/>
+<text x="526" y="42" font-size="14" font-weight="bold" fill="#111827" text-anchor="middle">Identification of new studies via databases and registers</text>
+<rect x="20" y="74" width="36" height="154" rx="6" fill="#c9daf8" stroke="#111827" stroke-width="1"/>
+<text x="38" y="151" font-size="14" font-weight="bold" fill="#111827" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 38 151)">Identification</text>
+<rect x="20" y="268" width="36" height="216" rx="6" fill="#c9daf8" stroke="#111827" stroke-width="1"/>
+<text x="38" y="376" font-size="14" font-weight="bold" fill="#111827" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 38 376)">Screening</text>
+<rect x="20" y="524" width="36" height="96" rx="6" fill="#c9daf8" stroke="#111827" stroke-width="1"/>
+<text x="38" y="572" font-size="14" font-weight="bold" fill="#111827" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 38 572)">Included</text>
+<g id="prisma-removed">
+<rect x="528" y="108" width="452" height="85" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3"/>
+<text x="538" y="129" font-size="13" fill="#111827">Records removed before screening:</text>
+<text x="552" y="146" font-size="12" fill="#111827">Duplicate records removed (n = 1)</text>
+<text x="552" y="163" font-size="12" fill="#111827">Records marked as ineligible by automation tools (n = 0)</text>
+<text x="552" y="180" font-size="12" fill="#111827">Records removed for other reasons (n = 1)</text>
+</g>
+<g id="prisma-identified">
+<rect x="72" y="100" width="400" height="102" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3"/>
+<text x="82" y="121" font-size="13" fill="#111827">Records identified from:</text>
+<text x="96" y="138" font-size="12" fill="#111827">Databases (n = 8)</text>
+<text x="110" y="155" font-size="12" fill="#111827">pubmed-search.ris (RIS) (n = 4)</text>
+<text x="110" y="172" font-size="12" fill="#111827">zotero-library.json (CSL-JSON) (n = 4)</text>
+<text x="96" y="189" font-size="12" fill="#111827">Registers (n = 0)</text>
+</g>
+<g id="prisma-excluded">
+<rect x="528" y="268" width="452" height="68" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3"/>
+<text x="538" y="289" font-size="13" fill="#111827">Records excluded (n = 3)</text>
+<text x="552" y="306" font-size="12" fill="#111827">Wrong population: shift or flight crews (n = 2)</text>
+<text x="552" y="323" font-size="12" fill="#111827">Not a sleep outcome (n = 1)</text>
+</g>
+<g id="prisma-screened">
+<rect x="72" y="285" width="400" height="34" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3"/>
+<text x="82" y="306" font-size="13" fill="#111827">Records screened (n = 6)</text>
+</g>
+<g id="prisma-not-retrieved">
+<rect x="528" y="376" width="452" height="34" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="538" y="397" font-size="13" fill="#111827">Reports not retrieved (n = 0)†</text>
+</g>
+<g id="prisma-sought">
+<rect x="72" y="376" width="400" height="34" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="82" y="397" font-size="13" fill="#111827">Reports sought for retrieval (n = 3)†</text>
+</g>
+<g id="prisma-reports-excluded">
+<rect x="528" y="450" width="452" height="34" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="538" y="471" font-size="13" fill="#111827">Reports excluded (n = 0)†</text>
+</g>
+<g id="prisma-assessed">
+<rect x="72" y="450" width="400" height="34" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="82" y="471" font-size="13" fill="#111827">Reports assessed for eligibility (n = 3)†</text>
+</g>
+<g id="prisma-included">
+<rect x="72" y="546" width="400" height="51" rx="3" fill="#ffffff" stroke="#111827" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="82" y="567" font-size="13" fill="#111827">Studies included in review (n = 3)†</text>
+<text x="82" y="584" font-size="13" fill="#111827">Reports of included studies (n = 3)†</text>
+</g>
+<path d="M472 150 H500 V150 H526" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M472 302 H500 V302 H526" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M272 202 V283" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M472 393 H500 V393 H526" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M272 319 V374" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M472 467 H500 V467 H526" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M272 410 V448" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<path d="M272 484 V544" fill="none" stroke="#111827" stroke-width="1.3" marker-end="url(#prisma-arrow)"/>
+<text x="20" y="644" font-size="11" fill="#374151">Solid border: recorded in this repository. † Derived from other boxes: one screening stage is recorded, so full-text counts pass through unless</text>
+<text x="20" y="659" font-size="11" fill="#374151">supplied. ‡ Supplied by the user, not read from stored records.</text>
+<text x="20" y="674" font-size="11" fill="#374151">Collection: Sleep and caffeine review | col_42b643ca77341fa608146921da51aac2 | revision 1</text>
+<text x="20" y="689" font-size="11" fill="#374151">Flow data SHA-256: 789feeba8533c18e7616fa242618b30fb4334fb098cf8ef7f8ad62a987cc5c08</text>
+<text x="20" y="704" font-size="11" fill="#374151">Adapted from the PRISMA 2020 flow diagram template: Page MJ, McKenzie JE, Bossuyt PM, et al. BMJ 2021;372:n71. CC BY 4.0.</text>
+</svg>

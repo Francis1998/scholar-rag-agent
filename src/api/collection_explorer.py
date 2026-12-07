@@ -615,6 +615,8 @@ def _detail(snapshot: ScreeningExport, options: _CollectionReturn, root_path: st
         ),
         ("duplicates-json", "duplicates", "json", "Duplicate candidates JSON"),
         ("duplicates-markdown", "duplicates", "markdown", "Duplicate candidates Markdown"),
+        ("prisma-flow-svg", "prisma-flow", "svg", "PRISMA 2020 flow diagram SVG"),
+        ("prisma-flow-markdown", "prisma-flow", "markdown", "PRISMA 2020 flow Markdown"),
     ):
         yield _link(
             f"download-{identifier}",
@@ -624,6 +626,18 @@ def _detail(snapshot: ScreeningExport, options: _CollectionReturn, root_path: st
             ),
             label,
         )
+    yield _link(
+        "prisma-flow",
+        _url(
+            root_path + "/explore/prisma-flow",
+            {
+                "collection_id": snapshot.collection_id,
+                "collection_revision": snapshot.collection_revision,
+                "collection_return": options.token(),
+            },
+        ),
+        "PRISMA 2020 flow diagram: counts, provenance and optional full-text counts",
+    )
     yield "</nav><h2>Current membership</h2>"
     yield from _filters(options, root_path)
     yield '<nav aria-label="Status shortcuts">'

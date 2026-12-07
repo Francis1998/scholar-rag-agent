@@ -713,6 +713,28 @@ reused, never rewritten. `POST /collections/imports/preview`, `POST /collections
 pages expose it; the collection list and detail pages link to it. No setting, model or
 network call is added. See the [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+### PRISMA 2020 flow diagram
+
+`storage.prisma_flow.read_prisma_inputs` reads, in one `resolved_collection` read
+transaction at the requested revision, the collection, every `reference_imports` record for
+it (in collection-revision order; count and size are bounded before any body is fetched),
+each member's corpus `source_type` (extracted with SQLite's JSON functions) and the resolved
+screening outcomes: the unlabeled reviewer's current include/exclude decisions, or, when
+named-reviewer decisions or resolutions exist, `_Snapshot.final` team outcomes (resolution
+first, then agreement); while the protocol is blind no decision is read. The pure
+`build_prisma_flow` validates every import record's per-file partition (records read =
+skipped + duplicates + added), derives each PRISMA 2020 box with a `basis` (`recorded`,
+`derived`, `user_supplied`, `withheld`) and provenance (import IDs, member IDs, decision
+references), applies optional `PrismaOverrides`, runs the consistency checks (422
+`prisma_overrides_inconsistent`) and seals the result with `flow_sha256`, the SHA-256 of its
+canonical JSON. `storage.prisma_render` revalidates that model and renders a standalone SVG
+(computed layout, escaped text, no scripts, styles or external resources), Mermaid,
+Markdown, JSON and the PRISMA2020 package's CSV template. `GET
+/collections/{collection_id}/prisma-flow` (GET-only, strict query parsing) and the
+read-only `/explore/prisma-flow` page expose it; the collection page and the unblinded team
+view link to it. No table, setting, model or network call is added. See the
+[PRISMA flow diagram guide](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md).
+
 ### Independent dual-reviewer screening
 
 `storage.dual_screening.SQLiteDualScreening`, wired as `AppContainer.dual_screening`,

@@ -78,6 +78,20 @@ returns identical JSON; no models or network run. This is a **generated illustra
 executed output**, not browser footage or a benchmark on real literature; the
 [measured transcript](assets/screening-stopping-rules.txt) is the text alternative.
 
+## PRISMA 2020 flow diagram
+
+[![Executed synthetic PRISMA 2020 flow: import, screening with reasons and the rendered diagram, not browser footage](assets/prisma-flow.png)](assets/prisma-flow.gif)
+
+`python -m scripts.demo_prisma_flow --output-dir <new directory>` imports a RIS and a
+CSL-JSON export with one overlapping paper through the JSON API, records six screening
+decisions with reasons and downloads the [PRISMA flow](guides/PRISMA_FLOW_DIAGRAM_GUIDE.md)
+in every format, with and without labelled full-text counts, plus the browser page. IDs and
+the import clock are deterministic, so the committed
+[example SVG](assets/prisma-flow-diagram.svg) is byte-identical to a rerun. The GIF's four
+text frames are measured output and its last two frames are a browser rendering of that
+SVG; the [measured transcript](assets/prisma-flow.txt) is the text alternative. Network,
+model, retrieval and event calls stay at zero.
+
 ## Independent dual-reviewer screening
 
 [![Executed synthetic dual-reviewer screening, not browser footage](assets/dual-reviewer-screening.png)](assets/dual-reviewer-screening.gif)
