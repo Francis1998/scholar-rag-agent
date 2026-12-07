@@ -803,12 +803,12 @@ def test_rendering_is_deterministic_golden_output() -> None:
     assert {fmt: render_prisma_flow(second, fmt) for fmt in digests} == {
         fmt: render_prisma_flow(first, fmt) for fmt in digests
     }
-    assert first.flow_sha256 == "50da0d0a1feb3e5ee616dac9a29b81748ec3e77f53e9bfe54062af4cd5c6a568"
+    assert first.flow_sha256 == "c08f1c6313cf28dbc58ab5f8bf54947d5330b1f62d53026f16ade39352b62358"
     assert digests == {
-        "json": "d879e2fca0480aee",
-        "markdown": "2434ad0d6df7ee09",
-        "svg": "a96721dd0e9e5b50",
-        "mermaid": "0c30448f9c30da0f",
+        "json": "23e7ce135a2278ec",
+        "markdown": "48d4f3a21ced34e2",
+        "svg": "a16ecc4f34123fd2",
+        "mermaid": "e4a139fa7870d3e4",
         "csv": "5762b5ca393f846f",
     }
 

@@ -71,6 +71,10 @@ _SOURCE_TYPE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _FORMATS = {"ris": "RIS", "medline": "MEDLINE", "csl_json": "CSL-JSON", "csv": "CSV", "tsv": "TSV"}
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 REASONS_DIFFER = "No single recorded reason (independent reviewers gave different reasons)"
+REMOVED = "imported, then removed from the collection"
+SCREENED_THEN_REMOVED = (
+    "imported, screened at an earlier revision, then removed from the collection"
+)
 _Count = Annotated[int, Field(strict=True, ge=0, le=MAX_COUNT)]
 
 
@@ -204,13 +208,20 @@ class PrismaInputs(_Model):
     imports: tuple[ReferenceImportRecord, ...] = Field(max_length=MAX_IMPORT_RECORDS)
     member_source_types: dict[str, str]
     screening: ScreeningOutcomes
+    # Imported papers no longer in the collection that have a saved screening decision, so
+    # they were screened while members (decisions need membership) before their removal.
+    screened_before_removal: tuple[str, ...] = Field(default=(), max_length=MAX_IMPORT_RECORDS)
 
     @model_validator(mode="after")
     def _members_match(self) -> Self:
         members = self.collection.document_ids
-        if set(self.member_source_types) != set(members) or (
-            not self.screening.withheld
-            and tuple(item.document_id for item in self.screening.outcomes) != members
+        if (
+            set(self.member_source_types) != set(members)
+            or (
+                not self.screening.withheld
+                and tuple(item.document_id for item in self.screening.outcomes) != members
+            )
+            or set(self.screened_before_removal) & set(members)
         ):
             raise ValueError("Inputs must describe exactly the current members, in order.")
         if any(record.collection_id != self.collection.collection_id for record in self.imports):
@@ -495,6 +506,11 @@ _TEAM_NOTE = (
     "unresolved conflicts, stale and unscreened members await a decision; individual "
     "reviewer decisions are never counted on their own."
 )
+_REMOVED_NOTE = (
+    "Imported papers no longer in the collection count as removed before screening at this "
+    "revision: a membership edit makes earlier decisions stale, and when each paper was "
+    "removed is not recorded."
+)
 _BLIND_NOTE = (
     "Blind mode is on: screening outcomes are withheld so that no reviewer decision, conflict "
     "or resolution is revealed. Identification and removal counts are shown. Turn blind mode "
@@ -612,7 +628,9 @@ def _reason_groups(
 
 
 def _other_reasons(
-    imports: Sequence[ReferenceImportRecord], removed: Sequence[ImportedOccurrence]
+    imports: Sequence[ReferenceImportRecord],
+    removed: Sequence[ImportedOccurrence],
+    screened: set[str],
 ) -> tuple[ReasonGroup, ...]:
     counts: dict[str, int] = {}
     sources: dict[str, list[str]] = {}
@@ -632,16 +650,20 @@ def _other_reasons(
         for reason in sorted(counts)
         if counts[reason]
     ]
-    if removed:
-        groups.append(
-            ReasonGroup(
-                reason="imported, then removed from the collection",
-                count=len(removed),
-                basis="recorded",
-                document_ids=tuple(dict.fromkeys(item.document_id for item in removed)),
-                import_ids=tuple(dict.fromkeys(item.import_id for item in removed)),
+    for reason, items in (
+        (REMOVED, [item for item in removed if item.document_id not in screened]),
+        (SCREENED_THEN_REMOVED, [item for item in removed if item.document_id in screened]),
+    ):
+        if items:
+            groups.append(
+                ReasonGroup(
+                    reason=reason,
+                    count=len(items),
+                    basis="recorded",
+                    document_ids=tuple(dict.fromkeys(item.document_id for item in items)),
+                    import_ids=tuple(dict.fromkeys(item.import_id for item in items)),
+                )
             )
-        )
     return tuple(groups)
 
 
@@ -772,7 +794,8 @@ def _build(data: PrismaInputs, options: PrismaOverrides) -> PrismaFlow:
     user_records = any(source.records_basis == "user_supplied" for source in sources)
     within = sum(file.duplicates_in_import for record in imports for file in record.files)
     existing = sum(file.duplicates_in_collection for record in imports for file in record.files)
-    other_reasons = _other_reasons(imports, removed)
+    screened_before = set(data.screened_before_removal)
+    other_reasons = _other_reasons(imports, removed, screened_before)
     recorded_other = sum(group.count for group in other_reasons)
 
     def chosen(recorded: int, override: int | None) -> int:
@@ -920,6 +943,16 @@ def _build(data: PrismaInputs, options: PrismaOverrides) -> PrismaFlow:
             f"Screening is incomplete: {len(waiting)} of {len(members)} current members await "
             "a decision. PRISMA diagrams are normally reported once screening is complete."
         )
+    if removed:
+        notes.append(_REMOVED_NOTE)
+        later = sum(item.document_id in screened_before for item in removed)
+        if later:
+            notes.append(
+                f"{later} imported record{' was' if later == 1 else 's were'} screened at an "
+                "earlier revision and then removed from the collection; "
+                f"{'its' if later == 1 else 'their'} decisions stay in screening history and are "
+                "not counted as screened."
+            )
     values: dict[str, object] = {
         "collection_id": collection.collection_id,
         "collection_name": collection.name,
@@ -956,6 +989,30 @@ def _build(data: PrismaInputs, options: PrismaOverrides) -> PrismaFlow:
     return PrismaFlow.model_validate(
         {**values, "flow_sha256": flow_digest(draft.model_dump(mode="json"))}
     )
+
+
+_DECIDED = (
+    "SELECT DISTINCT document_id FROM paper_screening_decisions",
+    "SELECT DISTINCT document_id FROM paper_screening_reviewer_decisions",
+    "SELECT DISTINCT document_id FROM paper_screening_resolutions",
+)
+_DECIDED_WHERE = (
+    " WHERE collection_id = :collection_id"
+    " AND document_id IN (SELECT value FROM json_each(:document_ids))"
+)
+
+
+def _decided(
+    connection: sqlite3.Connection, collection_id: str, document_ids: Sequence[str], *, team: bool
+) -> tuple[str, ...]:
+    """Former members with any saved decision; reviewer tables only once unblinded."""
+    if not document_ids:
+        return ()
+    parameters = {"collection_id": collection_id, "document_ids": json.dumps(list(document_ids))}
+    found: set[str] = set()
+    for select in _DECIDED if team else _DECIDED[:1]:
+        found.update(row[0] for row in connection.execute(select + _DECIDED_WHERE, parameters))
+    return tuple(document_id for document_id in document_ids if document_id in found)
 
 
 _DUAL_TABLES = frozenset(
@@ -1168,11 +1225,18 @@ def read_prisma_inputs(
                 if team
                 else _single_reviewer(screening, connection, collection)
             )
+            imported = {paper.document_id for record in imports for paper in record.papers}
             return PrismaInputs(
                 collection=collection,
                 imports=imports,
                 member_source_types=_source_types(connection, collection),
                 screening=outcomes,
+                screened_before_removal=_decided(
+                    connection,
+                    collection.collection_id,
+                    sorted(imported - set(collection.document_ids)),
+                    team=team and not outcomes.blind,
+                ),
             )
         except ValidationError as exc:
             raise CollectionError(

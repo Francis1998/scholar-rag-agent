@@ -149,6 +149,15 @@ import have no import record: they appear as `direct:<source_type>` sources such
 arithmetic still balances. A paper imported, removed from the collection and imported again
 counts once as screened and once as "imported, then removed from the collection".
 
+Collection edits are not time-stamped per member, and every membership edit makes earlier
+decisions stale, so imported papers that are no longer members count as removed before
+screening **at the current revision**, with a note saying so. When a saved decision shows
+that such a paper was screened before its removal (decisions can only be recorded for
+members), it is listed separately as "imported, screened at an earlier revision, then
+removed from the collection" and a second note gives the count; its decisions stay in
+screening history and are not counted as screened. Named reviewers' decisions and
+resolutions are only consulted for this once blind mode is off.
+
 Imported include/exclude labels (for example ASReview label columns) are never counted as
 decisions, exactly as in the import itself.
 
