@@ -5,7 +5,7 @@ import re
 from agent.models import QueryIntent, QueryObservation
 
 _ENTITY_PATTERN = re.compile(r"\b[A-Z][A-Za-z0-9\-]{2,}(?:\s+[A-Z][A-Za-z0-9\-]{2,})*\b")
-_COMPARISON_PATTERN = re.compile(r"\b(?:compare[ds]?|versus|vs|differences?)\b")
+_COMPARISON_PATTERN = re.compile(r"\b(?:compare[ds]?|versus|vs|differs?|differences?)\b")
 _HYPOTHESIS_PATTERN = re.compile(
     r"\b(?:hypothesis|validate[ds]?|support(?:s|ed|ing)?|refute[ds]?)\b"
 )

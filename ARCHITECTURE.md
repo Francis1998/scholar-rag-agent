@@ -50,13 +50,13 @@ with factual lookup when no marker matches. The explicit forms are:
 
 | Intent | Recognized markers |
 | --- | --- |
-| Comparison | `compare`, `compares`, `compared`, `versus`, `vs`, `difference`, `differences` |
+| Comparison | `compare`, `compares`, `compared`, `versus`, `vs`, `differ`, `differs`, `difference`, `differences` |
 | Hypothesis validation | `hypothesis`, `validate`, `validates`, `validated`, `support`, `supports`, `supported`, `supporting`, `refute`, `refutes`, `refuted` |
 | Synthesis | `synthesize`, `synthesizes`, `synthesized`, `summarize`, `summarizes`, `summarized`, `literature`, `literatures`, `overview`, `overviews` |
 
 Punctuation and whitespace separate markers, so `GraphRAG vs. BM25` selects
 comparison. Adjacent letters, digits, or underscores do not form boundaries:
-`unsupported`, `invalidate`, `indifference`, and `literature_count` alone do not
+`unsupported`, `invalidate`, `indifference`, `differential`, and `literature_count` alone do not
 select an intent. This is a finite lexical rule, not stemming or negation
 analysis. Only outer query whitespace is trimmed; interior text and the existing
 capitalized-entity extraction are unchanged.
