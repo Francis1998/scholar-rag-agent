@@ -39,6 +39,7 @@ from storage.literal_search import SQLiteLiteralSearch
 from storage.paper_collections import SQLitePaperCollections
 from storage.paper_screening import SQLitePaperScreening
 from storage.review_notebook import SQLiteReviewNotebook
+from storage.risk_of_bias import SQLiteRiskOfBias
 from storage.run_comparison import SavedRunComparator
 from storage.run_history import SQLiteRunHistory
 from storage.saved_bibliography import SQLiteSavedBibliography
@@ -73,6 +74,7 @@ class AppContainer:
         self.paper_screening = SQLitePaperScreening(database_path)
         self.dual_screening = SQLiteDualScreening(self.paper_screening, database_path)
         self.data_extraction = SQLiteDataExtraction(self.paper_screening, database_path)
+        self.risk_of_bias = SQLiteRiskOfBias(database_path, self.paper_collections)
         self.graph_store = SQLiteGraphStore(database_path)
         self.llm = RoutingLLMAdapter(build_model_router(settings))
         self.hybrid_retriever = HybridRetriever(
