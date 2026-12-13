@@ -204,7 +204,7 @@ calls or current-corpus enrichment. Its fixed source/read limits and exact
 
 | Environment variable | `Settings` field | Default API model ID |
 | --- | --- | --- |
-| `SCHOLAR_RAG_OPENAI_MODEL` | `openai_model` | `gpt-6.2-astra` |
+| `SCHOLAR_RAG_OPENAI_MODEL` | `openai_model` | `gpt-6.3-astra` |
 | `SCHOLAR_RAG_ANTHROPIC_MODEL` | `anthropic_model` | `claude-sonnet-5-5` |
 | `SCHOLAR_RAG_GEMINI_MODEL` | `gemini_model` | `gemini-3.8-flash` |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi_model` | `kimi-k3.1-pro` |
@@ -243,7 +243,7 @@ for the **2026-11-19 America/Los_Angeles** four-provider catalog review, the
 the separate **2026-10-24 America/Los_Angeles** Kimi K3.1 migration-contract check,
 the separately dated **2026-10-01 America/Los_Angeles** Anthropic migration-contract check,
 and model-specific limitations.
-OpenAI's 2026-11-17 `gpt-6.2-astra` replaces `gpt-6-astra` as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6-astra` restores the previous, still-available model.
+OpenAI's `gpt-6.3-astra` (verified 2026-12-13) replaces `gpt-6.2-astra` (and `gpt-6-astra`) as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra` restores the previous, still-available model.
 Google's current Gemini 4 lineup is `gemini-4-carbon`, the new `gemini-4-neon`
 (paid tier only), and `gemini-4-hydrogen`, its recommended upgrade from
 3.8 Flash; the selected SPEED-route default remains `gemini-3.8-flash`. Google

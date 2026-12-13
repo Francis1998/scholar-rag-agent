@@ -99,7 +99,8 @@ not cost estimates for this repository's requests.
 
 | Provider | Model ID | Official positioning | List price |
 | --- | --- | --- | --- |
-| [OpenAI](https://developers.openai.com/api/docs/models) | [`gpt-6.2-astra`](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | **New 2026-11-17.** Flagship for complex reasoning and coding; supersedes `gpt-6-astra`; **repository default** | $8 / $40 |
+| [OpenAI](https://developers.openai.com/api/docs/models) | [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | **Verified 2026-12-13.** Flagship for complex reasoning, coding, and persistent reasoning; supersedes `gpt-6.2-astra` and `gpt-6-astra`; **repository default** | $8 / $40 |
+| OpenAI | [`gpt-6.2-astra`](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | **New 2026-11-17.** Previous flagship; supersedes `gpt-6-astra`, superseded by `gpt-6.3-astra`, still available | $8 / $40 |
 | OpenAI | [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | **New 2026-11-17.** Go-to model for everyday work, from coding to agents at scale; supersedes `gpt-6.1-sol` | $2 / $10 |
 | OpenAI | `gpt-6.1-terra` | Fast, efficient visual reasoning, computer use, and writing | $1 / $5 |
 | OpenAI | `gpt-6-luna` | Most efficient model for focused, high-volume work | $0.10 / $0.50 |
@@ -209,7 +210,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 
 | Provider | Requested API model ID | Why this default |
 | --- | --- | --- |
-| OpenAI | `gpt-6.2-astra` | Flagship starting point in the [GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra); its [model page](https://developers.openai.com/api/docs/models/gpt-6.2-astra) supports text Chat Completions. Replaces `gpt-6-astra` (still available) at 20% lower list prices; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
+| OpenAI | `gpt-6.3-astra` | Flagship starting point in the [Using the latest model guide](https://developers.openai.com/api/docs/guides/latest-model); its [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) supports text Chat Completions (verified 2026-12-13). Supersedes `gpt-6.2-astra` and `gpt-6-astra` (still available) at $8 / $40; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
 | Anthropic | `claude-sonnet-5-5` | Latest public Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), selected for this bounded, no-tools text adapter. Its model-specific thinking/effort controls preserve the 1024-token cap. The catalog generally recommends Opus 5.5 and lists Fable 5.2 (superseding Fable 5.1) for demanding work; neither replaces this Sonnet choice. |
 | Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. Google recommends `gemini-4-hydrogen` as its upgrade; it and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)). |
 | Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |

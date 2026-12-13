@@ -18,7 +18,7 @@ does not override a configured preferred provider.
 | `SCHOLAR_RAG_MAX_SOURCE_DOCS` | `50` | Maximum retrieved chunk results per query, despite the historical setting name; not a distinct-document quota. |
 | `SCHOLAR_RAG_MAX_HOPS` | `5` | Global hop bound; planner tasks request one to three hops depending on intent. |
 | `SCHOLAR_RAG_DEFAULT_MODEL` | `openai` | Exact lowercase provider family for DEFAULT tasks and missing-provider fallbacks: `openai`, `anthropic`, `gemini`, `kimi`, or `fake`; not an API model ID. |
-| `SCHOLAR_RAG_OPENAI_MODEL` | `gpt-6.2-astra` | OpenAI Chat Completions model ID. |
+| `SCHOLAR_RAG_OPENAI_MODEL` | `gpt-6.3-astra` | OpenAI Chat Completions model ID. |
 | `SCHOLAR_RAG_ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Anthropic Messages model ID. |
 | `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-3.8-flash` | Gemini generateContent model ID. |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi-k3.1-pro` | Moonshot Chat Completions model ID. |
@@ -251,13 +251,12 @@ Gemini/Kimi providers still handle SPEED/COST.
 See the [provider model guide](docs/guides/PROVIDER_MODELS_GUIDE.md) for
 source-linked defaults and payload compatibility limits. The Sonnet 5.5 migration
 contract was checked on **2026-10-01 America/Los_Angeles**.
-All four official model catalogs were read again on **2026-11-19 America/Los_Angeles**.
-OpenAI released `gpt-6.2-astra` (supersedes `gpt-6-astra`) on 2026-11-17, and
-`gpt-6.2-sol` (supersedes `gpt-6.1-sol`); both predecessors remain available. The
-OpenAI default is now `gpt-6.2-astra`, which costs 20% less than its predecessor
-and receives the same `model` + `messages` body: the adapter sends no reasoning
-effort (GPT-6.2 rejects `none`), sampling, logprob, or tool field.
-To keep the previous default, set `SCHOLAR_RAG_OPENAI_MODEL=gpt-6-astra` instead of `gpt-6.2-astra` and restart.
+All four official model catalogs were verified on **2026-12-13 America/Los_Angeles**.
+OpenAI's `gpt-6.3-astra` (superseding `gpt-6.2-astra` and `gpt-6-astra`) is the
+flagship default at $8 / $40 per 1M tokens, alongside `gpt-6.2-sol` (supersedes `gpt-6.1-sol`).
+The OpenAI default is now `gpt-6.3-astra`, using the same `model` + `messages` body:
+the adapter sends no reasoning effort, sampling, logprob, or tool field.
+To keep the previous default, set `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra` (or `gpt-6-astra`) instead of `gpt-6.3-astra` and restart.
 A `.env` copied from an older `.env.example` still pins that previous ID until you
 edit it; `docker compose` reads the updated template directly.
 Anthropic lists `claude-fable-5-2`, which supersedes `claude-fable-5-1`. Google
