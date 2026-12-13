@@ -80,6 +80,7 @@ and a CSV evidence table.
 | Download complete human screening results | Export every current collection member in one read snapshot as bounded JSON or spreadsheet-safe CSV, including stale and unscreened states | [Screening exports and measured offline demo](docs/guides/SCREENING_EXPORT_GUIDE.md) |
 | Save an auditable human screening progress report | Download complete JSON/literal Markdown with resolved/pending totals and exact exclusion-reason membership, derived from one export without models or writes | [Human progress report: browser/API/Python/portfolio guide and executed illustration](docs/guides/SCREENING_REPORT_GUIDE.md) |
 | Report the PRISMA 2020 flow of your review | Draw identification, duplicates, screening, exclusion reasons and inclusion from saved imports and resolved decisions as SVG, Mermaid, Markdown, JSON or the PRISMA2020 CSV, with provenance per count, labelled user-supplied full-text counts and arithmetic checks | [PRISMA 2020 flow diagram: browser/API/Python guide, example SVG and executed GIF](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
+| Appraise study risk of bias (Cochrane RoB 2 & ROBINS-I) | Record quote-verified domain judgments for RCTs (RoB 2) and non-randomized studies (ROBINS-I), compute dual-reviewer Cohen's kappa and named consensus, and export `robvis`-style traffic-light SVGs, formula-safe CSV, Markdown, or JSON | [Cochrane Risk-of-Bias guide (RoB 2 & ROBINS-I) and executed GIF](docs/guides/RISK_OF_BIAS_GUIDE.md) |
 | Restrict a query to selected ingested papers | Pass `document_ids` through hybrid and graph retrieval; preserve scope in the saved evidence | [Document scope](docs/guides/DOCUMENT_SCOPE_GUIDE.md) |
 | Inspect evidence before generating | `POST /retrieve` returns the actual prepared chunks and plan without any live/fake LLM call or agent-event writes | [Retrieval preview](docs/guides/RETRIEVAL_PREVIEW_GUIDE.md) |
 | Preview a question's prepared context in the browser | Explicitly submit corpus scope and evidence policies; inspect complete ordered passages, provenance and minimum-document diagnostics without a saved run | [Native retrieval workbench: browser/API/Python guide and measured GIF](docs/guides/NATIVE_RETRIEVAL_WORKBENCH_GUIDE.md) |
@@ -288,6 +289,19 @@ PRISMA2020 R package and ASReview, and documents every box, override, check and 
 opt-in GIF is a **generated illustration of executed output** plus a browser rendering of
 the demo's SVG; the [measured transcript](docs/assets/prisma-flow.txt) is the text alternative.
 No models, retrieval or network calls are involved.
+
+## Appraise risk of bias (Cochrane RoB 2 & ROBINS-I)
+
+![Cochrane Risk-of-Bias offline workflow illustration](docs/assets/risk-of-bias.gif)
+
+Appraise included RCTs with **Cochrane RoB 2** (5 domains) or non-randomized studies with
+**ROBINS-I** (7 domains) via `PUT /collections/{id}/risk-of-bias/{doc_id}`. Overall judgments
+follow the deterministic Cochrane worst-domain rules, optional domain quotes are verified
+verbatim against the paper's stored text (HTTP 422 on mismatch), two-reviewer RoB 2 appraisals
+report exact Cohen's kappa and surface conflicts for named `/consensus` resolution, and
+`GET /collections/{id}/risk-of-bias` exports standalone sandboxed **`robvis`-style Traffic-Light
+SVGs**, formula-safe CSV, Markdown, or JSON with a SHA-256 `summary_digest`. See the
+[complete Risk-of-Bias guide](docs/guides/RISK_OF_BIAS_GUIDE.md).
 
 ## Extract data from included studies
 

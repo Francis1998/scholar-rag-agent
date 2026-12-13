@@ -40,6 +40,7 @@ from api.retrieval_explorer import router as retrieval_explorer_router
 from api.review_explorer import router as review_explorer_router
 from api.review_notebook import router as review_notebook_router
 from api.reviews import router as reviews_router
+from api.risk_of_bias import router as risk_of_bias_router
 from api.routes import router as core_router
 from api.run_comparison_explorer import router as run_comparison_explorer_router
 from api.run_explorer import router as run_explorer_router
@@ -164,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(screening_stopping_router)
     application.include_router(dual_screening_router)
     application.include_router(data_extraction_router)
+    application.include_router(risk_of_bias_router)
     application.include_router(evidence_router)
     application.include_router(bibliography_router)
     application.include_router(runs_router)
