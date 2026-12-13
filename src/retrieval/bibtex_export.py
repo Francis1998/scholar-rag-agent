@@ -16,6 +16,8 @@ _NON_KEY = re.compile(r"[^a-zA-Z0-9]+")
 _DOI_FIELDS = ("doi", "paper_doi", "work_doi")
 _AUTHOR_FIELDS = ("authors", "author")
 _NAME_SEPARATORS = re.compile(r"[;|]")
+_AND_SEPARATOR = re.compile(r"\s+and\s+", re.IGNORECASE)
+_UNSAFE_AUTHOR_CHARS = frozenset("{}=")
 _YEAR_FIELDS = ("year", "published_year", "publication_year")
 _VENUE_FIELDS = ("journal", "venue", "container_title", "booktitle")
 _TYPE_FIELDS = ("entry_type", "bibtex_type", "publication_type", "type")
@@ -125,26 +127,41 @@ def _initials(part: str) -> bool:
     return bool(letters) and all(len(letter) == 1 and letter.isupper() for letter in letters)
 
 
+def _split_comma_authors(segment: str) -> list[str]:
+    """Split a comma-only author segment while preserving ``Family, Given`` names."""
+    cleaned = segment.strip().rstrip(",").strip()
+    if not cleaned:
+        return []
+    if any(ch in cleaned for ch in _UNSAFE_AUTHOR_CHARS):
+        return [cleaned]
+    parts = [part.strip() for part in cleaned.split(",") if part.strip()]
+    if len(parts) <= 1:
+        return [cleaned]
+    if len(parts) % 2 == 0 and all(_initials(given) for given in parts[1::2]):
+        # Initials are never a whole name, so "Doe, J., Lee, B." is two Family, Given pairs.
+        return [f"{family}, {given}" for family, given in zip(parts[::2], parts[1::2], strict=True)]
+    if len(parts) == 2 and len(parts[0].split()) == 1:
+        # A single-token first part ("Vaswani, Ashish", "Turing, Alan M.") is Family, Given.
+        return [f"{parts[0]}, {parts[1]}"]
+    if all(len(part.split()) >= 2 for part in parts):
+        return parts
+    return [cleaned]
+
+
 def _authors_field(metadata: dict[str, str]) -> str:
     """Join author names with BibTeX ``and``, keeping ``Family, Given`` names whole."""
     raw = _first_meta(metadata, _AUTHOR_FIELDS)
     if not raw:
         return ""
-    if " and " in raw.lower():
-        return raw
-    if _NAME_SEPARATORS.search(raw):
-        # Semicolons/pipes separate names (bioRxiv: "Doe, J.; Smith, A."); commas stay inside.
-        parts = [part.strip() for part in _NAME_SEPARATORS.split(raw) if part.strip()]
-    else:
-        parts = [part.strip() for part in raw.split(",") if part.strip()]
-        if len(parts) % 2 == 0 and all(_initials(given) for given in parts[1::2]):
-            # Initials are never a whole name, so "Doe, J., Lee, B." is two Family, Given pairs.
-            parts = [
-                f"{family}, {given}" for family, given in zip(parts[::2], parts[1::2], strict=True)
-            ]
-    if len(parts) <= 1:
-        return raw
-    return " and ".join(parts)
+    authors: list[str] = []
+    # Split on explicit semicolon/pipe delimiters first, then on BibTeX "and",
+    # and finally expand comma-separated full-name segments (including Oxford commas).
+    for delimited in _NAME_SEPARATORS.split(raw):
+        for piece in _AND_SEPARATOR.split(delimited):
+            authors.extend(_split_comma_authors(piece))
+    if len(authors) <= 1:
+        return authors[0] if authors else raw
+    return " and ".join(authors)
 
 
 def _year_field(metadata: dict[str, str]) -> str:

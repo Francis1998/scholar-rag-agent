@@ -200,6 +200,23 @@ def test_export_document_article_with_doi() -> None:
             "Ada Lovelace, Alan Turing", ["Ada Lovelace", "Alan Turing"], id="comma-full-names"
         ),
         pytest.param("Lovelace A, Hopper G", ["Lovelace A", "Hopper G"], id="europe-pmc-string"),
+        pytest.param("Vaswani, Ashish", ["Vaswani, Ashish"], id="single-family-given-full-name"),
+        pytest.param("Turing, Alan M.", ["Turing, Alan M."], id="single-family-given-middle"),
+        pytest.param(
+            "Smith, J.; Doe, A. and Lee, B.",
+            ["Smith, J.", "Doe, A.", "Lee, B."],
+            id="semicolon-and-mixed",
+        ),
+        pytest.param(
+            "Ada Lovelace, Alan Turing, and Grace Hopper",
+            ["Ada Lovelace", "Alan Turing", "Grace Hopper"],
+            id="oxford-comma-list",
+        ),
+        pytest.param(
+            "Ada Lovelace, Alan Turing and Grace Hopper",
+            ["Ada Lovelace", "Alan Turing", "Grace Hopper"],
+            id="comma-then-and-list",
+        ),
     ],
 )
 def test_author_lists_keep_family_given_names_together(authors: str, expected: list[str]) -> None:
