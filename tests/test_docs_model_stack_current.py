@@ -206,6 +206,7 @@ LINEUP_HEADER = "| Provider | Model ID | Official positioning | List price |"
 # Model ID -> fragments its lineup row must carry (sourced 2026-11-19 list prices;
 # Gemini 4 Carbon and the deprecated Argon rechecked 2026-12-06).
 LINEUP_FACTS = {
+    "gpt-6.3-astra": ("**Verified 2026-12-13.**", "supersedes `gpt-6.2-astra`", "$8 / $40"),
     "gpt-6.2-astra": ("**New 2026-11-17.**", "supersedes `gpt-6-astra`", "$8 / $40"),
     "gpt-6.2-sol": ("**New 2026-11-17.**", "supersedes `gpt-6.1-sol`", "$2 / $10"),
     "gpt-6-astra": ("superseded by `gpt-6.2-astra`, still available", "$10 / $50"),

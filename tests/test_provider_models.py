@@ -36,7 +36,7 @@ class ProviderCase(NamedTuple):
 
 
 PROVIDERS = [
-    ProviderCase("openai", OpenAIAdapter, "gpt-6.2-astra", "gpt-5.6-terra", "OPENAI_API_KEY"),
+    ProviderCase("openai", OpenAIAdapter, "gpt-6.3-astra", "gpt-5.6-terra", "OPENAI_API_KEY"),
     ProviderCase(
         "anthropic",
         AnthropicAdapter,
@@ -552,7 +552,7 @@ async def test_anthropic_overrides_use_only_exact_model_controls(
 
 @pytest.mark.parametrize(
     ("override", "model"),
-    [(None, "gpt-6.2-astra"), ("  gpt-6.2-sol  ", "gpt-6.2-sol")],
+    [(None, "gpt-6.3-astra"), ("  gpt-6.2-sol  ", "gpt-6.2-sol")],
     ids=["default-astra", "sol-override"],
 )
 async def test_gpt_6_2_routes_send_only_model_and_messages(

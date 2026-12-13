@@ -176,7 +176,7 @@ Expected provider matrix, in enum order:
 | no keys; default OpenAI | fake | fake | fake | fake |
 
 The requested IDs in the all-keyed case are `claude-sonnet-5-5`,
-`gemini-3.8-flash`, `kimi-k3.1-pro`, and `gpt-6.2-astra`.
+`gemini-3.8-flash`, `kimi-k3.1-pro`, and `gpt-6.3-astra`.
 An empty or `None` key is absent; the builder checks truthiness, not credential
 validity. A nonempty placeholder (even whitespace) is not authentication.
 Custom direct-router names are allowed by `ModelRouter`; they are not valid
@@ -246,7 +246,7 @@ with (
     assert explicit.openai_model == "explicit-model"
     os.environ.pop("SCHOLAR_RAG_OPENAI_MODEL")
     assert Settings(_env_file=dotenv).openai_model == "dotenv-model"
-    assert Settings(_env_file=None).openai_model == "gpt-6.2-astra"
+    assert Settings(_env_file=None).openai_model == "gpt-6.3-astra"
     assert initial.openai_model == "environment-model"
     rebuilt = build_model_router(explicit)
     original_adapter = router.route(TaskType.DEFAULT)
