@@ -236,11 +236,11 @@ def test_bibtex_demo_preserves_three_family_given_authors(
     demo = next(d for d in render_guide_demos.DEMOS if d.gif == "bibtex-export.gif")
     entries = parse_bibtex(render_guide_demos.run_demo(demo).stdout)
 
-    assert len(entries) == 2
-    for _, _, fields in entries:
-        authors = fields["author"].split(" and ")
-        assert len(authors) == 3
-        assert all(name.count(", ") == 1 for name in authors)
+    authors = [decode_bibtex_text(fields["author"]).split(" and ") for _, _, fields in entries]
+    assert authors == [
+        ["Pennington, Jeffrey", "Socher, Richard", "Manning, Christopher D."],
+        ["LeCun, Yann", "Bengio, Yoshua", "Hinton, Geoffrey"],
+    ]
 
 
 def test_export_chunk_escapes_braces() -> None:
