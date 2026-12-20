@@ -1,5 +1,24 @@
 # Provider Models and Compatibility
 
+**Reading a saved answer?** Check `generation.provider` and `generation.model_name`
+in its [JSON export](EVIDENCE_HANDOFF_GUIDE.md). The requested model ID is not
+a resolved backend version. Today's defaults cannot identify a past run.
+
+**Model names checked 2026-12-19 America/Los_Angeles.** The
+[OpenAI catalog](https://developers.openai.com/api/docs/models) lists
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra),
+the repository's OpenAI default since the 2026-12-13 update.
+[Claude Opus 5.5 and Fable 5.2](https://platform.claude.com/docs/en/models/overview)
+and [Gemini 4 Carbon and Neon](https://ai.google.dev/gemini-api/docs/models)
+are catalog choices, not replacements for the selected Sonnet 5.5 and Gemini
+3.8 Flash adapters. [Kimi K3.1 Pro](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart.md)
+remains the Moonshot default. See [selected defaults](#selected-defaults) and
+the [router](../../src/llm/router.py): `/query` prefers configured Anthropic
+for reasoning, not necessarily OpenAI. This name check does not update past
+prices or contract checks and involved no inference.
+
+## Catalog history
+
 **Catalog review: 2026-11-19 America/Los_Angeles.** The official
 [OpenAI models](https://developers.openai.com/api/docs/models),
 [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) and
@@ -27,19 +46,15 @@ selected in AI Studio, and every API request naming it is routed to
 `gemini-4-carbon` at Carbon rates. No repository default, route, or example
 selects Argon, so this recheck changes no runtime default; see
 [Gemini 4 Argon deprecation](#gemini-4-argon-deprecation) for explicit overrides.
-OpenAI, Anthropic, and Kimi list no new general-purpose text model since the
-2026-11-19 review: OpenAI's 2026-11-24 healthcare model configurations are
-Responses-only, and its updated `chat-latest` snapshot is meant for testing.
+As of that recheck, OpenAI, Anthropic, and Kimi had listed no new general-purpose
+text model since the 2026-11-19 review: OpenAI's 2026-11-24 healthcare model
+configurations were Responses-only, and its updated `chat-latest` snapshot was meant for testing.
 Their lifecycle changes are in the [lineup notes](#model-lineup-verified-2026-12-06).
 
-OpenAI now positions **`gpt-6.2-astra`** (released 2026-11-17; supersedes `gpt-6-astra`)
-as its flagship for complex reasoning and coding and **`gpt-6.2-sol`** (supersedes `gpt-6.1-sol`)
-as its go-to model for everyday work, from coding to agents at scale.
-`gpt-6.1-terra` remains its efficient model for visual reasoning, computer use,
-and writing, and `gpt-6-luna` its fastest, most cost-effective high-volume model.
-Both superseded models remain available.
-Its catalog lists **GPT-6-Cyber** under specialized cybersecurity models, not
-the general-purpose starting recommendation; it is not a new RAG default here.
+At the November review, OpenAI positioned `gpt-6.2-astra` as its flagship
+and `gpt-6.2-sol` as its everyday model. GPT-6.3 Astra has since superseded
+GPT-6.2 Astra. The [lineup](#model-lineup-verified-2026-12-06) retains the
+earlier IDs for interpreting saved results and explicit overrides.
 Anthropic generally recommends `claude-opus-5-5` and lists
 **`claude-fable-5-2`** (released 2026-11-09; supersedes `claude-fable-5-1`) for
 demanding reasoning and long-horizon agentic work, alongside `claude-sonnet-5-5`
@@ -54,11 +69,10 @@ efficient frontier reasoning model, is deprecated since 2026-12-01 (see above).
 Kimi recommends **`kimi-k3.1-pro`** as its latest flagship
 and lists `kimi-k3.1-pro-highspeed` as the optional high-speed variant.
 
-This recheck changes one runtime default: OpenAI moves from `gpt-6-astra` to its successor `gpt-6.2-astra`,
-which costs 20% less per token; the adapter's unchanged request already follows
-its documented API rules (see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol)). Endpoints,
-routing, budgets, and the other selections (`claude-sonnet-5-5`,
-`gemini-3.8-flash` for the SPEED route, and `kimi-k3.1-pro`) are unchanged; the
+The November update moved OpenAI from `gpt-6-astra` to `gpt-6.2-astra`;
+the December 13 update moved it again to `gpt-6.3-astra`. Neither changed
+endpoints, routing, budgets or the other selections (`claude-sonnet-5-5`,
+`gemini-3.8-flash` for the SPEED route, and `kimi-k3.1-pro`). The
 [defaults decision](#defaults-decision-for-the-2026-11-19-lineup) explains each role.
 Anthropic's general Opus 5.5 recommendation and its Fable 5.2 model
 do not replace this repository's selected Sonnet 5.5 text-adapter default.
@@ -82,7 +96,7 @@ migration-contract check remains
 **2026-10-01 America/Los_Angeles** (2026-10-01 UTC), earlier default-model
 migration guidance **2026-09-17**, and Opus 5.5 migration notes **2026-09-22**.
 Sonnet 5.5's no-tools `between_tools` / medium-effort contract is unchanged.
-Today's catalog review does not repeat or redate those migrations. Documentation
+Later catalog reviews do not repeat or redate those migrations. Documentation
 checks and existing offline HTTPX contract tests are
 **not an account-entitlement check or a live inference test**. Availability,
 aliases, prices, latency, and output quality can change; evaluate them for your
@@ -90,11 +104,11 @@ account and workload.
 
 ## Model Lineup Verified 2026-12-06
 
-Rows list each catalog's current models as of the **2026-12-06** lifecycle
-recheck, followed by superseded or deprecated IDs that existing overrides may
-still name. Prices are standard paid-tier list prices in USD per 1M input /
-output tokens, as published on 2026-11-19; the Gemini 4 Carbon and Argon prices
-were rechecked on 2026-12-06. They are dated observations with scheduled changes,
+The **2026-12-06** lifecycle snapshot includes a later **2026-12-13** update
+for GPT-6.3 Astra and retains superseded IDs that existing overrides may name.
+Prices are standard paid-tier list prices in USD per 1M input / output tokens,
+as published on 2026-11-19 except for GPT-6.3 Astra (2026-12-13) and Gemini 4
+Carbon and deprecated Argon (rechecked 2026-12-06). They are dated observations,
 not cost estimates for this repository's requests.
 
 | Provider | Model ID | Official positioning | List price |
@@ -148,15 +162,15 @@ retire by the end of December 2026; see the
 
 ### Defaults decision for the 2026-11-19 lineup
 
-Only the OpenAI default moves to its successor; the other routes keep their
-defaults, and other new models are opt-in overrides:
+These were the decisions on **2026-11-19**, not a configuration template.
+See [selected defaults](#selected-defaults) for the current OpenAI ID.
 
 | Route (provider) | Default | Why |
 | --- | --- | --- |
 | REASONING, used by all `/query` synthesis (Anthropic) | `claude-sonnet-5-5` (kept) | Fable 5.2 and Opus 5.5 always think (default effort `high` and `medium`) inside this adapter's fixed `max_tokens=1024`, so they are more likely to fail with `answer was truncated`. Fable 5.2 also costs 4x Sonnet 5.5 per token. Sonnet 5.5 keeps its tested `between_tools` / `medium` contract. |
 | SPEED (Gemini) | `gemini-3.8-flash` (kept) | Google recommends Hydrogen as the upgrade, but its migration checklist notes that Hydrogen defaults to `high` thinking rather than `medium`. This adapter sends no thinking level, so swapping the ID would make the SPEED route think longer at 2x the per-token price through 2026-12-31. Neon is no SPEED candidate: it is paid-tier only, defaults to `high` thinking, and costs 4x Flash's per-token price through 2026-12-31. Gemini 3.8 Flash remains a stable listed model. |
 | COST (Kimi) | `kimi-k3.1-pro` (kept) | Still Kimi's flagship; the K2 retirement does not affect it. |
-| DEFAULT and fallbacks (OpenAI unless configured) | `gpt-6.2-astra` (was `gpt-6-astra`) | OpenAI's catalog now names GPT-6.2 Astra its flagship starting point. It costs 20% less than GPT-6 Astra, keeps the 1,050,000-token context and 128,000-token output limits, supports Chat Completions, and receives the same `model` + `messages` body, which carries no field the GPT-6.2 API rejects. GPT-6.2 Sol stays an opt-in override because this role selects the flagship. |
+| DEFAULT and fallbacks (OpenAI unless configured) | `gpt-6.2-astra` (was `gpt-6-astra`) | The November flagship cost 20% less per token than its predecessor and retained Chat Completions with the same `model` + `messages` body. GPT-6.2 Sol stayed opt-in. GPT-6.3 Astra replaced this default on 2026-12-13. |
 
 Revisit the SPEED default before **2027-01-01**, when Gemini 3.8 Flash's list
 price rises to Hydrogen's. A deliberate migration should pin an explicit
@@ -170,9 +184,10 @@ export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-neon  # paid tier only; or gemini-4-hyd
 export SCHOLAR_RAG_ANTHROPIC_MODEL=claude-fable-5-2
 ```
 
-To keep the previous OpenAI default, set `SCHOLAR_RAG_OPENAI_MODEL=gpt-6-astra` (superseded by `gpt-6.2-astra`, still available)
-and restart. A `.env` copied from an older `.env.example` still pins that previous ID until you edit or remove the line;
-`docker compose` reads the updated `.env.example` directly and adopts `gpt-6.2-astra`.
+To retain the November OpenAI default, set `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra`
+and restart. An older `.env` can still pin an earlier ID until you edit or
+remove the line. [Compose](../../docker-compose.yml) reads the repository's
+[`.env.example`](../../.env.example) directly, which now selects `gpt-6.3-astra`.
 Follow the [selection and migration checklist](#selection-and-migration-checklist)
 for bounded evaluation, saved provider/model evidence, and rollback.
 
@@ -215,7 +230,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 | Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. Google recommends `gemini-4-hydrogen` as its upgrade; it and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)). |
 | Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
 
-The current [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra)
+The [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra)
 also positions `gpt-6.2-sol` for complex work at lower cost, and OpenAI's
 catalog keeps `gpt-6-luna` for focused, high-volume workloads. These are provider
 catalog descriptions
@@ -262,7 +277,7 @@ behavior for both IDs:
 
 The request therefore stays `model` plus system and user `messages` on
 `POST /v1/chat/completions`, identical to the GPT-6 Astra request it replaces.
-Offline HTTPX regressions pin that exact body for the `gpt-6.2-astra` default
+Offline HTTPX regressions pin that exact body for the `gpt-6.3-astra` default
 and a `gpt-6.2-sol` override. The adapter does not adopt Responses, tools,
 multi-agent delegation, background completion windows, or `prompt_cache_options`.
 Reasoning at the provider's default effort still runs inside the 60-second HTTPX
@@ -281,7 +296,7 @@ These are provider capabilities, not implemented application features or
 measured speed/quality improvements.
 
 Terra is an optional text-model selection here, not a replacement for
-the `gpt-6.2-astra` default. This adapter still sends only `model` and text `messages` to
+the `gpt-6.3-astra` default. This adapter still sends only `model` and text `messages` to
 Chat Completions. It sends no reasoning-effort override and exposes no effort
 setting, so Terra's documented provider default applies rather than a locally
 pinned effort. Selecting its ID adds neither image input, computer use,
@@ -363,8 +378,9 @@ historical evidence, not settings to rewrite.
    completed answer. Never put credentials or request headers in evidence.
 6. **Keep or roll back explicitly.** Restore the previously recorded, still
    available ID in the configuration source that actually selected it and
-   restart. If the baseline used the OpenAI default, that ID is `gpt-6.2-astra` (`gpt-6-astra` before 2026-11-19);
-   a custom baseline may differ. Removing only an environment override can
+   restart. Use the baseline's saved ID, not today's `gpt-6.3-astra` default:
+   older runs may have requested `gpt-6.2-astra` or a custom override.
+   Removing only an environment override can
    expose an older `.env` value. For Kimi, remove legacy overrides to use
    `kimi-k3.1-pro`, or select a verified available alternative; do not roll back
    to a discontinued K2 ID. No automatic migration or fallback is added.
@@ -576,7 +592,7 @@ checked **2026-11-19 America/Los_Angeles**, tells Chat Completions callers to om
 `none` (callers using `none` or `minimal` should move to `low`), and requires the
 Responses API for tool calling, as the earlier GPT-6 Astra guide did. No sampling,
 logprob, reasoning-effort, tool, or service-tier field is sent, so the default
-GPT-6.2 Astra, a GPT-6.2 Sol override, and older GPT-6 IDs all receive the same
+GPT-6.3 Astra, a GPT-6.2 Sol override, and older GPT-6 IDs all receive the same
 body. Keeping Chat Completions is appropriate only for this text-only adapter,
 not evidence of tool support. See [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol).
 
@@ -803,7 +819,7 @@ Sonnet regressions check exact model-specific controls, unchanged headers and
 budget, legacy rollback, and the absence of those controls for unknown/Opus/Fable
 IDs, including `claude-fable-5-2` and `claude-haiku-5-5`. Gemini 4 Carbon, Neon, and
 Hydrogen overrides, and the deprecated Argon ID, on the SPEED route keep the exact
-`contents`-only body, with no sampling fields or thinking level. The routed `gpt-6.2-astra` default and a
+`contents`-only body, with no sampling fields or thinking level. The routed `gpt-6.3-astra` default and a
 `gpt-6.2-sol` override keep the exact Chat Completions body of `model` plus
 system/user `messages`, with no reasoning-effort, sampling, logprob, tool, or
 service-tier field.

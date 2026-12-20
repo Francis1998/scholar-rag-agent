@@ -384,12 +384,13 @@ state machine, not LangGraph or a hosted vector database.
 
 All live adapters are stateless, single-turn text adapters. Selecting a model
 ID adds no tools, streaming, multimodal input, or reasoning-state replay.
-Only the OpenAI default changed, to `gpt-6.2-astra`. Official documentation reviewed
-**2026-11-19 America/Los_Angeles** provides catalog context, not live inference:
+The [current OpenAI default](PROVIDER_MODELS_GUIDE.md#selected-defaults) is
+`gpt-6.3-astra` as of the 2026-12-13 update. The **2026-11-19 America/Los_Angeles**
+review below provides historical catalog context, not live inference:
 
 | Official source | Relevant distinction |
 | --- | --- |
-| [OpenAI model catalog](https://developers.openai.com/api/docs/models.md) | GPT-6.2 Astra (new; the selected default) is the flagship; GPT-6.2 Sol, Terra, and Luna have different documented positioning, not measured tradeoffs here. |
+| [OpenAI model catalog](https://developers.openai.com/api/docs/models.md) | GPT-6.2 Astra was the November default, before GPT-6.3 Astra. Sol, Terra, and Luna have different documented positioning, not measured tradeoffs here. |
 | [Using GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) | Text Chat Completions is supported; tools require Responses, and reasoning effort `none` is rejected. The adapter sends no effort, so no effort setting exists to misconfigure. |
 | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra.md) | Text Chat Completions is supported; tools require Responses. Its reasoning-effort options do not create an effort setting in this repository. |
 | [Anthropic model overview](https://platform.claude.com/docs/en/models/overview) | Generally recommends Opus 5.5 and lists Fable 5.2 (new), Sonnet 5.5, and Haiku 5.5; this repository still selects Sonnet 5.5. |
