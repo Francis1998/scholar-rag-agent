@@ -727,13 +727,14 @@ show(boosted)
         guide="docs/guides/BIBTEX_EXPORT_GUIDE.md",
         setup="""
 ranked_hits = [
-    hit("c1", "Attention Is All You Need", "Transformers.", 0.93, document_id="p1",
-        doi="10.48550/arXiv.1706.03762", authors="Vaswani, Shazeer, Parmar",
-        year=2017, venue="NeurIPS", type="conference"),
-    hit("c2", "Attention Is All You Need", "Lower-scored chunk of p1.", 0.61,
-        document_id="p1", doi="10.48550/arXiv.1706.03762", year=2017),
-    hit("c3", "BERT", "Bidirectional encoders.", 0.88, document_id="p2",
-        authors="Devlin and Chang", year=2019, journal="NAACL"),
+    hit("c1", "GloVe: Global Vectors for Word Representation", "Word vectors.", 0.93,
+        document_id="p1", doi="10.3115/v1/D14-1162", year=2014, venue="EMNLP",
+        authors="Pennington, Jeffrey; Socher, Richard and Manning, Christopher D.",
+        type="conference"),
+    hit("c2", "GloVe: Global Vectors for Word Representation", "Lower-scored chunk.", 0.61,
+        document_id="p1", doi="10.3115/v1/D14-1162", year=2014),
+    hit("c3", "Deep learning", "Representation learning.", 0.88, document_id="p2",
+        authors="LeCun, Yann; Bengio, Yoshua | Hinton, Geoffrey", year=2015, journal="Nature"),
 ]
 """,
         show="print(bib)",

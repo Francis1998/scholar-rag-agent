@@ -1,9 +1,11 @@
 """Tests for BibTeXExporter."""
 
 import re
+from pathlib import Path
 from typing import Literal
 
 import pytest
+from scripts import render_guide_demos
 
 from retrieval.bibtex_export import BibTeXExporter
 from retrieval.models import Chunk, Document, SearchResult
@@ -225,6 +227,20 @@ def test_author_lists_keep_family_given_names_together(authors: str, expected: l
     [(_, _, fields)] = parse_bibtex(entry)
 
     assert decode_bibtex_text(fields["author"]).split(" and ") == expected
+
+
+def test_bibtex_demo_preserves_three_family_given_authors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(render_guide_demos, "WORK_ROOT", tmp_path)
+    demo = next(d for d in render_guide_demos.DEMOS if d.gif == "bibtex-export.gif")
+    entries = parse_bibtex(render_guide_demos.run_demo(demo).stdout)
+
+    assert len(entries) == 2
+    for _, _, fields in entries:
+        authors = fields["author"].split(" and ")
+        assert len(authors) == 3
+        assert all(name.count(", ") == 1 for name in authors)
 
 
 def test_export_chunk_escapes_braces() -> None:
