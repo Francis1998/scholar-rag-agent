@@ -104,6 +104,8 @@ PY
 The deterministic context digest for this demo is
 `a52cdea6ab8804a1ea0fdf2c996d733a2fff89ee7af9ed88ee268d672cb2845e`.
 This is a content fingerprint, **not a signature or proof of authenticity**.
+If you received just the JSON, [check the final citation links offline](EVIDENCE_HANDOFF_GUIDE.md).
+The example redirects a citation without changing the context digest.
 
 To regenerate only this guide's GIF, using the actual transcript and the existing
 Pillow development dependency:

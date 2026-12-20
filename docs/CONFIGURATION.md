@@ -109,6 +109,10 @@ The existing 4-MiB evidence HTML cap includes inline navigation. No dependency,
 provider setting, database table or environment variable is added. See
 [the complete browser/API/Python guide](guides/SAVED_RUN_BROWSER_GUIDE.md).
 
+Already have the JSON export? The [offline citation check](guides/EVIDENCE_HANDOFF_GUIDE.md)
+needs no application settings or database. It uses the exported source order,
+not the current index, provider selection or model ID.
+
 Optional `question` filtering accepts 1-200 nonblank Unicode code points,
 case-sensitively and literally against the complete first PLANNING question.
 The summary remains 300 code points; no new model/index/schema or environment
