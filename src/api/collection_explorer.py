@@ -47,6 +47,7 @@ from storage.paper_screening import (
 from storage.source_context import ContextDocumentIdentity
 
 MAX_QUERY_BYTES = 16_384
+EXCLUSIONS_PATH = "/explore/screening-priority/exclusions"
 _STATUSES = ("unscreened", "include", "exclude", "unsure", "stale")
 
 
@@ -500,6 +501,21 @@ def _member(
     yield "</article>"
 
 
+def _recheck_link(root_path: str, collection_id: str, revision: int, navigation: str) -> str:
+    return _link(
+        "recheck-exclusions",
+        _url(
+            root_path + EXCLUSIONS_PATH,
+            {
+                "collection_id": collection_id,
+                "collection_revision": revision,
+                "collection_return": navigation,
+            },
+        ),
+        "Recheck exclusions against included papers",
+    )
+
+
 def _detail(snapshot: ScreeningExport, options: _CollectionReturn, root_path: str) -> Iterator[str]:
     identifiers = [item.document_id for item in snapshot.items]
     if options.cursor is not None and options.cursor not in identifiers:
@@ -673,6 +689,9 @@ def _detail(snapshot: ScreeningExport, options: _CollectionReturn, root_path: st
             },
         ),
         "Most likely relevant first (opt-in order of papers still needing your decision)",
+    )
+    yield _recheck_link(
+        root_path, snapshot.collection_id, snapshot.collection_revision, options.token()
     )
     yield _link(
         "screening-stopping",

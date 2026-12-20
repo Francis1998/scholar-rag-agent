@@ -1,0 +1,26 @@
+1. Start with existing human decisions
+Synthetic transit survey: 4 papers, revision 1.
+Saved order: clay, transits, timing, pending
+Include: 1    Exclude: 2    Unsure: 1
+Open Recheck exclusions against included papers.
+The existing labels are synthetic, not predictions.
+
+2. Compare excluded papers with current inclusions
+GET .../screening-priority/exclusions -> HTTP 200
+First: Transit timing survey (timing)
+Closest inclusion: Planet transit catalog (transits)
+Cosine similarity: 0.6084    Shared: transit, curves, light, planet, timing
+Next: Mapping Martian clay (clay), similarity 0.0
+Shared words do not establish eligibility.
+
+3. Read the pair before revising a label
+Browser order: timing, clay. JSON and Python agree.
+Opened inclusion: transits. Review form: timing.
+Decision revision: 1. Blank decision: True.
+Database bytes unchanged by the reads. No decision made.
+
+4. Only the explicit human form changes history
+Simulated review: POST /explore/screening -> HTTP 303
+timing, oldest first: v1 exclude -> v2 unsure
+Exclusions after refresh: clay
+A paper marked unsure still needs human review.

@@ -73,6 +73,7 @@ and a CSV evidence table.
 | Retrieve only current human-included papers | Pass a revision-checked `screened_collection` directly to preview/query; reject empty or stale selections without widening scope | [API/Python handoff, full guide and executed GIF](docs/guides/SCREENED_COLLECTION_GUIDE.md) |
 | Record a human screening decision in a normal browser | Open an exact member/revision, read local paper/source links, explicitly submit a reasoned opinion, and recover append-only history after restart | [Native screening workbench: user/API/Python/portfolio guide](docs/guides/HUMAN_SCREENING_WORKBENCH_GUIDE.md) |
 | Screen the most likely relevant papers first | Opt in to a local TF-IDF + Naive Bayes order of still-pending members, learned from your current includes/excludes, with per-paper scores and contributing terms; it never decides | [Screening prioritization: browser/API/Python guide, simulation and executed GIF](docs/guides/SCREENING_PRIORITIZATION_GUIDE.md) |
+| Recheck prior exclusions | Compare each excluded paper with the included paper that shares the most weighted terms, then inspect the original decision before revising it | [Exclusion recheck guide and offline GIF](docs/guides/SCREENING_RECHECK_GUIDE.md) |
 | Decide when it is reasonably safe to stop screening | Check consecutive excludes, a SAFE-style checkpoint and buscar's exact hypergeometric test of "recall < target" on a seeded random sample of the unscreened rest; advisory only, it never excludes or stops | [Screening stopping rules: browser/API/Python guide, worked numbers and executed GIF](docs/guides/SCREENING_STOPPING_RULES_GUIDE.md) |
 | Screen with two independent, blind reviewers | Record decisions under pseudonymous labels, stay blind to others until you decide each paper, list conflicts, append resolutions that become final decisions, and report Cohen's kappa with a 95% CI, PABAK and PRISMA-style counts | [Dual-reviewer screening: browser/API/Python guide and executed GIF](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md) |
 | Extract data from included studies into an evidence table | Define a versioned PICO-style form, record typed values that each cite a verbatim quote verified at exact Unicode offsets, accept or reject model suggestions whose fabricated quotes are dropped, compare two blind extractors, record a named consensus and download a spreadsheet-safe CSV/JSON evidence table | [Data extraction: API/Python/browser guide and executed GIF](docs/guides/DATA_EXTRACTION_GUIDE.md) |
@@ -210,6 +211,18 @@ formulas, the API, cold start, limits and an ASReview/Covidence/Rayyan compariso
 The opt-in GIF is a **generated illustration of executed output**, not browser
 footage; the [measured transcript](docs/assets/screening-priority.txt) is the text
 alternative.
+
+## Recheck exclusions against included papers
+
+Were similar papers screened differently? Choose **Recheck exclusions against
+included papers** on a saved collection. The read-only list pairs each current
+single-reviewer exclusion with its closest overlapping inclusion, shows the
+shared terms, and keeps unmatched papers visible. Open the original reason and
+history before deciding whether to revise a label. Nothing changes automatically.
+
+See the [browser, API and Python guide](docs/guides/SCREENING_RECHECK_GUIDE.md),
+[four-frame synthetic demo](docs/assets/screening-recheck.gif) or
+[text transcript](docs/assets/screening-recheck.txt).
 
 ## Decide when to stop screening, with evidence
 

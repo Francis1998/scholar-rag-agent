@@ -193,6 +193,43 @@ def test_cold_start_keeps_saved_order_without_scores(api: ExplorerAPI) -> None:
     assert "saved collection order" in root.text()
 
 
+def test_recheck_opens_exact_comparison_and_blank_revision_checked_form(api: ExplorerAPI) -> None:
+    collection = seed(api)
+    api.container.paper_screening.submit(
+        collection.collection_id,
+        "hostile",
+        ScreeningSubmission(
+            collection_revision=1,
+            expected_decision_revision=0,
+            decision="exclude",
+            reason="Synthetic exclusion reason",
+        ),
+    )
+    detail = api.page(detail_url(collection, status="unscreened", limit=1))
+    url = href(detail, "recheck-exclusions")
+    before = api.path.read_bytes()
+    with browsing_guards(api.container):
+        page = api.page(url)
+        assert not page.by_tag("form") and not page.by_tag("script")
+        assert set(identities(page)) == {"hostile", "seed-exclude"}
+        index = identities(page).index("hostile")
+        assert values(page, "member-title")[index] == "Citation evidence " + HOSTILE
+        comparison = api.page(href(page, f"read-inclusion-{index + 1}"))
+        assert identities(comparison) == ["seed-include"]
+        report = api.client.get(href(page, "exclusions-json")).json()
+        assert [item["document_id"] for item in report["items"]] == identities(page)
+        form = api.page(href(page, f"review-exclusion-{index + 1}"), referrer_policy="same-origin")
+        assert identities(form) == ["hostile"]
+        assert "Synthetic exclusion reason" in form.text()
+        assert form.by_id("decision").by_tag("option")[0].attrs["value"] == ""
+        assert form.by_tag("textarea")[0].text().strip() == ""
+        assert href(form, "recheck-exclusions") == url
+        assert "status=unscreened" in href(page, "back-to-collection")
+        assert api.client.post(url).status_code == 405
+        assert api.client.get(url + "&collection_revision=1").status_code == 422
+    assert api.path.read_bytes() == before
+
+
 @pytest.mark.parametrize("prefix,mounted", [("/library", False), ("/prefix/library", True)])
 def test_mounted_queue_keeps_local_links(api: ExplorerAPI, prefix: str, mounted: bool) -> None:
     collection = seed(api)

@@ -329,6 +329,15 @@ Historical reasons now survive latest-decision edits: do not assume an update
 erases sensitive text. This is application append-only behavior, not authenticated
 reviewer identity, tamper evidence, a retention/purge policy, or scientific proof.
 
+### Rechecking exclusions
+
+The [exclusion recheck](docs/guides/SCREENING_RECHECK_GUIDE.md) orders existing
+single-reviewer exclusions by word overlap, not by the chance of a mistake.
+It never reads named reviewers' labels, decides, changes history or selects
+evidence. Neither a high score nor a missing match establishes eligibility or
+recall. Titles, IDs and shared words from stored text may be sensitive. Keep
+comparisons local and check the latest decision before submitting a revision.
+
 ### Native human-screening writes
 
 `/explore/screening` is explicitly write-capable on POST, never GET. It reuses
