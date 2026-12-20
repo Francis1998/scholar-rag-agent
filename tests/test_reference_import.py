@@ -121,6 +121,22 @@ def test_duplicates_within_and_across_files_are_reported_not_added(api: Explorer
     assert rows(api, "SELECT COUNT(*) FROM documents") == [(0,)]
 
 
+def test_blank_ris_tags_preserve_fallback_title_and_abstract_through_commit(
+    api: ExplorerAPI,
+) -> None:
+    content = ris(
+        {"TI": "", "T1": "Sleep timing", "BT": "Sleep handbook", "AB": "", "N2": "Study summary."},
+        {"TI": "", "T1": ""},
+    )
+    preview = service(api).preview([UploadedFile("sleep.ris", content)], new("Sleep"))
+    assert [(item.record_index, item.reason) for item in preview.files[0].skipped] == [
+        (2, "missing_title")
+    ]
+    assert [item.title for item in preview.candidates] == ["Sleep timing"]
+    service(api).commit(preview.draft_id)
+    assert rows(api, "SELECT title, text FROM documents") == [("Sleep timing", "Study summary.")]
+
+
 def test_reimporting_the_same_file_reports_duplicates_and_never_doubles(api: ExplorerAPI) -> None:
     first = service(api).preview([fixture("search.ris")], new("Sleep"))
     result = service(api).commit(first.draft_id)

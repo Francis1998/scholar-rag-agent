@@ -161,6 +161,15 @@ def test_medline_tags_without_a_value_do_not_break_the_record() -> None:
     assert not parsed.skipped and parsed.records[0].year == "2001"
 
 
+def test_medline_blank_full_author_tags_only_fall_back_when_all_are_empty() -> None:
+    content = (
+        b"PMID- 7\nTI  - Sleep timing\nFAU -\nAU  - Lee K\nAU  - Roe R\n"
+        b"PMID- 8\nTI  - Sleep duration\nFAU -\nFAU - Lee, Kai\nAU  - Lee K\n"
+    )
+    parsed = parse("x.nbib", content)
+    assert [record.authors for record in parsed.records] == [("Lee K", "Roe R"), ("Lee, Kai",)]
+
+
 def test_medline_uses_full_authors_doi_lid_terms_and_types() -> None:
     record = parse("pubmed.nbib").records[0]
     assert record.title.endswith("crossover trial.")
