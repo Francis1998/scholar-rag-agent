@@ -89,7 +89,9 @@ def show_pairs(screening: SQLitePaperScreening, collection_id: str, revision: in
     report = recheck_exclusions(screening, collection_id, collection_revision=revision)
     for item in report.items:
         included = item.match.document_id if item.match else None
-        print(item.document_id, item.decision_revision, included, item.similarity, item.shared_terms)
+        print(
+            item.document_id, item.decision_revision, included, item.similarity, item.shared_terms
+        )
 
 
 # In your running app: show_pairs(app.state.container.paper_screening, ID, REV)
