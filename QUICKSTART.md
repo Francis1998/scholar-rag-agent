@@ -256,6 +256,12 @@ ordinary `collection_id` scope still includes every member. The complete
 [paper-screening guide and offline GIF](docs/guides/PAPER_SCREENING_GUIDE.md)
 cover setup, reasons, restart, stale decisions, and explicit selection.
 
+To revisit an exclusion, choose **Recheck exclusions against included papers**
+in the collection. Compare shared terms, then open **Review exclusion and reason**.
+For a synthetic walkthrough without a server or keys, run
+`uv run --no-sync python -m scripts.demo_screening_recheck --output-dir "$(mktemp -d)/demo"`
+after installing the dev extras. See the [guide and GIF](docs/guides/SCREENING_RECHECK_GUIDE.md).
+
 Alternatively, pass `"screened_collection": {"collection_id": "...",
 "collection_revision": 1}` with the actual ID and revision to `/retrieve` or
 `/query`, instead of `collection_id` or `document_ids`. It selects only current

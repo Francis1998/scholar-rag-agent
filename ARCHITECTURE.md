@@ -667,6 +667,14 @@ network, write or event is added; the default queue order is unchanged. The pure
 `simulate_screening` replays known labels with the same ranking for WSS@95 and recall
 curves. See the [prioritization guide](docs/guides/SCREENING_PRIORITIZATION_GUIDE.md).
 
+`storage.screening_recheck.recheck_exclusions` shares that single-revision
+snapshot reader and byte cap. It builds TF-IDF vectors only for current
+single-reviewer includes and excludes, then compares each exclusion with
+each usable inclusion by cosine similarity. The JSON and browser priority
+routes add a GET-only `/exclusions` subpath. Each match links back to the
+existing document and human screening pages. No new state, event, model
+call or write path is involved. See the [recheck guide](docs/guides/SCREENING_RECHECK_GUIDE.md).
+
 `storage.screening_stopping.assess_screening_stopping` reads the same queue snapshot in
 one `resolved_collection` transaction and walks each decided member's append-only
 history (pages of 100, at most 10,000 rows) back to its first decision at the current

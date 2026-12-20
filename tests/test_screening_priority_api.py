@@ -308,3 +308,76 @@ def test_openapi_documents_the_read_only_contract(api: PriorityAPI) -> None:
     schema = responses["200"]["content"]["application/json"]["schema"]
     assert schema["$ref"].endswith("/ScreeningPriority")
     assert "never record or suggest" in operation["get"]["description"]
+
+
+def test_recheck_pairs_only_current_exclusions_and_refreshes_after_revision(
+    api: PriorityAPI,
+) -> None:
+    path = api.path + "/exclusions?collection_revision=1"
+    api.decide("seed-exclude", "exclude")
+    api.decide("candidate-grounded", "exclude")
+    api.decide("candidate/slash?#", "unsure")
+    cold = api.client.get(path)
+    assert cold.status_code == 200
+    items = cold.json()["items"]
+    assert [item["document_id"] for item in items] == ["seed-exclude", "candidate-grounded"]
+    assert all(item["similarity"] is None and item["match"] is None for item in items)
+
+    api.decide("seed-include", "include")
+    before = api.database.read_bytes()
+    with browsing_guards(api.container):
+        response = api.client.get(path)
+        assert response.status_code == 200
+        assert api.client.get(path).content == response.content
+        failure(api.client.put(path), 405, "screening_priority_method_not_allowed")
+        failure(api.client.get(path + "&limit=1"), 422, "invalid_screening_priority_request")
+    assert api.database.read_bytes() == before
+    assert response.headers["cache-control"] == "no-store"
+    assert "Synthetic human opinion" not in response.text
+    assert response.json()["counts"] == {
+        "unscreened": 1,
+        "include": 1,
+        "exclude": 2,
+        "unsure": 1,
+        "stale": 0,
+    }
+    near, far = response.json()["items"]
+    assert near["document_id"] == "candidate-grounded"
+    assert near["decision_revision"] == 1 and 0 < near["similarity"] < 1
+    assert near["match"]["document_id"] == "seed-include"
+    assert {"citation", "passages", "evidence"} <= set(near["shared_terms"])
+    assert far["document_id"] == "seed-exclude"
+    assert far["similarity"] == 0 and far["match"] is None and not far["shared_terms"]
+
+    api.decide("candidate-grounded", "include", expected=1)
+    assert [i["document_id"] for i in api.client.get(path).json()["items"]] == ["seed-exclude"]
+    api.collection = api.container.paper_collections.replace(
+        api.collection.collection_id,
+        name="New review round",
+        document_ids=api.collection.document_ids,
+        expected_revision=1,
+    )
+    failure(api.client.get(path), 409, "collection_revision_conflict")
+    stale = api.client.get(api.path + "/exclusions?collection_revision=2").json()
+    assert stale["counts"]["stale"] == 4 and not stale["items"]
+
+
+def test_recheck_ties_and_empty_text_do_not_invent_matches(api: PriorityAPI) -> None:
+    labels = {"blank": "exclude", "z": "include", "a": "include", "other": "exclude"}
+    api.container.document_store.add_documents(
+        [
+            Document(document_id=i, title="The" if i == "blank" else "Orbit", text="", source="s")
+            for i in labels
+        ],
+        [],
+    )
+    api.collection = api.container.paper_collections.create(name="Ties", document_ids=list(labels))
+    for identifier, label in labels.items():
+        api.decide(identifier, label)
+    response = api.client.get(api.path + "/exclusions?collection_revision=1")
+    assert response.status_code == 200
+    match, blank = response.json()["items"]
+    assert match["similarity"] == 1 and match["match"]["document_id"] == "a"
+    assert match["shared_terms"] == ["orbit"]
+    assert blank["document_id"] == "blank" and blank["similarity"] is None
+    assert blank["match"] is None and not blank["shared_terms"]

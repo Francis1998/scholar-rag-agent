@@ -143,6 +143,11 @@ forwarded-host headers do not redefine the accepted origin. No built-in
 authentication or DNS-rebinding protection is implied. Original JSON API
 Origin behavior is unchanged; this is not a global security policy.
 
+The [exclusion recheck](docs/guides/SCREENING_RECHECK_GUIDE.md) adds no settings,
+credentials, dependencies or tables. The fixed limits are 100 members, 300 title
+characters and 4000 stored text characters per paper, five shared terms per pair,
+512 KiB for a complete JSON report and 1 MiB for the escaped browser page.
+
 The [human screening progress report](docs/guides/SCREENING_REPORT_GUIDE.md)
 adds no settings, tables, dependencies or providers. It consumes one complete
 512-KiB screening JSON snapshot for up to 100 members, and caps each requested

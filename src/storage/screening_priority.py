@@ -440,16 +440,13 @@ LIMIT :row_limit
 """
 
 
-def prioritize_screening(
+def read_priority_snapshot(
     screening: SQLitePaperScreening,
     collection_id: str,
     *,
     collection_revision: int,
-) -> ScreeningPriority:
-    """Read one snapshot of an exact collection revision and order its pending members.
-
-    Read-only: no decision, history, collection, corpus or event write occurs.
-    """
+) -> tuple[PaperCollection, ScreeningQueue, list[PriorityMember]]:
+    """Read decisions and bounded feature text together for either screening order."""
     options = _PriorityOptions(collection_id=collection_id, collection_revision=collection_revision)
     with screening.collections.resolved_collection(
         options.collection_id, expected_revision=options.collection_revision
@@ -490,13 +487,31 @@ def prioritize_screening(
         except DocumentCatalogError as exc:
             error = DocumentCatalogError()
             raise CollectionError(error.code, str(error), 409) from exc
-    result = build_priority(collection, queue, members)
+    return collection, queue, members
+
+
+def check_priority_size(result: BaseModel) -> None:
+    """Never truncate a screening order to fit the response budget."""
     if len(result.model_dump_json().encode("utf-8")) > MAX_PRIORITY_RESPONSE_BYTES:
         raise CollectionError(
             "screening_priority_too_large",
             "The complete ordering exceeds its UTF-8 byte limit; no partial ordering.",
             413,
         )
+
+
+def prioritize_screening(
+    screening: SQLitePaperScreening,
+    collection_id: str,
+    *,
+    collection_revision: int,
+) -> ScreeningPriority:
+    """Read one snapshot of an exact collection revision and order its pending members."""
+    snapshot = read_priority_snapshot(
+        screening, collection_id, collection_revision=collection_revision
+    )
+    result = build_priority(*snapshot)
+    check_priority_size(result)
     return result
 
 

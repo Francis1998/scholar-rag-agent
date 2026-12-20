@@ -1,4 +1,4 @@
-"""Read-only JSON ordering of papers still needing a human screening decision."""
+"""Read-only JSON orders for pending screening and second looks at exclusions."""
 
 import logging
 from collections.abc import Callable, Coroutine
@@ -15,6 +15,7 @@ from api.collections import COLLECTION_HEADERS, collection_errors
 from api.dependencies import AppContainer
 from storage.paper_collections import MAX_REVISION, CollectionId
 from storage.screening_priority import ScreeningPriority, prioritize_screening
+from storage.screening_recheck import ExclusionRecheck, recheck_exclusions
 
 logger = logging.getLogger(__name__)
 MAX_QUERY_BYTES = 16_384
@@ -80,12 +81,9 @@ class _PriorityRoute(APIRoute):
         return read
 
 
-router = APIRouter(route_class=_PriorityRoute, tags=["Human screening prioritization"])
-
-
-@router.get(
-    "/collections/{collection_id}/screening-priority",
-    response_model=ScreeningPriority,
+router = APIRouter(
+    route_class=_PriorityRoute,
+    tags=["Human screening prioritization"],
     responses={
         404: {"description": "Exact collection missing"},
         405: {"description": "Read with GET; nothing is recorded"},
@@ -95,6 +93,9 @@ router = APIRouter(route_class=_PriorityRoute, tags=["Human screening prioritiza
         503: {"description": "Existing collection or screening storage unavailable"},
     },
 )
+
+
+@router.get("/collections/{collection_id}/screening-priority", response_model=ScreeningPriority)
 def screening_priority(
     request: Request,
     response: Response,
@@ -109,6 +110,23 @@ def screening_priority(
     container: AppContainer = request.app.state.container
     with collection_errors():
         result = prioritize_screening(
+            container.paper_screening, collection_id, collection_revision=collection_revision
+        )
+    response.headers.update(COLLECTION_HEADERS)
+    return result
+
+
+@router.get("/collections/{collection_id}/screening-priority/exclusions")
+def screening_exclusions(
+    request: Request,
+    response: Response,
+    collection_id: CollectionId,
+    collection_revision: Annotated[int, Query(ge=1, le=MAX_REVISION)],
+) -> ExclusionRecheck:
+    """Recheck current exclusions by text overlap with inclusions; never change a decision."""
+    container: AppContainer = request.app.state.container
+    with collection_errors():
+        result = recheck_exclusions(
             container.paper_screening, collection_id, collection_revision=collection_revision
         )
     response.headers.update(COLLECTION_HEADERS)

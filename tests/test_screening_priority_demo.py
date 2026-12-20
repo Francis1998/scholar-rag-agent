@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 from scripts.create_screening_priority_gif import create_preview
 from scripts.demo_screening_priority import OUTPUT_NAMES, SIMULATION_SEEDS, run_demo
+from scripts.demo_screening_recheck import run_demo as run_recheck
 from scripts.screening_priority_fixtures import collection_order, synthetic_papers
 
 from storage.screening_priority import ScreeningPriority, simulate_screening
@@ -18,6 +19,30 @@ from storage.screening_priority import ScreeningPriority, simulate_screening
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
 GUIDE = ROOT / "docs/guides/SCREENING_PRIORITIZATION_GUIDE.md"
+
+
+def test_recheck_demo_reproduces_published_comparisons_and_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SCHOLAR_RAG_DEFAULT_MODEL", "unused-invalid-family")
+    output = tmp_path / "second-look"
+    transcript = run_recheck(output)
+    assert transcript == (ASSETS / "screening-recheck.txt").read_text()
+    assert "v1 exclude -> v2 unsure" in transcript
+    report = json.loads((output / "recheck.json").read_bytes())
+    assert [item["document_id"] for item in report["items"]] == ["timing", "clay"]
+    assert report["items"][0]["match"]["document_id"] == "transits"
+    gif = output / "screening-recheck.gif"
+    assert gif.read_bytes() == (ASSETS / gif.name).read_bytes()
+    with Image.open(gif) as animation:
+        assert animation.n_frames == 4
+        frames = set()
+        for index in range(animation.n_frames):
+            animation.seek(index)
+            frames.add(animation.convert("RGB").tobytes())
+        assert len(frames) == 4
+    with pytest.raises(FileExistsError):
+        run_recheck(output)
 
 
 def test_demo_measures_read_only_ordering_and_renders_four_frames(tmp_path: Path) -> None:

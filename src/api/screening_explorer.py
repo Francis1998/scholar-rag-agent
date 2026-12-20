@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Annotated, Self
 
 from fastapi import APIRouter, Request, Response
@@ -12,7 +12,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
 
-from api.collection_explorer import _ERRORS, _history_review
+from api.collection_explorer import _ERRORS, EXCLUSIONS_PATH, _history_review, _recheck_link
 from api.dependencies import AppContainer
 from api.explorer import (
     _WRITE_HEADERS,
@@ -55,6 +55,7 @@ from storage.screening_priority import (
     ScreeningPriority,
     prioritize_screening,
 )
+from storage.screening_recheck import ExclusionRecheck, recheck_exclusions
 from storage.source_context import ContextDocumentIdentity
 
 PATH = "/explore/screening"
@@ -236,7 +237,7 @@ class _ScreeningExplorerRoute(APIRoute):
     async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.methods is not None and scope["method"] not in self.methods:
             root_path = scope.get("root_path", "").rstrip("/")
-            if self.path == PRIORITY_PATH:
+            if self.path in (PRIORITY_PATH, EXCLUSIONS_PATH):
                 response = _priority_failure(405, "screening_priority_method", root_path)
                 response.headers["Allow"] = "GET"
             else:
@@ -276,6 +277,9 @@ def _fragments(
             },
         ),
         "Most likely relevant first: reopen the prioritized queue",
+    )
+    yield _recheck_link(
+        root_path, selection.collection_id, selection.collection_revision, selection.navigation()
     )
     yield _link(
         "screening-stopping",
@@ -630,6 +634,112 @@ def _priority_page(container: AppContainer, options: _PriorityOpen, root_path: s
     )
 
 
+def _exclusion_fragments(
+    result: ExclusionRecheck, options: _PriorityOpen, root_path: str
+) -> Iterator[str]:
+    navigation = options.navigation()
+    yield '<nav aria-label="Exclusion recheck">'
+    yield _collection_link(navigation, root_path)
+    yield _link(
+        "exclusions-json",
+        _url(
+            f"{root_path}/collections/{result.collection_id}/screening-priority/exclusions",
+            {"collection_revision": result.collection_revision},
+        ),
+        "Open current comparisons as JSON",
+    )
+    yield "</nav>"
+    yield _literal(result.collection_name, "collection-name")
+    yield _identity(result.collection_id, "collection-id")
+    yield (
+        f"<p>Collection revision {result.collection_revision}. "
+        f"Current exclusions: {result.counts.exclude}. Current inclusions: "
+        f"{result.counts.include} ({result.comparable_inclusions} with usable terms).</p>"
+        "<p>Only single-reviewer decisions appear here. Named reviewers' decisions stay "
+        "separate. Reopen this list after an edit.</p>"
+    )
+    if not result.items:
+        yield "<p>No current exclusions to recheck. Stale decisions need a fresh review.</p>"
+        return
+    if not result.comparable_inclusions:
+        yield "<p>No inclusion has usable terms. Exclusions remain in saved order.</p>"
+    else:
+        yield (
+            "<p>Strongest text overlap first. Similar wording does not show that an exclusion "
+            "was wrong. Check both papers against your review criteria.</p>"
+            "<details><summary>How comparisons work</summary>"
+            f"<p>TF-IDF cosine similarity uses the first {MAX_TITLE_CHARACTERS} title characters "
+            f"and {MAX_FEATURE_TEXT_CHARACTERS} stored text characters of current inclusions and "
+            "exclusions. Each match shows the included paper with the most overlap and its "
+            "strongest shared terms. Zero means no shared terms. A missing score means "
+            "there was no usable comparison.</p></details>"
+        )
+    yield "<h2>Excluded papers</h2>"
+    for rank, item in enumerate(result.items, 1):
+        yield f"<article><h3>Exclusion {rank} (decision revision {item.decision_revision})</h3>"
+        yield _literal(item.title, "member-title")
+        yield _truncation("Title", item.title_truncated, MAX_TITLE_CHARACTERS)
+        yield _identity(item.document_id, "document-id")
+        if item.match is not None and item.similarity is not None:
+            yield (
+                f"<p><strong>Closest inclusion</strong> (similarity {item.similarity:.6g}, "
+                f"decision revision {item.match.decision_revision})</p>"
+            )
+            yield _literal(item.match.title, "match-title")
+            yield _truncation("Title", item.match.title_truncated, MAX_TITLE_CHARACTERS)
+            yield _identity(item.match.document_id, "match-id")
+            yield _literal("Shared terms: " + ", ".join(item.shared_terms), "shared-terms")
+        elif item.similarity == 0:
+            yield "<p>Similarity 0. No terms in common with any current inclusion.</p>"
+        else:
+            yield "<p>Not scored. A comparison needs usable terms in both papers.</p>"
+        yield f'<nav aria-label="Exclusion {rank} actions">'
+        if item.match is not None:
+            yield _link(
+                f"read-inclusion-{rank}",
+                _url(
+                    root_path + "/explore/document",
+                    {"document_id": item.match.document_id, "collection_return": navigation},
+                ),
+                "Read included paper",
+            )
+        yield _link(
+            f"review-exclusion-{rank}",
+            _url(
+                root_path + PATH,
+                {
+                    "collection_id": result.collection_id,
+                    "collection_revision": result.collection_revision,
+                    "document_id": item.document_id,
+                    "collection_return": navigation,
+                },
+            ),
+            "Review exclusion and reason",
+        )
+        yield "</nav></article>"
+
+
+def _exclusions_page(
+    container: AppContainer, options: _PriorityOpen, root_path: str
+) -> HTMLResponse:
+    result = recheck_exclusions(
+        container.paper_screening,
+        options.collection_id,
+        collection_revision=options.collection_revision,
+    )
+    return _page(
+        "Recheck exclusions against included papers",
+        _exclusion_fragments(result, options, root_path),
+        prioritization=True,
+    )
+
+
+@router.get(EXCLUSIONS_PATH, response_class=HTMLResponse)
+async def explore_exclusions(request: Request) -> Response:
+    """Compare current exclusions to inclusions; only a separate human form can revise them."""
+    return await _read_priority(request, _exclusions_page)
+
+
 @router.get(
     PRIORITY_PATH,
     response_class=HTMLResponse,
@@ -644,6 +754,12 @@ def _priority_page(container: AppContainer, options: _PriorityOpen, root_path: s
 )
 async def explore_screening_priority(request: Request) -> Response:
     """Opt-in most-likely-relevant-first queue; read-only, never a decision or suggestion."""
+    return await _read_priority(request, _priority_page)
+
+
+async def _read_priority(
+    request: Request, render: Callable[[AppContainer, _PriorityOpen, str], HTMLResponse]
+) -> Response:
     root_path = request.scope.get("root_path", "").rstrip("/")
     try:
         raw_query = request.scope.get("query_string", b"")
@@ -653,7 +769,7 @@ async def explore_screening_priority(request: Request) -> Response:
             raise ValueError("GET cannot accept a body.")
         options = _PriorityOpen.model_validate(parse_fields(raw_query, max_fields=3))
         container: AppContainer = request.app.state.container
-        return await run_in_threadpool(_priority_page, container, options, root_path)
+        return await run_in_threadpool(render, container, options, root_path)
     except CollectionError as exc:
         return _priority_failure(exc.status_code, exc.code, root_path)
     except sqlite3.Error:

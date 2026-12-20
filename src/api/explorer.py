@@ -365,12 +365,12 @@ _STOPPING_FOOTER = (
 )
 _PRIORITY_FOOTER = (
     "</main><footer><h2>An ordering, never a decision</h2>"
-    "<p>This GET page reads one snapshot and orders papers that still need a human decision. "
+    "<p>This GET page orders papers from one snapshot. "
     "It never records, changes or suggests include, exclude or unsure, and never changes "
     "membership, retrieval selection, the default collection order or decision history. "
-    "Scores come from a local TF-IDF and Naive Bayes model trained only on current include "
-    "and exclude decisions; they are uncalibrated, not recall estimates or scientific "
-    "judgments. A high rank can create automation bias: screen every paper yourself.</p>"
+    "The pending queue uses TF-IDF and Naive Bayes. The exclusion recheck compares text "
+    "with current inclusions. Neither score measures recall or scientific quality. "
+    "A high rank can create automation bias: screen every paper yourself.</p>"
     "<p>No network, model download, retrieval, generation, cache or event write occurs. "
     "Normal startup still initializes stores and loads indexes. Top terms are normalized "
     "words from stored titles and text prefixes and can reveal fragments of paper text.</p>"
@@ -547,7 +547,7 @@ def _page(
         footer = _RETRIEVAL_FOOTER
     if prioritization:
         subject = "SCREENING PRIORITIZATION"
-        description = "Order papers that still need your decision; the order never decides."
+        description = "Choose what to read next. Only you can change a decision."
         footer = _PRIORITY_FOOTER
     if stopping:
         subject = "SCREENING STOPPING RULES"
