@@ -329,7 +329,7 @@ def detect_format(text: str, file_name: str) -> ReferenceFormat:
 
 
 _Mapping = tuple[tuple[str, tuple[str, ...], bool], ...]
-# (field, source tags in priority order, use only the first tag that has values)
+# (field, source tags in priority order, use only the first tag with non-empty values)
 _RIS_MAP: _Mapping = (
     ("title", ("TI", "T1", "CT", "BT"), True),
     ("abstract", ("AB", "N2"), True),
@@ -366,7 +366,7 @@ def _map_tags(raw: _Raw, tags: dict[str, list[str]], mapping: _Mapping) -> None:
             values = tags.get(tag, [])
             for value in values:
                 raw.add(name, value)
-            if values and first_only:
+            if first_only and name in raw.fields:
                 break
 
 

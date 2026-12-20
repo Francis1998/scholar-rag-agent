@@ -131,8 +131,8 @@ endings and a UTF-8 BOM are handled. Header lines before the first `TY` are igno
 
 | Paper field | RIS tags (priority order) | Notes |
 | --- | --- | --- |
-| Title | `TI`, `T1`, `CT`, `BT` | Only the first tag present is used, so a chapter's `T1` wins over its book title `BT` |
-| Abstract | `AB`, `N2` | Repeated `AB` lines become paragraphs |
+| Title | `TI`, `T1`, `CT`, `BT` | If `TI` is blank, a chapter's `T1` still wins over its book title `BT` |
+| Abstract | `AB`, `N2` | Repeated `AB` lines become paragraphs. `N2` is used only if all `AB` values are blank or absent |
 | Authors | `AU`, `A1` | Repeated tags keep their order; exact repeats are dropped |
 | Year | `PY`, `Y1`, `DA` | First standalone four-digit year (`2021/03/14/` gives 2021) |
 | DOI | `DO`, `DI` | Normalized (see [Duplicate detection rules](#duplicate-detection-rules)) |
@@ -159,7 +159,7 @@ six-space lines continue a value. Blank lines or a new `PMID` separate records.
 | PMID | `PMID` | |
 | Title | `TI`, `BTI` | Continuation lines are joined |
 | Abstract | `AB` | |
-| Authors | `FAU` (full names), else `AU`, else `CN` | |
+| Authors | `FAU` (full names), else `AU`, else `CN` | Use all names from the first tag with a non-empty value. Blank `FAU` lines alone do not suppress `AU` |
 | Year | `DP`, `DEP`, `DA` | `2021 Mar 14` gives 2021 |
 | DOI | `LID` or `AID` ending in `[doi]` | `[pii]` values are kept only as provenance |
 | Journal | `JT`, `TA` | |
