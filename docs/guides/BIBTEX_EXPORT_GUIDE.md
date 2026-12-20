@@ -13,12 +13,45 @@ and dated current-model guidance, see [Provider models](PROVIDER_MODELS_GUIDE.md
 
 ## Usage
 
+For a ranked list of `SearchResult` objects:
+
 ```python
 from retrieval.bibtex_export import BibTeXExporter
 
 exporter = BibTeXExporter()
 bib = exporter.export_results(ranked_hits)
 # or: exporter.export_documents(docs) / exporter.export_chunks(chunks)
+```
+
+To reproduce the demo's second entry without running a search, pass a single
+`Document`. Use explicit separators between authors so the commas within
+`Family, Given` names stay intact:
+
+```python
+from retrieval.bibtex_export import BibTeXExporter
+from retrieval.models import Document
+
+paper = Document(
+    document_id="p2",
+    title="Deep learning",
+    text="",
+    source="demo",
+    metadata={
+        "authors": "LeCun, Yann; Bengio, Yoshua | Hinton, Geoffrey",
+        "year": "2015",
+        "journal": "Nature",
+    },
+)
+print(BibTeXExporter().export_document(paper))
+```
+
+```bibtex
+@article{p2,
+  title = {Deep learning},
+  author = {LeCun, Yann and Bengio, Yoshua and Hinton, Geoffrey},
+  year = {2015},
+  journal = {Nature}
+}
 ```
 
 ## Identity, ordering, and citation keys
@@ -117,11 +150,26 @@ and prints captured text literally. It does not turn LaTeX math, HTML tags, or
 other markup in metadata into formatting. No DOI, author, publication status, or
 scientific claim is verified.
 
-Author strings that already contain `" and "` (case-insensitively) are kept as
-written. When a semicolon or pipe is present, only semicolons and pipes separate
-names, so the bioRxiv/medRxiv form `Doe, J.; Smith, A.` exports as
-`Doe, J. and Smith, A.` (two authors in BibTeX's `Family, Given` form).
-Otherwise commas separate names (`Ada Lovelace, Alan Turing`), except that a
-list whose every second part is only initials keeps `Family, Initials` pairs
-together: `Lee, B.` is one author. A comma-only `Family, Given` name with a full
-given name, such as `Lovelace, Ada`, is still read as two names.
+### How author names are separated
+
+The exporter reads `authors`, falling back to `author` if `authors` is blank
+or missing. It splits on `;` and `|`, then on `and` surrounded by whitespace
+(case-insensitive). You can mix these separators. The exporter joins the
+resulting names with BibTeX's lowercase `and`.
+
+Within each segment, the exporter trims whitespace and trailing commas (so
+`Ada Lovelace, Alan Turing, and Grace Hopper` gives three authors). It skips
+comma splitting if the segment contains `{`, `}` or `=`. Otherwise it considers
+the nonempty comma-separated parts in this order:
+
+1. If the parts form pairs and every second part consists of initials, keep
+   each pair together: `Doe, J.-P., Smith, A. B.` becomes
+   `Doe, J.-P. and Smith, A. B.`. Initials must be single uppercase letters
+   separated by periods, hyphens or whitespace (`A.B.` qualifies, `AB` does not).
+2. With exactly two parts and a one-word first part, keep one `Family, Given`
+   name: `Lovelace, Ada` and `Turing, Alan M.` each describe one person.
+3. If every part has at least two words, treat each as a separate name:
+   `Ada Lovelace, Alan Turing` becomes `Ada Lovelace and Alan Turing`.
+4. Otherwise, leave the segment intact. `Vaswani, Shazeer, Parmar` is ambiguous
+   and does **not** produce three authors. Write `Vaswani; Shazeer; Parmar`
+   if you mean three surnames.
