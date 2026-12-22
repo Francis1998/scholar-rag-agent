@@ -109,10 +109,33 @@ def test_demo_compares_both_retrievers_deterministically(tmp_path: Path) -> None
     assert first.returncode == second.returncode == 0
     assert first.stdout == second.stdout
     report = json.loads(first.stdout)
+    assert "recall_gate" not in report
     assert report["case_count"] >= 3
     assert report["chunk_count"] > report["case_count"]
     assert [item["name"] for item in report["retrievers"]] == ["bm25", "hybrid"]
     assert all(len(item["cases"]) == report["case_count"] for item in report["retrievers"])
+
+
+def test_paired_recall_gate_preserves_failed_report_and_allows_ties(tmp_path: Path) -> None:
+    output = tmp_path / "paired.json"
+    args = ("--demo", "--guard-recall", "bm25", "hybrid")
+    failed = _run(tmp_path, *args, "--k", "1", "--output", str(output))
+    assert failed.returncode == 1, failed.stderr
+    assert output.read_text(encoding="utf-8") == failed.stdout
+    report = json.loads(failed.stdout)
+    assert not report["passed"]
+    assert report["recall_gate"] == {
+        "baseline": "bm25",
+        "candidate": "hybrid",
+        "lost_case_ids": ["images"],
+        "gained_case_ids": [],
+        "passed": False,
+    }
+    assert "images" in failed.stderr
+    assert "convolution image segmentation" not in failed.stderr + failed.stdout
+    tied = _run(tmp_path, *args, "--k", "2")
+    assert tied.returncode == 0, tied.stderr
+    assert json.loads(tied.stdout)["recall_gate"]["lost_case_ids"] == []
 
 
 @pytest.mark.parametrize(
@@ -180,6 +203,10 @@ def test_output_refuses_to_overwrite_input_or_an_existing_report(tmp_path: Path)
         ("--demo", "--min-recall", "nan"),
         ("--demo", "--min-hit-rate", "inf"),
         ("--demo", "--retriever", "live"),
+        ("--guard-recall", "bm25", "hybrid"),
+        ("--demo", "--guard-recall", "bm25", "bm25"),
+        ("--demo", "--guard-recall", "bm25", "unknown"),
+        ("--demo", "--retriever", "hybrid", "--guard-recall", "bm25", "hybrid"),
         ("--k", "2"),
         ("--output", "report.json"),
     ],

@@ -113,6 +113,7 @@ independently. Split development and held-out judgments for a meaningful gate.
 | `--k INTEGER` | Default 5; strict range 1-100 |
 | `--min-hit-rate NUMBER` | Optional finite minimum mean hit@k, between 0 and 1 |
 | `--min-recall NUMBER` | Optional finite minimum mean recall@k, between 0 and 1 |
+| `--guard-recall BASELINE CANDIDATE` | [Fail on any per-case recall loss](PAIRED_RECALL_GUIDE.md), e.g. `--guard-recall bm25 hybrid`; requires both retrievers |
 | `--output PATH` | Also save the complete JSON to a **new** UTF-8 file |
 
 Thresholds are inclusive and compare unrounded means. **Every** selected
@@ -125,10 +126,10 @@ already exist. Diagnostic messages go to stderr, not into JSON.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Evaluation completed and all requested thresholds passed |
-| 1 | A requested quality threshold failed; inspect the complete JSON report |
+| 1 | A mean threshold or the paired recall gate failed; inspect the complete JSON report |
 | 2 | Invalid arguments/dataset or an output-file error; no successful report |
 
-Without thresholds, `passed: true` means the evaluation completed, **not** that
+Without thresholds or a paired gate, `passed: true` means the evaluation completed, **not** that
 retrieval quality is acceptable. Unexpected internal retrieval errors propagate
 as process failures, not empty or fabricated success reports.
 

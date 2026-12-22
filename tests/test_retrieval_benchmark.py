@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from evaluation.benchmark import (
+    BenchmarkCase,
     BenchmarkDataset,
     BenchmarkOptions,
     dataset_fingerprint,
@@ -103,6 +104,57 @@ async def test_identical_queries_reuse_rankings_but_keep_distinct_labels() -> No
     assert [case.hit_at_k for case in report.retrievers[0].cases] == [1.0, 0.0]
 
 
+@pytest.mark.parametrize("gains", [1, 2])
+async def test_paired_gate_catches_losses_despite_equal_or_better_mean(gains: int) -> None:
+    dataset = load_demo_dataset()
+    for i in range(gains):
+        dataset.cases.append(
+            BenchmarkCase(
+                case_id=f"check-{i}", query="checks evidence", relevant_chunk_ids=["review"]
+            )
+        )
+    report = await run_benchmark(
+        dataset,
+        BenchmarkOptions(k=1, min_recall_at_k=0.5, guard_recall=("bm25", "hybrid")),
+    )
+    baseline, candidate = report.retrievers
+    assert baseline.passed and candidate.passed
+    assert candidate.mean_recall_at_k >= baseline.mean_recall_at_k
+    assert (candidate.mean_recall_at_k == baseline.mean_recall_at_k) == (gains == 1)
+    assert not report.passed
+    gate = report.recall_gate
+    assert gate is not None and not gate.passed
+    assert gate.lost_case_ids == ["images"]
+    assert gate.gained_case_ids == [f"check-{i}" for i in range(gains)]
+    assert "checks evidence" not in report.model_dump_json()
+    candidate.cases.reverse()
+    assert report.compare_recall("bm25", "hybrid") == gate
+
+
+async def test_paired_gate_detects_partial_recall_loss_and_rejects_unpaired_cases() -> None:
+    report = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
+    assert "recall_gate" not in report.model_dump()
+    baseline, candidate = report.retrievers
+    baseline.cases[0].recall_at_k = 1.0
+    assert baseline.cases[0].hit_at_k == candidate.cases[0].hit_at_k == 1
+    assert report.compare_recall("bm25", "hybrid").lost_case_ids == ["fusion"]
+    assert report.compare_recall("hybrid", "bm25").passed
+    with pytest.raises(ValueError, match="distinct"):
+        report.compare_recall("bm25", "bm25")
+    candidate.cases[0].case_id = "other"
+    with pytest.raises(ValueError, match="case IDs"):
+        report.compare_recall("bm25", "hybrid")
+
+
+async def test_passing_pair_cannot_override_a_failed_mean_gate() -> None:
+    report = await run_benchmark(
+        load_demo_dataset(),
+        BenchmarkOptions(k=1, guard_recall=("hybrid", "bm25"), min_recall_at_k=0.8),
+    )
+    assert report.recall_gate is not None and report.recall_gate.passed
+    assert not report.passed
+
+
 async def test_snapshots_inputs_before_await_and_isolates_repeated_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -145,7 +197,9 @@ async def test_no_http_clients_even_with_provider_environment(
     monkeypatch.setenv("SCHOLAR_RAG_MAX_HOPS", "invalid-but-irrelevant")
     monkeypatch.setattr(httpx.Client, "__init__", forbid_client)
     monkeypatch.setattr(httpx.AsyncClient, "__init__", forbid_client)
-    report = await run_benchmark(load_demo_dataset())
+    report = await run_benchmark(
+        load_demo_dataset(), BenchmarkOptions(guard_recall=("bm25", "hybrid"))
+    )
     assert report.passed
 
 
@@ -171,6 +225,9 @@ async def test_retrieval_errors_propagate_without_success_fallback(
         {"retrievers": ()},
         {"retrievers": ("bm25", "bm25")},
         {"retrievers": ("unknown",)},
+        {"guard_recall": ("bm25", "bm25")},
+        {"guard_recall": ("bm25", "unknown")},
+        {"guard_recall": ("bm25", "hybrid"), "retrievers": ("bm25",)},
         {"min_hit_at_k": float("nan")},
         {"min_recall_at_k": float("inf")},
         {"min_recall_at_k": True},
