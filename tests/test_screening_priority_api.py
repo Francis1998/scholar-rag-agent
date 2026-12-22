@@ -21,7 +21,7 @@ from api.application import create_app
 from api.dependencies import AppContainer
 from retrieval.models import Document
 from storage.paper_collections import MAX_REVISION, CollectionError, PaperCollection
-from storage.paper_screening import ScreeningSubmission
+from storage.paper_screening import ScreeningHistory, ScreeningSubmission
 from storage.screening_priority import ScreeningPriority, prioritize_screening
 
 PAPERS = (
@@ -432,25 +432,31 @@ def test_recheck_distinguishes_unscorable_from_zero_without_changing_history(
             )
             assert response.status_code == 200, response.text
 
-    before = api.database.read_bytes()
-    history_before = tuple(
-        api.container.paper_screening.list_history(
-            collection.collection_id,
-            document_id,
-            collection_revision=collection.revision,
+    def histories() -> tuple[ScreeningHistory, ...]:
+        return tuple(
+            api.container.paper_screening.list_history(
+                collection.collection_id,
+                document_id,
+                collection_revision=collection.revision,
+            )
+            for collection in collections
+            for document_id in collection.document_ids
         )
-        for collection in collections
-        for document_id in collection.document_ids
-    )
-    reports = tuple(
-        api.client.get(
+
+    before = api.database.read_bytes()
+    history_before = histories()
+    reports = []
+    for collection in collections:
+        response = api.client.get(
             f"/collections/{collection.collection_id}/screening-priority/exclusions",
             params={"collection_revision": collection.revision},
         )
-        for collection in collections
-    )
-    assert all(response.status_code == 200 for response in reports)
-    unscorable, zero_overlap = (response.json() for response in reports)
+        assert response.status_code == 200, response.text
+        assert api.database.read_bytes() == before
+        assert histories() == history_before
+        reports.append(response.json())
+
+    unscorable, zero_overlap = reports
     assert unscorable["comparable_inclusions"] == 0
     assert unscorable["items"][0]["similarity"] is None
     assert unscorable["items"][0]["match"] is None
@@ -459,13 +465,3 @@ def test_recheck_distinguishes_unscorable_from_zero_without_changing_history(
     assert zero_overlap["items"][0]["similarity"] == 0
     assert zero_overlap["items"][0]["match"] is None
     assert zero_overlap["items"][0]["shared_terms"] == []
-    assert api.database.read_bytes() == before
-    assert history_before == tuple(
-        api.container.paper_screening.list_history(
-            collection.collection_id,
-            document_id,
-            collection_revision=collection.revision,
-        )
-        for collection in collections
-        for document_id in collection.document_ids
-    )
