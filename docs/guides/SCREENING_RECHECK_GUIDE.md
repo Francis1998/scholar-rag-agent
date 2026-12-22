@@ -40,6 +40,35 @@ the list leaves the database unchanged. Only an explicit submission by the
 simulated reviewer moves `timing` from `exclude` to `unsure` at decision
 revision 2. The earlier opinion is retained.
 
+## Offline drill: no comparable inclusion versus zero overlap
+
+Run the API regression case against temporary SQLite collections; it needs no
+server, provider key, network, or existing user database:
+
+```bash
+uv run pytest -q tests/test_screening_priority_api.py -k unscorable_from_zero
+```
+
+The fixture compares an exclusion titled `Quasar` first with an inclusion
+titled `The` (no usable terms), then with an inclusion titled `Orbit` (usable
+terms, but none in common). The report distinguishes these cases:
+
+No usable inclusion:
+
+```json
+{"comparable_inclusions": 0, "items": [{"document_id": "unmatched-exclusion", "similarity": null, "match": null, "shared_terms": []}]}
+```
+
+Usable inclusion with no shared terms:
+
+```json
+{"comparable_inclusions": 1, "items": [{"document_id": "unmatched-exclusion", "similarity": 0, "match": null, "shared_terms": []}]}
+```
+
+The test also confirms that reading either report leaves the SQLite bytes and
+both collections' saved decision histories unchanged. `null` means no
+comparison was possible; `0` means a comparison ran and found no shared terms.
+
 ## Use a saved collection
 
 1. Start the [local app](../../QUICKSTART.md) with `uv run --no-sync scholar-rag-api`.

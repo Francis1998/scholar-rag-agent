@@ -381,3 +381,91 @@ def test_recheck_ties_and_empty_text_do_not_invent_matches(api: PriorityAPI) -> 
     assert match["shared_terms"] == ["orbit"]
     assert blank["document_id"] == "blank" and blank["similarity"] is None
     assert blank["match"] is None and not blank["shared_terms"]
+
+
+def test_recheck_distinguishes_unscorable_from_zero_without_changing_history(
+    api: PriorityAPI,
+) -> None:
+    api.container.document_store.add_documents(
+        [
+            Document(
+                document_id=identifier,
+                title=title,
+                text="",
+                source="synthetic:recheck-edge",
+            )
+            for identifier, title in (
+                ("unusable-include", "The"),
+                ("usable-include", "Orbit"),
+                ("unmatched-exclusion", "Quasar"),
+            )
+        ],
+        [],
+    )
+    collections = (
+        api.container.paper_collections.create(
+            name="No usable inclusions",
+            document_ids=("unusable-include", "unmatched-exclusion"),
+        ),
+        api.container.paper_collections.create(
+            name="Usable but no overlap",
+            document_ids=("usable-include", "unmatched-exclusion"),
+        ),
+    )
+    decisions = (
+        ("unusable-include", "include"),
+        ("usable-include", "include"),
+        ("unmatched-exclusion", "exclude"),
+    )
+    for collection in collections:
+        for document_id, decision in decisions:
+            if document_id not in collection.document_ids:
+                continue
+            response = api.client.put(
+                f"/collections/{collection.collection_id}/screening/{document_id}",
+                json={
+                    "collection_revision": collection.revision,
+                    "expected_decision_revision": 0,
+                    "decision": decision,
+                    "reason": "Synthetic human decision for an API regression test.",
+                },
+            )
+            assert response.status_code == 200, response.text
+
+    before = api.database.read_bytes()
+    history_before = tuple(
+        api.container.paper_screening.list_history(
+            collection.collection_id,
+            document_id,
+            collection_revision=collection.revision,
+        )
+        for collection in collections
+        for document_id in collection.document_ids
+    )
+    reports = tuple(
+        api.client.get(
+            f"/collections/{collection.collection_id}/screening-priority/exclusions",
+            params={"collection_revision": collection.revision},
+        )
+        for collection in collections
+    )
+    assert all(response.status_code == 200 for response in reports)
+    unscorable, zero_overlap = (response.json() for response in reports)
+    assert unscorable["comparable_inclusions"] == 0
+    assert unscorable["items"][0]["similarity"] is None
+    assert unscorable["items"][0]["match"] is None
+    assert unscorable["items"][0]["shared_terms"] == []
+    assert zero_overlap["comparable_inclusions"] == 1
+    assert zero_overlap["items"][0]["similarity"] == 0
+    assert zero_overlap["items"][0]["match"] is None
+    assert zero_overlap["items"][0]["shared_terms"] == []
+    assert api.database.read_bytes() == before
+    assert history_before == tuple(
+        api.container.paper_screening.list_history(
+            collection.collection_id,
+            document_id,
+            collection_revision=collection.revision,
+        )
+        for collection in collections
+        for document_id in collection.document_ids
+    )
