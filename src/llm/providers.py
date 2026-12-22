@@ -331,8 +331,11 @@ class AnthropicAdapter(HTTPProviderAdapter):
                 }
             ],
         }
-        # Without tools, between_tools yields text only; Sonnet 5.5 rejects disabled.
-        if self._model == "claude-sonnet-5-5":
+        if self._model == "claude-sonnet-5-6":
+            # Thinking shares the answer cap; 5.6 rejects both disabled and between_tools.
+            payload["thinking"] = {"type": "adaptive"}
+            payload["output_config"] = {"effort": "low"}
+        elif self._model == "claude-sonnet-5-5":
             payload["thinking"] = {"type": "between_tools"}
             payload["output_config"] = {"effort": "medium"}
         elif self._model == "claude-sonnet-5":

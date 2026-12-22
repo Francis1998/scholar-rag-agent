@@ -209,7 +209,7 @@ calls or current-corpus enrichment. Its fixed source/read limits and exact
 | Environment variable | `Settings` field | Default API model ID |
 | --- | --- | --- |
 | `SCHOLAR_RAG_OPENAI_MODEL` | `openai_model` | `gpt-6.3-astra` |
-| `SCHOLAR_RAG_ANTHROPIC_MODEL` | `anthropic_model` | `claude-sonnet-5-5` |
+| `SCHOLAR_RAG_ANTHROPIC_MODEL` | `anthropic_model` | `claude-sonnet-5-6` |
 | `SCHOLAR_RAG_GEMINI_MODEL` | `gemini_model` | `gemini-3.8-flash` |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi_model` | `kimi-k3.1-pro` |
 
@@ -245,7 +245,7 @@ for the **2026-11-19 America/Los_Angeles** four-provider catalog review, the
 **2026-12-06** lifecycle recheck and
 [verified lineup](guides/PROVIDER_MODELS_GUIDE.md#model-lineup-verified-2026-12-06),
 the separate **2026-10-24 America/Los_Angeles** Kimi K3.1 migration-contract check,
-the separately dated **2026-10-01 America/Los_Angeles** Anthropic migration-contract check,
+the **2026-12-22 America/Los_Angeles** Sonnet 5.6 migration check,
 and model-specific limitations.
 OpenAI's `gpt-6.3-astra` (verified 2026-12-13) replaces `gpt-6.2-astra` (and `gpt-6-astra`) as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra` restores the previous, still-available model.
 Google's current Gemini 4 lineup is `gemini-4-carbon`, the new `gemini-4-neon`
@@ -263,8 +263,8 @@ requires Responses, which this adapter does not implement. GPT-6.2 also rejects
 reasoning effort `none`; this adapter sends no effort, sampling, or logprob field.
 Terra's supported reasoning efforts are provider capabilities, not new configuration controls.
 Selecting Terra adds no vision, computer use, or reasoning-state replay.
-Except for the OpenAI default, all selected defaults, including `kimi-k3.1-pro`,
-endpoints, routing, and budgets remain unchanged by this catalog recheck.
+The December OpenAI and Anthropic updates leave `gemini-3.8-flash` and
+`kimi-k3.1-pro`, endpoints, routing, and budgets unchanged.
 
 Selecting a Gemini 4 model (Carbon, Neon, or Hydrogen, or the deprecated Argon ID)
 does not implement its long-decode loop or background execution, and sends no
@@ -284,31 +284,31 @@ See [the comparison guide](guides/RETRIEVAL_COMPARISON_GUIDE.md).
 
 ### Anthropic bounded text and rollback
 
-The selected latest public Sonnet, `claude-sonnet-5-5`, uses
-`thinking: {"type": "between_tools"}` with explicit `output_config.effort="medium"`.
-This stateless adapter sends no tools, so that setting produces text-only output
-without up-front thinking or beta headers. Sonnet 5.5 rejects the older
-`thinking.type="disabled"` setting.
+The default `claude-sonnet-5-6` uses `thinking: {"type": "adaptive"}` with
+`output_config.effort="low"` instead of the model's default `medium`.
+[Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
+rejects both `between_tools` and `disabled`. Low effort reduces thinking but
+does not switch it off.
 
 The output cap remains `max_tokens=1024` per attempt; no token-budget or effort
-environment setting is added. Longer answers can still be explicitly truncated
-and fail rather than trigger a larger-budget call or automatic continuation.
-The catalog's generally recommended Opus 5.5 and demanding-work Fable 5.2 (superseding Fable 5.1)
-use always-on thinking, which can exhaust this total budget before final answer
-text; Fable 5.2 defaults to `high` effort.
+environment setting is added. Thinking can exhaust this budget before final
+answer text. Truncated responses fail rather than trigger a larger-budget call
+or automatic continuation.
 
 To restore the previous Sonnet contract:
 
 ```bash
-export SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5
+export SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5
 ```
 
 Restart the application after changing settings. That exact ID retains
+`between_tools` with `medium` effort, avoiding up-front thinking because the
+adapter sends no tools. The older `claude-sonnet-5` retains
 `thinking: {"type": "disabled"}` without an effort override. All other older,
 custom, Opus, or Fable IDs, including `claude-fable-5-2`, receive neither
 Sonnet-specific control.
 To return to the new default, remove overrides from both the environment and
-`.env`, or explicitly set `claude-sonnet-5-5`; explicit `Settings(...)` arguments
+`.env`, or explicitly set `claude-sonnet-5-6`; explicit `Settings(...)` arguments
 still take precedence. Neither these settings nor offline contract tests check
 account access, live answer quality, or whether the budget suits your workload.
 

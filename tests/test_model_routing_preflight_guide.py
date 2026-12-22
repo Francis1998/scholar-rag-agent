@@ -112,7 +112,7 @@ def test_matrix_example_reports_every_real_route_and_requested_model(
         for label, expected in EXPECTED_ROUTES.items()
     }
     models = {
-        "anthropic": "claude-sonnet-5-5",
+        "anthropic": "claude-sonnet-5-6",
         "gemini": "gemini-3.8-flash",
         "kimi": "kimi-k3.1-pro",
         "openai": "gpt-6.3-astra",

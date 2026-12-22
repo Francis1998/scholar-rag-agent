@@ -211,6 +211,7 @@ LINEUP_FACTS = {
     "gpt-6.2-sol": ("**New 2026-11-17.**", "supersedes `gpt-6.1-sol`", "$2 / $10"),
     "gpt-6-astra": ("superseded by `gpt-6.2-astra`, still available", "$10 / $50"),
     "gpt-6.1-sol": ("superseded by `gpt-6.2-sol`, still available", "$2 / $10"),
+    "claude-sonnet-5-6": ("**Verified 2026-12-22.**", "adaptive", "$2 / $10"),
     "gemini-4-neon": ("**New 2026-11-18.**", "paid tier only", "`high` (default)", "$3 / $15"),
     "gemini-4-carbon": ("serves every request for the deprecated `gemini-4-argon`", "$4 / $20"),
     "gemini-4-argon": (

@@ -175,7 +175,7 @@ Expected provider matrix, in enum order:
 | only Kimi keyed; default Anthropic missing | fake | fake | kimi | fake |
 | no keys; default OpenAI | fake | fake | fake | fake |
 
-The requested IDs in the all-keyed case are `claude-sonnet-5-5`,
+The requested IDs in the all-keyed case are `claude-sonnet-5-6`,
 `gemini-3.8-flash`, `kimi-k3.1-pro`, and `gpt-6.3-astra`.
 An empty or `None` key is absent; the builder checks truthiness, not credential
 validity. A nonempty placeholder (even whitespace) is not authentication.
@@ -393,7 +393,7 @@ review below provides historical catalog context, not live inference:
 | [OpenAI model catalog](https://developers.openai.com/api/docs/models.md) | GPT-6.2 Astra was the November default, before GPT-6.3 Astra. Sol, Terra, and Luna have different documented positioning, not measured tradeoffs here. |
 | [Using GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) | Text Chat Completions is supported; tools require Responses, and reasoning effort `none` is rejected. The adapter sends no effort, so no effort setting exists to misconfigure. |
 | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra.md) | Text Chat Completions is supported; tools require Responses. Its reasoning-effort options do not create an effort setting in this repository. |
-| [Anthropic model overview](https://platform.claude.com/docs/en/models/overview) | Generally recommends Opus 5.5 and lists Fable 5.2 (new), Sonnet 5.5, and Haiku 5.5; this repository still selects Sonnet 5.5. |
+| [Anthropic model overview](https://platform.claude.com/docs/en/models/overview) | The November default was Sonnet 5.5. As of 2026-12-22 the adapter selects Sonnet 5.6 with [adaptive thinking and low effort](PROVIDER_MODELS_GUIDE.md#anthropic). |
 | [Gemini models](https://aistudio.google.com/docs/models) | Lists Gemini 4 Carbon, the new paid-tier [Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon), and Hydrogen; [Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) is Google's recommended upgrade from 3.8 Flash, but the existing SPEED choice remains Gemini 3.8 Flash, not an automatic upgrade. Argon is [deprecated](https://aistudio.google.com/docs/deprecations) since 2026-12-01 (rechecked 2026-12-06) and served by Carbon from 2026-12-15. |
 | [Kimi quickstart](https://platform.kimi.ai/docs/get-your-api-key.md) | Recommends K3.1 Pro and describes a high-speed variant; the variant is not an automatic fallback. |
 

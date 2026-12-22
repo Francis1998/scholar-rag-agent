@@ -4,18 +4,18 @@
 in its [JSON export](EVIDENCE_HANDOFF_GUIDE.md). The requested model ID is not
 a resolved backend version. Today's defaults cannot identify a past run.
 
-**Model names checked 2026-12-19 America/Los_Angeles.** The
+**Model names checked 2026-12-22 America/Los_Angeles.** The
 [OpenAI catalog](https://developers.openai.com/api/docs/models) lists
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra),
 the repository's OpenAI default since the 2026-12-13 update.
-[Claude Opus 5.5 and Fable 5.2](https://platform.claude.com/docs/en/models/overview)
-and [Gemini 4 Carbon and Neon](https://ai.google.dev/gemini-api/docs/models)
-are catalog choices, not replacements for the selected Sonnet 5.5 and Gemini
-3.8 Flash adapters. [Kimi K3.1 Pro](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart.md)
+[Claude Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)
+replaces Sonnet 5.5 for Anthropic. Its [request settings](#anthropic) differ
+even for text-only requests. [Gemini 4 Carbon and Neon](https://aistudio.google.com/docs/models)
+are alternatives to the selected Gemini 3.8 Flash.
+[Kimi K3.1 Pro](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart.md)
 remains the Moonshot default. See [selected defaults](#selected-defaults) and
 the [router](../../src/llm/router.py): `/query` prefers configured Anthropic
-for reasoning, not necessarily OpenAI. This name check does not update past
-prices or contract checks and involved no inference.
+for reasoning, not necessarily OpenAI. These checks involved no live inference.
 
 ## Catalog history
 
@@ -55,7 +55,7 @@ At the November review, OpenAI positioned `gpt-6.2-astra` as its flagship
 and `gpt-6.2-sol` as its everyday model. GPT-6.3 Astra has since superseded
 GPT-6.2 Astra. The [lineup](#model-lineup-verified-2026-12-06) retains the
 earlier IDs for interpreting saved results and explicit overrides.
-Anthropic generally recommends `claude-opus-5-5` and lists
+In November, Anthropic generally recommended `claude-opus-5-5` and listed
 **`claude-fable-5-2`** (released 2026-11-09; supersedes `claude-fable-5-1`) for
 demanding reasoning and long-horizon agentic work, alongside `claude-sonnet-5-5`
 and `claude-haiku-5-5`. Google's current Gemini 4 family is **Gemini 4 Carbon
@@ -74,8 +74,8 @@ the December 13 update moved it again to `gpt-6.3-astra`. Neither changed
 endpoints, routing, budgets or the other selections (`claude-sonnet-5-5`,
 `gemini-3.8-flash` for the SPEED route, and `kimi-k3.1-pro`). The
 [defaults decision](#defaults-decision-for-the-2026-11-19-lineup) explains each role.
-Anthropic's general Opus 5.5 recommendation and its Fable 5.2 model
-do not replace this repository's selected Sonnet 5.5 text-adapter default.
+The December 22 update changed only Anthropic's default and its
+[model-specific request settings](#anthropic).
 Other catalog alternatives, including GPT-6.2 Sol and Gemini 4 Neon, are opt-in
 overrides; their offline payload pins are not live compatibility tests.
 In particular, Gemini 4 long-decode and latency recommendations
@@ -95,7 +95,7 @@ the existing `model` + `messages` request. The separate Anthropic Sonnet 5.5
 migration-contract check remains
 **2026-10-01 America/Los_Angeles** (2026-10-01 UTC), earlier default-model
 migration guidance **2026-09-17**, and Opus 5.5 migration notes **2026-09-22**.
-Sonnet 5.5's no-tools `between_tools` / medium-effort contract is unchanged.
+Explicit Sonnet 5.5 overrides retain the no-tools `between_tools` / medium-effort contract.
 Later catalog reviews do not repeat or redate those migrations. Documentation
 checks and existing offline HTTPX contract tests are
 **not an account-entitlement check or a live inference test**. Availability,
@@ -104,12 +104,12 @@ account and workload.
 
 ## Model Lineup Verified 2026-12-06
 
-The **2026-12-06** lifecycle snapshot includes a later **2026-12-13** update
-for GPT-6.3 Astra and retains superseded IDs that existing overrides may name.
+The **2026-12-06** lifecycle snapshot includes later updates for GPT-6.3 Astra
+and Claude 5.6 and retains superseded IDs that existing overrides may name.
 Prices are standard paid-tier list prices in USD per 1M input / output tokens,
-as published on 2026-11-19 except for GPT-6.3 Astra (2026-12-13) and Gemini 4
-Carbon and deprecated Argon (rechecked 2026-12-06). They are dated observations,
-not cost estimates for this repository's requests.
+as published on 2026-11-19 except for Claude 5.6 (2026-12-22), GPT-6.3 Astra
+(2026-12-13) and Gemini 4 Carbon and deprecated Argon (rechecked 2026-12-06).
+They are dated observations, not cost estimates for this repository's requests.
 
 | Provider | Model ID | Official positioning | List price |
 | --- | --- | --- | --- |
@@ -121,8 +121,9 @@ not cost estimates for this repository's requests.
 | OpenAI | `gpt-6-astra` | Previous flagship and repository default; superseded by `gpt-6.2-astra`, still available | $10 / $50 |
 | OpenAI | `gpt-6.1-sol` | Near-Astra performance at lower cost; superseded by `gpt-6.2-sol`, still available | $2 / $10 |
 | [Anthropic](https://platform.claude.com/docs/en/models/overview) | [`claude-fable-5-2`](https://platform.claude.com/docs/en/models/fable-5-2/overview) | **New 2026-11-09.** Demanding reasoning and long-horizon agentic work; 1M context, 128K output. Supersedes `claude-fable-5-1` ($10 / $50). | $8 / $40 |
-| Anthropic | `claude-opus-5-5` | Recommended starting point for most workloads | $4 / $20 |
-| Anthropic | `claude-sonnet-5-5` | Best combination of speed and intelligence; **repository default** | $2 / $10 |
+| Anthropic | `claude-opus-5-6` | Recommended starting point for most workloads | $4 / $20 |
+| Anthropic | [`claude-sonnet-5-6`](https://platform.claude.com/docs/en/models/sonnet-5-6/overview) | **Verified 2026-12-22.** Always-on adaptive thinking; **repository default** with low effort | $2 / $10 |
+| Anthropic | `claude-sonnet-5-5` | Previous default; explicit rollback for no up-front thinking | $2 / $10 |
 | Anthropic | `claude-haiku-5-5` | High-volume, latency-sensitive tasks | from $0.10 / $0.50 |
 | [Google](https://aistudio.google.com/docs/models) | [`gemini-4-carbon`](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) | Strongest reasoning model; thinking `low`, `medium` (default), `high`. From 2026-12-15 it also serves every request for the deprecated `gemini-4-argon` | $4 / $20 (Standard since 2026-12-01; the $2 / $10 introductory price ended 2026-11-30) |
 | Google | [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) | **New 2026-11-18.** Frontier-level intelligence with fast end-to-end task completion, between Hydrogen and Carbon; paid tier only; thinking `low`, `medium`, `high` (default), `xhigh` | $3 / $15 |
@@ -163,7 +164,7 @@ retire by the end of December 2026; see the
 ### Defaults decision for the 2026-11-19 lineup
 
 These were the decisions on **2026-11-19**, not a configuration template.
-See [selected defaults](#selected-defaults) for the current OpenAI ID.
+See [selected defaults](#selected-defaults) for the current OpenAI and Anthropic IDs.
 
 | Route (provider) | Default | Why |
 | --- | --- | --- |
@@ -226,7 +227,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 | Provider | Requested API model ID | Why this default |
 | --- | --- | --- |
 | OpenAI | `gpt-6.3-astra` | Flagship starting point in the [Using the latest model guide](https://developers.openai.com/api/docs/guides/latest-model); its [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) supports text Chat Completions (verified 2026-12-13). Supersedes `gpt-6.2-astra` and `gpt-6-astra` (still available) at $8 / $40; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
-| Anthropic | `claude-sonnet-5-5` | Latest public Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), selected for this bounded, no-tools text adapter. Its model-specific thinking/effort controls preserve the 1024-token cap. The catalog generally recommends Opus 5.5 and lists Fable 5.2 (superseding Fable 5.1) for demanding work; neither replaces this Sonnet choice. |
+| Anthropic | `claude-sonnet-5-6` | Latest Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), at the same per-token price as 5.5. [Low effort](#anthropic) limits thinking within the shared 1,024-token budget but cannot guarantee a complete answer. |
 | Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. Google recommends `gemini-4-hydrogen` as its upgrade; it and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)). |
 | Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
 
@@ -603,22 +604,25 @@ The adapter keeps `POST https://api.anthropic.com/v1/messages`, one user message
 The fixed output cap remains **`max_tokens=1024` per attempt**. It sends no tools,
 assistant prefill, beta headers, or sampling overrides.
 
-The [Sonnet 5.5 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide.md)
-enables adaptive thinking when the `thinking` field is omitted; thinking and
-answer text share `max_tokens`. It also rejects `thinking: {"type": "disabled"}`
-with HTTP 400. Merely updating the default ID while retaining the old payload
-would therefore break requests.
+The [Sonnet 5.6 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
+(checked **2026-12-22 America/Los_Angeles**) says that `between_tools` and
+`disabled` both return HTTP 400. Adaptive thinking is always on. For this
+previously non-thinking path we request `low` effort instead of the model's
+default `medium`. Thinking and answer text share `max_tokens`, so even at
+the same price per token as 5.5 a response can cost more or stop before any
+answer text. We omit `temperature`, `top_p`, `top_k`, and `budget_tokens`.
 
 The adapter now selects controls by **exact API model ID**, independently of
 which ID is the configured default:
 
 | Requested ID | `thinking` | `output_config` |
 | --- | --- | --- |
-| `claude-sonnet-5-5` (default or explicit override) | `{"type": "between_tools"}` | `{"effort": "medium"}` |
+| `claude-sonnet-5-6` (default or explicit override) | `{"type": "adaptive"}` | `{"effort": "low"}` |
+| `claude-sonnet-5-5` (explicit rollback) | `{"type": "between_tools"}` | `{"effort": "medium"}` |
 | `claude-sonnet-5` (explicit rollback) | `{"type": "disabled"}` | Omitted |
-| All other IDs, including `claude-fable-5-2`, `claude-opus-5-5`, `claude-haiku-5-5`, and older/custom Sonnet, Opus, and Fable IDs | Omitted | Omitted |
+| All other IDs, including `claude-fable-5-2`, `claude-opus-5-6`, `claude-haiku-5-5`, and older/custom Sonnet, Opus, and Fable IDs | Omitted | Omitted |
 
-The guide's [up-front thinking section](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide#turn-off-up-front-thinking)
+The [Sonnet 5.5 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide#turn-off-up-front-thinking)
 states that `between_tools` produces only text **when no tools are sent**. It
 accepts `low`, `medium`, or `high` effort without a beta header, but rejects
 `xhigh`/`max` and extra thinking fields such as `budget_tokens` or `display`.
@@ -633,30 +637,30 @@ above. There is no automatic continuation, larger-budget retry, or provider/fake
 failover; transient HTTP/transport retries retain their existing bounded policy.
 
 The [catalog](https://platform.claude.com/docs/en/models/overview) generally
-recommends [Opus 5.5](https://platform.claude.com/docs/en/models/opus-5-5/overview)
+recommends [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview)
 and positions [Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/overview)
 for demanding work; Fable 5.2 supersedes Fable 5.1. Both use always-on adaptive thinking;
-the [Opus migration guide](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide)
+the [Opus migration guide](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide)
 does not permit disabling it. The
 [Fable 5.2 migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide)
 (checked **2026-11-12 America/Los_Angeles**) returns HTTP 400 for
 `thinking: {"type": "disabled"}`, manual extended thinking, and assistant prefill,
 and says to omit `temperature`, `top_p`, and `top_k`. Those IDs receive neither
 Sonnet-specific control and no sampling fields.
-Fable 5.2 therefore gets the same plain payload as Fable 5.1 and Opus 5.5;
+Fable 5.2 therefore gets the same plain payload as Fable 5.1 and Opus 5.6;
 changing the ID is the whole adapter-side migration. They retain the 1024-token
 total budget, which thinking can consume before final answer text. Fable 5.2
-defaults to `high` effort (Opus 5.5: `medium`), and Anthropic warns that a small
+defaults to `high` effort (Opus 5.6: `medium`), and Anthropic warns that a small
 `max_tokens` can stop after thinking with no text; this adapter then reports
 `answer was truncated` instead of raising the budget or lowering effort.
 Fable 5.2 also requires 30-day data retention for the calling organization.
 An arbitrary ID override is not a universal compatibility migration.
 Evaluate endpoint support, account access, and budget/quality for your workload.
 
-For rollback, set `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5` and restart the
-application; `Settings(anthropic_model="claude-sonnet-5")` or the explicit adapter
-constructor work as well. To restore Sonnet 5.5, remove old overrides from both
-the environment and `.env`, or set `claude-sonnet-5-5` explicitly. Existing
+For rollback, set `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5` and restart the
+application; `Settings(anthropic_model="claude-sonnet-5-5")` or the explicit adapter
+constructor work as well. To restore Sonnet 5.6, remove old overrides from both
+the environment and `.env`, or set `claude-sonnet-5-6` explicitly. Existing
 configuration precedence and provider routing do not change.
 
 ### Google Gemini

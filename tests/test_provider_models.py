@@ -40,7 +40,7 @@ PROVIDERS = [
     ProviderCase(
         "anthropic",
         AnthropicAdapter,
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         "claude-haiku-4-5",
         "ANTHROPIC_API_KEY",
     ),
@@ -103,7 +103,10 @@ def assert_anthropic_request(request: httpx.Request, llm_request: LLMRequest, mo
             }
         ],
     }
-    if model == "claude-sonnet-5-5":
+    if model == "claude-sonnet-5-6":
+        expected["thinking"] = {"type": "adaptive"}
+        expected["output_config"] = {"effort": "low"}
+    elif model == "claude-sonnet-5-5":
         expected["thinking"] = {"type": "between_tools"}
         expected["output_config"] = {"effort": "medium"}
     elif model == "claude-sonnet-5":
@@ -509,10 +512,12 @@ async def test_kimi_explicit_models_keep_stateless_http_contract(
 @pytest.mark.parametrize(
     "model",
     [
+        "claude-sonnet-5-6",
         "claude-sonnet-5-5",
         "claude-sonnet-5",
         "claude-sonnet-4-6",
         "claude-haiku-4-5",
+        "claude-opus-5-6",
         "claude-opus-5-5",
         "claude-fable-5-2",
         "claude-haiku-5-5",
@@ -520,6 +525,7 @@ async def test_kimi_explicit_models_keep_stateless_http_contract(
         "custom-anthropic-model",
         "claude-sonnet-5-custom",
         "claude-sonnet-5-5-custom",
+        "claude-sonnet-5-6-custom",
     ],
 )
 async def test_anthropic_overrides_use_only_exact_model_controls(
@@ -683,11 +689,12 @@ async def test_gemini_4_speed_overrides_keep_provider_default_thinking(
 @pytest.mark.parametrize(
     ("override", "model"),
     [
-        (None, "claude-sonnet-5-5"),
+        (None, "claude-sonnet-5-6"),
+        ("  claude-sonnet-5-5  ", "claude-sonnet-5-5"),
         ("  claude-sonnet-5  ", "claude-sonnet-5"),
         ("custom-anthropic-model", "custom-anthropic-model"),
     ],
-    ids=["default", "legacy-rollback", "custom"],
+    ids=["default", "sonnet-5-5-rollback", "legacy-rollback", "custom"],
 )
 async def test_anthropic_runner_saves_the_actually_requested_model(
     override: str | None, model: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
