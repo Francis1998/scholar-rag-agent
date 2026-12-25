@@ -687,6 +687,43 @@ async def test_gemini_4_speed_overrides_keep_provider_default_thinking(
     )
 
 
+@pytest.mark.parametrize("task_type", list(TaskType))
+async def test_gemini_helium_uses_low_thinking_only_on_the_speed_route(
+    task_type: TaskType, llm_request: LLMRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Helium's default is ``high``, one level above the ``medium`` of the Flash default.
+
+    SPEED requests therefore name a level. When Gemini serves another task as the
+    default provider, Helium keeps its own default. No request carries sampling fields.
+    """
+    monkeypatch.setenv("GEMINI_API_KEY", "test-provider-key")
+    monkeypatch.setenv("SCHOLAR_RAG_DEFAULT_MODEL", "gemini")
+    monkeypatch.setenv("SCHOLAR_RAG_GEMINI_MODEL", " gemini-helium ")
+    adapter = build_model_router(Settings(_env_file=None)).route(task_type)
+    assert isinstance(adapter, GeminiAdapter)
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        parts = [{"thought": True, "text": "Private."}, {"text": "Grounded answer [c1]."}]
+        return httpx.Response(
+            200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": parts}}]}
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False)
+    with patch("llm.providers.httpx.AsyncClient", return_value=client):
+        response = await adapter.generate(llm_request.model_copy(update={"task_type": task_type}))
+
+    [request] = requests
+    assert request.url.path == "/v1beta/models/gemini-helium:generateContent"
+    prompt = f"Context:\n{llm_request.context}\n\nQuestion:\n{llm_request.prompt}"
+    expected: dict[str, object] = {"contents": [{"parts": [{"text": prompt}]}]}
+    if task_type == TaskType.SPEED:
+        expected["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "LOW"}}
+    assert json.loads(request.content) == expected
+    assert (response.text, response.model_name) == ("Grounded answer [c1].", "gemini-helium")
+
+
 @pytest.mark.parametrize(
     ("override", "model"),
     [

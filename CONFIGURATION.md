@@ -20,7 +20,7 @@ does not override a configured preferred provider.
 | `SCHOLAR_RAG_DEFAULT_MODEL` | `openai` | Exact lowercase provider family for DEFAULT tasks and missing-provider fallbacks: `openai`, `anthropic`, `gemini`, `kimi`, or `fake`; not an API model ID. |
 | `SCHOLAR_RAG_OPENAI_MODEL` | `gpt-6.3-astra` | OpenAI Chat Completions model ID. |
 | `SCHOLAR_RAG_ANTHROPIC_MODEL` | `claude-sonnet-5-6` | Anthropic Messages model ID. |
-| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-3.8-flash` | Gemini generateContent model ID. |
+| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-3.8-flash` | Gemini generateContent model ID; [`gemini-helium`](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-helium) is a newer opt-in choice. |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi-k3.1-pro` | Moonshot Chat Completions model ID. |
 | `PdfOcrHook.min_chars` | `40` | Constructor threshold: stripped pypdf text shorter than this triggers `OcrBackend` (default `NullOcrBackend`). |
 
@@ -266,10 +266,10 @@ A `.env` copied from an older `.env.example` still pins that previous ID until y
 edit it; `docker compose` reads the updated template directly.
 Anthropic lists `claude-fable-5-2`, which supersedes `claude-fable-5-1`. Google
 lists `gemini-4-carbon` (its strongest reasoning model), the new `gemini-4-neon` (paid tier only, between Hydrogen and Carbon),
-and `gemini-4-hydrogen`, its recommended upgrade from Gemini 3.8 Flash. This
+and `gemini-helium` (checked 2026-12-24), which succeeds `gemini-4-hydrogen`. This
 repository selects `claude-sonnet-5-6` for REASONING and `gemini-3.8-flash` for
-its SPEED route; Fable 5.2, Neon, and Hydrogen are opt-in overrides, as explained in the
-[defaults decision](docs/guides/PROVIDER_MODELS_GUIDE.md#defaults-decision-for-the-2026-11-19-lineup).
+its SPEED route; Fable 5.2, Neon, and Helium are opt-in overrides, as explained in the
+[SPEED default decision](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-helium).
 The lifecycle pages were rechecked on **2026-12-06 America/Los_Angeles**: Google
 deprecated `gemini-4-argon` on 2026-12-01 and, from **2026-12-15**, routes every
 request for it to `gemini-4-carbon` at Carbon rates. No default selects Argon. An
@@ -311,10 +311,11 @@ Gemini still uses `generateContent`, not the current Interactions quickstart.
 Google rejects unrestricted standard keys; auth keys and appropriately restricted
 standard keys are covered in the [Gemini compatibility notes](docs/guides/PROVIDER_MODELS_GUIDE.md#google-gemini).
 Setting an API key header does not migrate the endpoint or the key's permissions.
-A Gemini 4 (Carbon, Neon, or Hydrogen) model override, or the deprecated Argon ID,
-does not add long-decode continuation or adopt Google's longer timeout
-recommendations. It sends no thinking level, so each model's documented default
-applies (`high` for Neon and Hydrogen, `medium` for Carbon, which serves deprecated
+A Gemini Helium or Gemini 4 (Carbon, Neon, or Hydrogen) model override, or the
+deprecated Argon ID, does not add long-decode continuation or adopt Google's longer timeout
+recommendations. Helium requests `low` thinking on the SPEED route. Every other
+combination sends no thinking level, so the model's documented default applies
+(`high` for Helium, Neon and Hydrogen, `medium` for Carbon, which serves deprecated
 Argon requests from 2026-12-15). HTTPX network-operation timeouts remain 60 seconds;
 the reasoning-phase deadline remains 60 seconds by default, including retries
 and waits. See the same compatibility notes before choosing an alternative.
