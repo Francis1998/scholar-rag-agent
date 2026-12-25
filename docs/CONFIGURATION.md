@@ -248,14 +248,14 @@ the separate **2026-10-24 America/Los_Angeles** Kimi K3.1 migration-contract che
 the **2026-12-22 America/Los_Angeles** Sonnet 5.6 migration check,
 and model-specific limitations.
 OpenAI's `gpt-6.3-astra` (verified 2026-12-13) replaces `gpt-6.2-astra` (and `gpt-6-astra`) as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra` restores the previous, still-available model.
-Google's current Gemini 4 lineup is `gemini-4-carbon`, the new `gemini-4-neon`
-(paid tier only), and `gemini-4-hydrogen`, its recommended upgrade from
-3.8 Flash; the selected SPEED-route default remains `gemini-3.8-flash`. Google
+Google's current lineup includes `gemini-4-carbon`, `gemini-4-neon` (paid tier only)
+and [`gemini-helium`](guides/PROVIDER_MODELS_GUIDE.md#gemini-helium), which succeeds
+`gemini-4-hydrogen`; the selected SPEED-route default remains `gemini-3.8-flash`. Google
 deprecated `gemini-4-argon` on 2026-12-01 and serves it with `gemini-4-carbon` from
 2026-12-15; an explicit Argon override stays accepted, but no default uses it (see the
 [Argon deprecation notes](guides/PROVIDER_MODELS_GUIDE.md#gemini-4-argon-deprecation)). OpenAI
-GPT-6.2 Sol (superseding 6.1 Sol), 6.1 Terra, Anthropic Haiku 5.5 and Fable 5.2, and Gemini 4
-Neon and Hydrogen are catalog alternatives, not live adapter-compatibility claims.
+GPT-6.2 Sol (superseding 6.1 Sol), 6.1 Terra, Anthropic Haiku 5.5 and Fable 5.2, Gemini 4
+Neon and Gemini Helium are catalog alternatives, not live adapter-compatibility claims.
 OpenAI documents Chat Completions without tools for
 [GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) and
 [6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra); tool use
@@ -266,13 +266,13 @@ Selecting Terra adds no vision, computer use, or reasoning-state replay.
 The December OpenAI and Anthropic updates leave `gemini-3.8-flash` and
 `kimi-k3.1-pro`, endpoints, routing, and budgets unchanged.
 
-Selecting a Gemini 4 model (Carbon, Neon, or Hydrogen, or the deprecated Argon ID)
-does not implement its long-decode loop or background execution, and sends no
-thinking level.
+Selecting Gemini Helium or a Gemini 4 model (Carbon, Neon, or Hydrogen, or the
+deprecated Argon ID) does not implement its long-decode loop or background execution.
+Helium requests `low` thinking for SPEED tasks; the others send no thinking level.
 Google recommends longer client timeouts for that workload; this repository
 keeps 60-second HTTPX network-operation timeouts and a 60-second reasoning-phase
 deadline by default, including retries and waits. A slow or unfinished response
-can still fail. No new effort, output-budget, or continuation setting is added.
+can still fail. No effort, output-budget, or continuation setting is configurable.
 
 Retrieval-policy comparison does not use provider settings or add environment
 variables. It uses two ordinary previews, retaining each one's actual copied
