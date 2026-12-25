@@ -18,7 +18,7 @@ from llm.defaults import (
     DEFAULT_OPENAI_MODEL,
 )
 from llm.rate_limit import AsyncRateLimiter, with_backoff
-from llm.schemas import LLMRequest, LLMResponse
+from llm.schemas import LLMRequest, LLMResponse, TaskType
 
 TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
 _HTTP_DATE = re.compile(
@@ -405,11 +405,15 @@ class GeminiAdapter(HTTPProviderAdapter):
 
     def payload(self, request: LLMRequest) -> dict[str, object]:
         """Return Gemini generateContent payload."""
-        return {
+        payload: dict[str, object] = {
             "contents": [
                 {"parts": [{"text": f"Context:\n{request.context}\n\nQuestion:\n{request.prompt}"}]}
             ]
         }
+        if self._model == "gemini-helium" and request.task_type == TaskType.SPEED:
+            # Helium defaults to high thinking, which defeats a latency-first route.
+            payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "LOW"}}
+        return payload
 
     def parse_response(self, data: Mapping[str, object], request: LLMRequest) -> LLMResponse:
         """Parse Gemini response JSON."""
