@@ -114,6 +114,7 @@ independently. Split development and held-out judgments for a meaningful gate.
 | `--min-hit-rate NUMBER` | Optional finite minimum mean hit@k, between 0 and 1 |
 | `--min-recall NUMBER` | Optional finite minimum mean recall@k, between 0 and 1 |
 | `--guard-recall BASELINE CANDIDATE` | [Fail on any per-case recall loss](PAIRED_RECALL_GUIDE.md), e.g. `--guard-recall bm25 hybrid`; requires both retrievers |
+| `--baseline-report PATH` | [Fail when any retriever loses recall on any case](PAIRED_RECALL_GUIDE.md#compare-with-an-earlier-run) compared with an earlier `--output` file; same dataset, `--k` and `--retriever` |
 | `--output PATH` | Also save the complete JSON to a **new** UTF-8 file |
 
 Thresholds are inclusive and compare unrounded means. **Every** selected
@@ -126,10 +127,10 @@ already exist. Diagnostic messages go to stderr, not into JSON.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Evaluation completed and all requested thresholds passed |
-| 1 | A mean threshold or the paired recall gate failed; inspect the complete JSON report |
-| 2 | Invalid arguments/dataset or an output-file error; no successful report |
+| 1 | A mean threshold, the paired recall gate or the baseline comparison failed; inspect the complete JSON report |
+| 2 | Invalid arguments/dataset, a baseline that cannot be compared, or an output-file error; no successful report |
 
-Without thresholds or a paired gate, `passed: true` means the evaluation completed, **not** that
+Without thresholds or a recall gate, `passed: true` means the evaluation completed, **not** that
 retrieval quality is acceptable. Unexpected internal retrieval errors propagate
 as process failures, not empty or fabricated success reports.
 
@@ -144,6 +145,8 @@ Metadata is intentionally outside this small interchange schema.
 `dataset_sha256` hashes canonical validated JSON, not the original file's
 whitespace. It includes the name, text, queries, labels, and list ordering.
 Reordering chunks can change tied rankings and therefore changes the fingerprint.
+Splitting documents into different chunks changes it too, so reports from
+before and after a chunking change cannot be compared with `--baseline-report`.
 This digest is not a signature or an accuracy claim. Record your code revision
 (`git rev-parse HEAD`), lockfile, report, dataset, and labeling process together
 for a portfolio or reproducible review.

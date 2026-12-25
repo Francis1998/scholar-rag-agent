@@ -68,7 +68,7 @@ accumulated feature list in the project README.
 | Choose provider models, evaluate explicit overrides, and plan legacy K2 migration | [Provider models, routing, and migration checklist](guides/PROVIDER_MODELS_GUIDE.md) |
 | Inspect every task/fallback before enabling providers and save synthetic fake evidence | [Executable model-routing preflight and provider-free verification](guides/MODEL_ROUTING_PREFLIGHT_GUIDE.md) |
 | Compare labeled retrieval runs and enforce local CI quality gates | [Offline retrieval benchmarks](guides/RETRIEVAL_BENCHMARK_GUIDE.md) |
-| Catch individual recall losses even when the overall mean improves | [Paired recall gate, CLI and Python examples](guides/PAIRED_RECALL_GUIDE.md) |
+| Catch individual recall losses between retrievers, or since an earlier run | [Recall gates, CLI, Python and CI examples](guides/PAIRED_RECALL_GUIDE.md) |
 
 ## Configuration, operation, and contribution
 
