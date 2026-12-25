@@ -612,7 +612,7 @@ previously non-thinking path we request `low` effort instead of the model's
 default `medium`. Thinking and answer text share `max_tokens`, and the guide says to
 raise it when moving from a non-thinking setup. Its low-effort example uses 20,000.
 We chose 4,096 because this adapter does not stream and stops waiting after 60
-seconds; a longer response would time out anyway. Unused tokens are not billed, but at the same price per token as 5.5 a
+seconds, so a much longer response risks a timeout. Unused tokens are not billed, but at the same price per token as 5.5 a
 response can cost more because its thinking is billed as output. We omit `temperature`, `top_p`, `top_k`, and `budget_tokens`.
 
 The adapter now selects controls by **exact API model ID**, independently of
