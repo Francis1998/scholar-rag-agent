@@ -763,8 +763,9 @@ The OpenAI default is `gpt-6.3-astra` (verified 2026-12-13; supersedes
 `gpt-6.2-astra` at the same $8 / $40 per 1M list price).
 The Anthropic default is now `claude-sonnet-5-6` (verified 2026-12-22).
 [Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
-always uses adaptive thinking. We request low effort because thinking and answer
-text share 1,024 tokens. To keep the previous no-tools behavior, pin
+always uses adaptive thinking. We request low effort and raise the output cap from
+1,024 to 4,096 tokens, because thinking and answer text share it. To keep the
+previous no-tools behavior, pin
 `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5` and restart.
 The **2026-12-06** lifecycle recheck records Google's deprecation of Gemini 4 Argon
 (2026-12-01): from **2026-12-15** every `gemini-4-argon` request is served by

@@ -104,6 +104,7 @@ def assert_anthropic_request(request: httpx.Request, llm_request: LLMRequest, mo
         ],
     }
     if model == "claude-sonnet-5-6":
+        expected["max_tokens"] = 4096
         expected["thinking"] = {"type": "adaptive"}
         expected["output_config"] = {"effort": "low"}
     elif model == "claude-sonnet-5-5":

@@ -332,7 +332,8 @@ class AnthropicAdapter(HTTPProviderAdapter):
             ],
         }
         if self._model == "claude-sonnet-5-6":
-            # Thinking shares the answer cap; 5.6 rejects both disabled and between_tools.
+            # Thinking is always on (5.6 rejects disabled and between_tools) and shares the cap.
+            payload["max_tokens"] = 4096
             payload["thinking"] = {"type": "adaptive"}
             payload["output_config"] = {"effort": "low"}
         elif self._model == "claude-sonnet-5-5":

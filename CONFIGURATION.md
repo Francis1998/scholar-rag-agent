@@ -235,8 +235,9 @@ Unset values use the defaults; explicit blank values fail settings validation,
 even without API keys. Model IDs alone never enable live calls.
 
 The Anthropic default `claude-sonnet-5-6` sends `thinking: {"type": "adaptive"}`
-and `output_config: {"effort": "low"}`. Thinking cannot be turned off and can
-consume the shared `max_tokens=1024` cap before the answer is complete.
+and `output_config: {"effort": "low"}`. Thinking cannot be turned off and shares
+the output cap with the answer, so this ID alone gets `max_tokens=4096` instead of
+1024. A response that still reaches the cap fails rather than returning a partial answer.
 To roll back, set `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5` and restart.
 This exact ID retains `between_tools` and `medium` effort, avoiding up-front
 thinking without tools. An older `.env` may already pin it. The exact legacy ID

@@ -227,7 +227,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 | Provider | Requested API model ID | Why this default |
 | --- | --- | --- |
 | OpenAI | `gpt-6.3-astra` | Flagship starting point in the [Using the latest model guide](https://developers.openai.com/api/docs/guides/latest-model); its [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) supports text Chat Completions (verified 2026-12-13). Supersedes `gpt-6.2-astra` and `gpt-6-astra` (still available) at $8 / $40; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
-| Anthropic | `claude-sonnet-5-6` | Latest Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), at the same per-token price as 5.5. [Low effort](#anthropic) limits thinking within the shared 1,024-token budget but cannot guarantee a complete answer. |
+| Anthropic | `claude-sonnet-5-6` | Latest Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), at the same per-token price as 5.5. [Low effort](#anthropic) limits thinking within a shared 4,096-token budget but cannot guarantee a complete answer. |
 | Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. Google recommends `gemini-4-hydrogen` as its upgrade; it and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)). |
 | Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
 
@@ -579,8 +579,8 @@ truncated, nonfinal tool/continuation, or blocked/refused output as evidence.
 No partial/blocked/refused output, continuation tokens, raw reasons/details, hidden thinking, headers, or
 credentials are included in the diagnostic. No retry, provider/fake failover,
 alternate candidate, continuation, or budget increase is attempted.
-The Anthropic adapter's fixed `max_tokens=1024`
-is unchanged and no new environment setting is introduced.
+The Anthropic adapter requests `max_tokens=4096` for `claude-sonnet-5-6` and 1024
+for every other ID; no environment setting changes this.
 The offline fake and the public response schema for custom adapters are unchanged.
 
 ### OpenAI
@@ -601,16 +601,18 @@ not evidence of tool support. See [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol)
 
 The adapter keeps `POST https://api.anthropic.com/v1/messages`, one user message,
 `x-api-key`, `anthropic-version: 2023-06-01`, and `Content-Type: application/json`.
-The fixed output cap remains **`max_tokens=1024` per attempt**. It sends no tools,
+The output cap per attempt is **`max_tokens=4096` for `claude-sonnet-5-6`** and
+`max_tokens=1024` for every other ID. The adapter sends no tools,
 assistant prefill, beta headers, or sampling overrides.
 
 The [Sonnet 5.6 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
 (checked **2026-12-22 America/Los_Angeles**) says that `between_tools` and
 `disabled` both return HTTP 400. Adaptive thinking is always on. For this
 previously non-thinking path we request `low` effort instead of the model's
-default `medium`. Thinking and answer text share `max_tokens`, so even at
-the same price per token as 5.5 a response can cost more or stop before any
-answer text. We omit `temperature`, `top_p`, `top_k`, and `budget_tokens`.
+default `medium`. Thinking and answer text share `max_tokens`, and the guide says to
+raise it when moving from a non-thinking setup, so we use the 4,096 of its
+examples. Unused tokens are not billed, but at the same price per token as 5.5 a
+response can cost more because its thinking is billed as output. We omit `temperature`, `top_p`, `top_k`, and `budget_tokens`.
 
 The adapter now selects controls by **exact API model ID**, independently of
 which ID is the configured default:
@@ -631,7 +633,7 @@ on the model's default `high`. It does not copy the guide's larger example
 budgets, increase spend limits, or introduce a configurable effort surface.
 Only blocks whose `type` is `text` contribute to the normalized answer.
 
-The unchanged 1024-token cap is **not enough for every answer**. Explicit
+Neither cap is **enough for every answer**. Explicit
 truncation, thinking-only output, and malformed responses still fail as described
 above. There is no automatic continuation, larger-budget retry, or provider/fake
 failover; transient HTTP/transport retries retain their existing bounded policy.

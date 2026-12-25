@@ -290,9 +290,10 @@ The default `claude-sonnet-5-6` uses `thinking: {"type": "adaptive"}` with
 rejects both `between_tools` and `disabled`. Low effort reduces thinking but
 does not switch it off.
 
-The output cap remains `max_tokens=1024` per attempt; no token-budget or effort
-environment setting is added. Thinking can exhaust this budget before final
-answer text. Truncated responses fail rather than trigger a larger-budget call
+The output cap is `max_tokens=4096` per attempt for this ID, up from 1024, because
+thinking and answer text share it. Every other Anthropic ID keeps 1024. No
+token-budget or effort environment setting is added. A long answer can still reach
+the cap or the 60-second request timeout. Truncated responses fail rather than trigger a larger-budget call
 or automatic continuation.
 
 To restore the previous Sonnet contract:
