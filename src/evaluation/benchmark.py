@@ -273,15 +273,23 @@ class BenchmarkReport(BenchmarkModel):
 
     def compare_baseline(self, previous: BenchmarkReport) -> BaselineGate:
         """Pair each retriever with its own scores in an earlier report of the same dataset."""
-        after = {score.name: _recalls(score.cases, self.case_count) for score in self.retrievers}
-        case_ids = list(next(iter(after.values()), {}))
+        names = [score.name for score in self.retrievers]
+        if not names or len(set(names)) != len(names):
+            raise BaselineError("this run must contain each retriever exactly once")
+        try:
+            after = {
+                score.name: _recalls(score.cases, self.case_count) for score in self.retrievers
+            }
+        except ValueError as exc:
+            raise BaselineError(f"scores in this run are invalid: {exc}") from exc
+        case_ids = list(after[names[0]])
         if any(values.keys() != set(case_ids) for values in after.values()):
-            raise ValueError("recall gate requires matching case IDs")
+            raise BaselineError("retrievers in this run have different case IDs")
         before = _baseline_recalls(
             previous,
             dataset_sha256=self.dataset_sha256,
             k=self.k,
-            names=[score.name for score in self.retrievers],
+            names=names,
             case_ids=case_ids,
         )
         changes = []

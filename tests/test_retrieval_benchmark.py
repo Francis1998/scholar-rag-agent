@@ -267,6 +267,31 @@ async def test_incomparable_baseline_is_refused_before_retrieval(
         report.compare_baseline(earlier)
 
 
+async def test_repeated_retriever_in_the_current_report_cannot_hide_a_loss() -> None:
+    earlier = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2, retrievers=("bm25",)))
+    current = earlier.model_copy(deep=True)
+    current.retrievers[0].cases[1].recall_at_k = 0.0
+    assert not current.compare_baseline(earlier).passed
+    current.retrievers.append(earlier.retrievers[0])
+    with pytest.raises(BaselineError, match="exactly once"):
+        current.compare_baseline(earlier)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [lambda report: report.retrievers.clear(), _drop_case, _repeat_case, _rename_case],
+    ids=["no-retrievers", "missing-case", "repeated-case", "different-cases"],
+)
+async def test_damaged_current_report_is_not_comparable(
+    damage: Callable[[BenchmarkReport], None],
+) -> None:
+    earlier = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
+    current = earlier.model_copy(deep=True)
+    damage(current)
+    with pytest.raises(BaselineError, match="this run"):
+        current.compare_baseline(earlier)
+
+
 async def test_baseline_with_an_unselected_retriever_is_refused() -> None:
     earlier = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
     with pytest.raises(BaselineError, match="this run: bm25"):
