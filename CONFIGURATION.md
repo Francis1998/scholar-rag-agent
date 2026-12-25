@@ -19,7 +19,7 @@ does not override a configured preferred provider.
 | `SCHOLAR_RAG_MAX_HOPS` | `5` | Global hop bound; planner tasks request one to three hops depending on intent. |
 | `SCHOLAR_RAG_DEFAULT_MODEL` | `openai` | Exact lowercase provider family for DEFAULT tasks and missing-provider fallbacks: `openai`, `anthropic`, `gemini`, `kimi`, or `fake`; not an API model ID. |
 | `SCHOLAR_RAG_OPENAI_MODEL` | `gpt-6.3-astra` | OpenAI Chat Completions model ID. |
-| `SCHOLAR_RAG_ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Anthropic Messages model ID. |
+| `SCHOLAR_RAG_ANTHROPIC_MODEL` | `claude-sonnet-5-6` | Anthropic Messages model ID. |
 | `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-3.8-flash` | Gemini generateContent model ID. |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi-k3.1-pro` | Moonshot Chat Completions model ID. |
 | `PdfOcrHook.min_chars` | `40` | Constructor threshold: stripped pypdf text shorter than this triggers `OcrBackend` (default `NullOcrBackend`). |
@@ -234,15 +234,15 @@ and must be non-empty strings.
 Unset values use the defaults; explicit blank values fail settings validation,
 even without API keys. Model IDs alone never enable live calls.
 
-The selected Anthropic default is the latest public Sonnet, not the catalog's
-general Opus recommendation. Exact `claude-sonnet-5-5` requests send
-`thinking: {"type": "between_tools"}` and `output_config: {"effort": "medium"}`;
-without tools this preserves text-only output within the unchanged
-`max_tokens=1024` cap. This cap is not enough for every answer. To roll back,
-set `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5` and restart the application:
-that exact legacy ID still receives `thinking: {"type": "disabled"}` and no
-effort override. All other IDs, including `claude-fable-5-2`, receive neither
-control, not a compatibility guarantee for arbitrary models.
+The Anthropic default `claude-sonnet-5-6` sends `thinking: {"type": "adaptive"}`
+and `output_config: {"effort": "low"}`. Thinking cannot be turned off and shares
+the output cap with the answer, so this ID alone gets `max_tokens=4096` instead of
+1024. A response that still reaches the cap fails rather than returning a partial answer.
+To roll back, set `SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5` and restart.
+This exact ID retains `between_tools` and `medium` effort, avoiding up-front
+thinking without tools. An older `.env` may already pin it. The exact legacy ID
+`claude-sonnet-5` keeps `disabled` without an effort override. Other IDs
+receive neither control.
 
 API synthesis requests use REASONING routing, preferring Anthropic when its key
 is configured. SPEED prefers Gemini, COST prefers Kimi, and DEFAULT uses
@@ -254,9 +254,9 @@ providers: a keyed Anthropic provider still handles REASONING, and keyed
 Gemini/Kimi providers still handle SPEED/COST.
 
 See the [provider model guide](docs/guides/PROVIDER_MODELS_GUIDE.md) for
-source-linked defaults and payload compatibility limits. The Sonnet 5.5 migration
-contract was checked on **2026-10-01 America/Los_Angeles**.
-All four official model catalogs were verified on **2026-12-13 America/Los_Angeles**.
+source-linked defaults and payload compatibility limits. The model names and
+[Sonnet 5.6 migration guidance](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
+were checked on **2026-12-22 America/Los_Angeles**.
 OpenAI's `gpt-6.3-astra` (superseding `gpt-6.2-astra` and `gpt-6-astra`) is the
 flagship default at $8 / $40 per 1M tokens, alongside `gpt-6.2-sol` (supersedes `gpt-6.1-sol`).
 The OpenAI default is now `gpt-6.3-astra`, using the same `model` + `messages` body:
@@ -267,7 +267,7 @@ edit it; `docker compose` reads the updated template directly.
 Anthropic lists `claude-fable-5-2`, which supersedes `claude-fable-5-1`. Google
 lists `gemini-4-carbon` (its strongest reasoning model), the new `gemini-4-neon` (paid tier only, between Hydrogen and Carbon),
 and `gemini-4-hydrogen`, its recommended upgrade from Gemini 3.8 Flash. This
-repository retains `claude-sonnet-5-5` for REASONING and `gemini-3.8-flash` for
+repository selects `claude-sonnet-5-6` for REASONING and `gemini-3.8-flash` for
 its SPEED route; Fable 5.2, Neon, and Hydrogen are opt-in overrides, as explained in the
 [defaults decision](docs/guides/PROVIDER_MODELS_GUIDE.md#defaults-decision-for-the-2026-11-19-lineup).
 The lifecycle pages were rechecked on **2026-12-06 America/Los_Angeles**: Google

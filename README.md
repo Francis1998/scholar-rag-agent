@@ -770,9 +770,14 @@ sources, use the [provider model guide](docs/guides/PROVIDER_MODELS_GUIDE.md).
 The **2026-11-19 America/Los_Angeles** direct review of the official catalogs
 adds OpenAI's GPT-6.2 Astra and GPT-6.2 Sol (2026-11-17), which supersede GPT-6 Astra and GPT-6.1 Sol,
 and Google's Gemini 4 Neon (2026-11-18), between Gemini 4 Hydrogen and Carbon.
-The OpenAI default moves to `gpt-6.3-astra` (verified 2026-12-13; supersedes
-`gpt-6.2-astra` at the same $8 / $40 per 1M list price, 20% cheaper per token than
-its predecessor; the Anthropic, Gemini, and Kimi defaults are unchanged.
+The OpenAI default is `gpt-6.3-astra` (verified 2026-12-13; supersedes
+`gpt-6.2-astra` at the same $8 / $40 per 1M list price).
+The Anthropic default is now `claude-sonnet-5-6` (verified 2026-12-22).
+[Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)
+always uses adaptive thinking. We request low effort and raise the output cap from
+1,024 to 4,096 tokens, because thinking and answer text share it. To keep the
+previous no-tools behavior, pin
+`SCHOLAR_RAG_ANTHROPIC_MODEL=claude-sonnet-5-5` and restart.
 The **2026-12-06** lifecycle recheck records Google's deprecation of Gemini 4 Argon
 (2026-12-01): from **2026-12-15** every `gemini-4-argon` request is served by
 `gemini-4-carbon` at Carbon rates. No repository default selects Argon; replace an
@@ -786,7 +791,7 @@ and the earlier, separately dated compatibility checks.
 | Provider | Repository default | Provider guidance from the dated catalog review (not live-tested here) |
 | --- | --- | --- |
 | OpenAI | `gpt-6.3-astra` | [OpenAI models](https://developers.openai.com/api/docs/models): [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (verified 2026-12-13; supersedes `gpt-6.2-astra` and `gpt-6-astra`) is the flagship for complex reasoning and coding, [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) (supersedes `gpt-6.1-sol`) the go-to model for everyday work at lower cost, `gpt-6.1-terra` targets efficient visual/writing work, and `gpt-6-luna` cost-sensitive volume. These are provider descriptions, not implemented vision/tools or measured tradeoffs here. |
-| Anthropic | `claude-sonnet-5-5` | [Claude catalog](https://platform.claude.com/docs/en/models/overview): generally recommends `claude-opus-5-5`, with `claude-fable-5-2` (new; supersedes `claude-fable-5-1`) for demanding long-horizon reasoning and `claude-haiku-5-5` for latency-sensitive work. Sonnet remains this bounded text adapter's selection. |
+| Anthropic | `claude-sonnet-5-6` | The [Claude catalog](https://platform.claude.com/docs/en/models/overview) recommends `claude-opus-5-6` for most workloads and `claude-fable-5-2` for demanding reasoning. This adapter uses the latest Sonnet for bounded text synthesis. |
 | Google | `gemini-3.8-flash` | [Gemini catalog](https://aistudio.google.com/docs/models): `gemini-4-carbon` is the strongest reasoning model, [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) (new; paid tier only) sits between Hydrogen and Carbon for complex work with fast end-to-end completion, the deprecated `gemini-4-argon` is served by Carbon from 2026-12-15, and [`gemini-4-hydrogen`](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) the recommended upgrade from 3.8 Flash, at twice Flash's list price through 2026-12-31. Flash remains the SPEED-route default; Neon and Hydrogen are opt-in overrides. |
 | Kimi | `kimi-k3.1-pro` | [Kimi catalog](https://platform.kimi.ai/docs/models): K3.1 Pro is the latest flagship, with `kimi-k3.1-pro-highspeed` as an optional variant, not an automatic fallback. |
 

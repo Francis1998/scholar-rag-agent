@@ -285,8 +285,8 @@ re-save the record on another form version or against a changed text, because th
 verified against the old ones. Parsing and quote search run off the event loop.
 
 **Provider output budgets.** The whole form is answered in one request. Provider adapters
-cap the response size (the Anthropic adapter currently requests at most 1,024 output
-tokens), so very large forms or long quotes can be cut off; the request then fails with
+cap the response size (the Anthropic adapter requests at most 4,096 output tokens,
+thinking included, for `claude-sonnet-5-6` and 1,024 for other Claude models), so very large forms or long quotes can be cut off; the request then fails with
 `502` and stores nothing. Keep instructions short, split a large form into smaller
 versions, or route `task_type` to a provider with a larger output budget. Batching fields
 across several model calls is on the roadmap.
