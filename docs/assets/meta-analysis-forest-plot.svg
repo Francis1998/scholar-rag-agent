@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="628" viewBox="0 0 1120 628" role="img" aria-labelledby="forest-title forest-desc" font-family="Arial, Helvetica, sans-serif">
+<title id="forest-title">Forest plot: BCG vaccine against tuberculosis (13 trials)</title>
+<desc id="forest-desc">Aronson 1948: RR 0.41 [0.13, 1.26], weight 5.1%. Ferguson &amp; Simes 1949: RR 0.20 [0.09, 0.49], weight 6.4%. Rosenthal et al 1960: RR 0.26 [0.07, 0.92], weight 4.4%. Hart &amp; Sutherland 1977: RR 0.24 [0.18, 0.31], weight 9.7%. Frimodt-Moller et al 1973: RR 0.80 [0.52, 1.25], weight 8.9%. Stein &amp; Aronson 1953: RR 0.46 [0.39, 0.54], weight 10.1%. Vandiviere et al 1973: RR 0.20 [0.08, 0.50], weight 6.0%. TPT Madras 1980: RR 1.01 [0.89, 1.14], weight 10.2%. Coetzee &amp; Berjak 1968: RR 0.63 [0.39, 1.00], weight 8.7%. Rosenthal et al 1961: RR 0.25 [0.15, 0.43], weight 8.4%. Comstock et al 1974: RR 0.71 [0.57, 0.89], weight 9.9%. Comstock &amp; Webster 1969: RR 1.56 [0.37, 6.53], weight 3.8%. Comstock et al 1976: RR 0.98 [0.58, 1.66], weight 8.4%. Pooled, random-effects model: RR 0.49 [0.34, 0.70]. 95% prediction interval 0.14 to 1.76. Heterogeneity: tau² = 0.3132; Q = 152.23, df = 12 (p &lt; 0.001); I² = 92.1%. Test of no overall effect: z = −3.97 (p &lt; 0.001). Effect measure: Risk ratio, BCG versus No BCG, analysed as natural logarithms and reported as ratios. Study intervals: 95%, normal quantiles. Pooling: random-effects, inverse-variance weights with between-study variance tau² by restricted maximum likelihood (REML), Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with fixed-effect weights; I² = 1 - df/Q, never below 0. Prediction interval: pooled effect +/- t(k - 1) * sqrt(tau² + SE²) (Cochrane Handbook 10.10.4.3). A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the reviewer decides.</desc>
+<rect width="1120" height="628" fill="#ffffff"/>
+<text x="20" y="28" font-size="17" font-weight="bold" fill="#111827">BCG vaccine against tuberculosis (13 trials)</text>
+<text x="20" y="48" font-size="12" text-anchor="start" fill="#4b5563">Risk ratio, log scale: BCG versus No BCG</text>
+<text x="20" y="74" font-size="12" text-anchor="start" font-weight="bold" fill="#111827">Study</text>
+<text x="376" y="74" font-size="12" text-anchor="end" font-weight="bold" fill="#111827">BCG</text>
+<text x="490" y="74" font-size="12" text-anchor="end" font-weight="bold" fill="#111827">No BCG</text>
+<text x="898" y="74" font-size="12" text-anchor="end" font-weight="bold" fill="#111827">Weight</text>
+<text x="1100" y="74" font-size="12" text-anchor="end" font-weight="bold" fill="#111827">RR [95% CI]</text>
+<line x1="20" y1="80" x2="1100" y2="80" stroke="#d1d5db" stroke-width="1.4"/>
+<line x1="718.3" y1="80" x2="718.3" y2="448" stroke="#9ca3af" stroke-width="1.4" class="no-effect"/>
+<line x1="516" y1="448" x2="838" y2="448" stroke="#111827" stroke-width="1.4"/>
+<line x1="550.4" y1="448" x2="550.4" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="550.4" y="466" font-size="12" text-anchor="middle" fill="#111827">0.1</text>
+<line x1="600.9" y1="448" x2="600.9" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="600.9" y="466" font-size="12" text-anchor="middle" fill="#111827">0.2</text>
+<line x1="667.7" y1="448" x2="667.7" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="667.7" y="466" font-size="12" text-anchor="middle" fill="#111827">0.5</text>
+<line x1="718.3" y1="448" x2="718.3" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="718.3" y="466" font-size="12" text-anchor="middle" fill="#111827">1</text>
+<line x1="768.8" y1="448" x2="768.8" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="768.8" y="466" font-size="12" text-anchor="middle" fill="#111827">2</text>
+<line x1="835.6" y1="448" x2="835.6" y2="453" stroke="#111827" stroke-width="1.4"/>
+<text x="835.6" y="466" font-size="12" text-anchor="middle" fill="#111827">5</text>
+<text x="710.3" y="482" font-size="12" text-anchor="end" fill="#4b5563">← Fewer cases with BCG</text>
+<text x="726.3" y="482" font-size="12" text-anchor="start" fill="#4b5563">More cases with BCG →</text>
+<g class="study">
+<title>Aronson 1948: RR 0.41 [0.13, 1.26]</title>
+<text x="20" y="100" font-size="12" text-anchor="start" fill="#111827">Aronson 1948</text>
+<text x="376" y="100" font-size="12" text-anchor="end" fill="#4b5563">4/123</text>
+<text x="490" y="100" font-size="12" text-anchor="end" fill="#4b5563">11/139</text>
+<line x1="571.9" y1="96" x2="734.9" y2="96" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="647.8" y="90.4" width="11.3" height="11.3" fill="#1d4ed8"/>
+<text x="898" y="100" font-size="12" text-anchor="end" fill="#4b5563">5.1%</text>
+<text x="1100" y="100" font-size="12" text-anchor="end" fill="#111827">0.41 [0.13, 1.26]</text>
+</g>
+<g class="study">
+<title>Ferguson &amp; Simes 1949: RR 0.20 [0.09, 0.49]</title>
+<text x="20" y="124" font-size="12" text-anchor="start" fill="#111827">Ferguson &amp; Simes 1949</text>
+<text x="376" y="124" font-size="12" text-anchor="end" fill="#4b5563">6/306</text>
+<text x="490" y="124" font-size="12" text-anchor="end" fill="#4b5563">29/303</text>
+<line x1="539.7" y1="120" x2="665.7" y2="120" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="596.4" y="113.7" width="12.6" height="12.6" fill="#1d4ed8"/>
+<text x="898" y="124" font-size="12" text-anchor="end" fill="#4b5563">6.4%</text>
+<text x="1100" y="124" font-size="12" text-anchor="end" fill="#111827">0.20 [0.09, 0.49]</text>
+</g>
+<g class="study">
+<title>Rosenthal et al 1960: RR 0.26 [0.07, 0.92]</title>
+<text x="20" y="148" font-size="12" text-anchor="start" fill="#111827">Rosenthal et al 1960</text>
+<text x="376" y="148" font-size="12" text-anchor="end" fill="#4b5563">3/231</text>
+<text x="490" y="148" font-size="12" text-anchor="end" fill="#4b5563">11/220</text>
+<line x1="527.9" y1="144" x2="712.1" y2="144" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="614.7" y="138.7" width="10.6" height="10.6" fill="#1d4ed8"/>
+<text x="898" y="148" font-size="12" text-anchor="end" fill="#4b5563">4.4%</text>
+<text x="1100" y="148" font-size="12" text-anchor="end" fill="#111827">0.26 [0.07, 0.92]</text>
+</g>
+<g class="study">
+<title>Hart &amp; Sutherland 1977: RR 0.24 [0.18, 0.31]</title>
+<text x="20" y="172" font-size="12" text-anchor="start" fill="#111827">Hart &amp; Sutherland 1977</text>
+<text x="376" y="172" font-size="12" text-anchor="end" fill="#4b5563">62/13598</text>
+<text x="490" y="172" font-size="12" text-anchor="end" fill="#4b5563">248/12867</text>
+<line x1="593" y1="168" x2="633.4" y2="168" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="605.4" y="160.2" width="15.6" height="15.6" fill="#1d4ed8"/>
+<text x="898" y="172" font-size="12" text-anchor="end" fill="#4b5563">9.7%</text>
+<text x="1100" y="172" font-size="12" text-anchor="end" fill="#111827">0.24 [0.18, 0.31]</text>
+</g>
+<g class="study">
+<title>Frimodt-Moller et al 1973: RR 0.80 [0.52, 1.25]</title>
+<text x="20" y="196" font-size="12" text-anchor="start" fill="#111827">Frimodt-Moller et al 1973</text>
+<text x="376" y="196" font-size="12" text-anchor="end" fill="#4b5563">33/5069</text>
+<text x="490" y="196" font-size="12" text-anchor="end" fill="#4b5563">47/5808</text>
+<line x1="670.1" y1="192" x2="734.7" y2="192" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="694.9" y="184.5" width="14.9" height="14.9" fill="#1d4ed8"/>
+<text x="898" y="196" font-size="12" text-anchor="end" fill="#4b5563">8.9%</text>
+<text x="1100" y="196" font-size="12" text-anchor="end" fill="#111827">0.80 [0.52, 1.25]</text>
+</g>
+<g class="study">
+<title>Stein &amp; Aronson 1953: RR 0.46 [0.39, 0.54]</title>
+<text x="20" y="220" font-size="12" text-anchor="start" fill="#111827">Stein &amp; Aronson 1953</text>
+<text x="376" y="220" font-size="12" text-anchor="end" fill="#4b5563">180/1541</text>
+<text x="490" y="220" font-size="12" text-anchor="end" fill="#4b5563">372/1451</text>
+<line x1="649.1" y1="216" x2="672.8" y2="216" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="653.0" y="208.0" width="15.9" height="15.9" fill="#1d4ed8"/>
+<text x="898" y="220" font-size="12" text-anchor="end" fill="#4b5563">10.1%</text>
+<text x="1100" y="220" font-size="12" text-anchor="end" fill="#111827">0.46 [0.39, 0.54]</text>
+</g>
+<g class="study">
+<title>Vandiviere et al 1973: RR 0.20 [0.08, 0.50]</title>
+<text x="20" y="244" font-size="12" text-anchor="start" fill="#111827">Vandiviere et al 1973</text>
+<text x="376" y="244" font-size="12" text-anchor="end" fill="#4b5563">8/2545</text>
+<text x="490" y="244" font-size="12" text-anchor="end" fill="#4b5563">10/629</text>
+<line x1="532.6" y1="240" x2="667.6" y2="240" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="593.9" y="233.8" width="12.3" height="12.3" fill="#1d4ed8"/>
+<text x="898" y="244" font-size="12" text-anchor="end" fill="#4b5563">6.0%</text>
+<text x="1100" y="244" font-size="12" text-anchor="end" fill="#111827">0.20 [0.08, 0.50]</text>
+</g>
+<g class="study">
+<title>TPT Madras 1980: RR 1.01 [0.89, 1.14]</title>
+<text x="20" y="268" font-size="12" text-anchor="start" fill="#111827">TPT Madras 1980</text>
+<text x="376" y="268" font-size="12" text-anchor="end" fill="#4b5563">505/88391</text>
+<text x="490" y="268" font-size="12" text-anchor="end" fill="#4b5563">499/88391</text>
+<line x1="710.1" y1="264" x2="728.1" y2="264" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="711.1" y="256.0" width="16.0" height="16.0" fill="#1d4ed8"/>
+<text x="898" y="268" font-size="12" text-anchor="end" fill="#4b5563">10.2%</text>
+<text x="1100" y="268" font-size="12" text-anchor="end" fill="#111827">1.01 [0.89, 1.14]</text>
+</g>
+<g class="study">
+<title>Coetzee &amp; Berjak 1968: RR 0.63 [0.39, 1.00]</title>
+<text x="20" y="292" font-size="12" text-anchor="start" fill="#111827">Coetzee &amp; Berjak 1968</text>
+<text x="376" y="292" font-size="12" text-anchor="end" fill="#4b5563">29/7499</text>
+<text x="490" y="292" font-size="12" text-anchor="end" fill="#4b5563">45/7277</text>
+<line x1="650.1" y1="288" x2="718" y2="288" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="676.6" y="280.6" width="14.8" height="14.8" fill="#1d4ed8"/>
+<text x="898" y="292" font-size="12" text-anchor="end" fill="#4b5563">8.7%</text>
+<text x="1100" y="292" font-size="12" text-anchor="end" fill="#111827">0.63 [0.39, 1.00]</text>
+</g>
+<g class="study">
+<title>Rosenthal et al 1961: RR 0.25 [0.15, 0.43]</title>
+<text x="20" y="316" font-size="12" text-anchor="start" fill="#111827">Rosenthal et al 1961</text>
+<text x="376" y="316" font-size="12" text-anchor="end" fill="#4b5563">17/1716</text>
+<text x="490" y="316" font-size="12" text-anchor="end" fill="#4b5563">65/1665</text>
+<line x1="579.7" y1="312" x2="656.9" y2="312" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="611.1" y="304.8" width="14.5" height="14.5" fill="#1d4ed8"/>
+<text x="898" y="316" font-size="12" text-anchor="end" fill="#4b5563">8.4%</text>
+<text x="1100" y="316" font-size="12" text-anchor="end" fill="#111827">0.25 [0.15, 0.43]</text>
+</g>
+<g class="study">
+<title>Comstock et al 1974: RR 0.71 [0.57, 0.89]</title>
+<text x="20" y="340" font-size="12" text-anchor="start" fill="#111827">Comstock et al 1974</text>
+<text x="376" y="340" font-size="12" text-anchor="end" fill="#4b5563">186/50634</text>
+<text x="490" y="340" font-size="12" text-anchor="end" fill="#4b5563">141/27338</text>
+<line x1="677.6" y1="336" x2="709.4" y2="336" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="685.6" y="328.1" width="15.8" height="15.8" fill="#1d4ed8"/>
+<text x="898" y="340" font-size="12" text-anchor="end" fill="#4b5563">9.9%</text>
+<text x="1100" y="340" font-size="12" text-anchor="end" fill="#111827">0.71 [0.57, 0.89]</text>
+</g>
+<g class="study">
+<title>Comstock &amp; Webster 1969: RR 1.56 [0.37, 6.53]</title>
+<text x="20" y="364" font-size="12" text-anchor="start" fill="#111827">Comstock &amp; Webster 1969</text>
+<text x="376" y="364" font-size="12" text-anchor="end" fill="#4b5563">5/2498</text>
+<text x="490" y="364" font-size="12" text-anchor="end" fill="#4b5563">3/2341</text>
+<line x1="646.5" y1="360" x2="838" y2="360" stroke="#111827" stroke-width="1.4"/>
+<path d="M838 360l-7 -4v8z" fill="#111827"/>
+<rect class="weight" x="745.9" y="355.1" width="9.8" height="9.8" fill="#1d4ed8"/>
+<text x="898" y="364" font-size="12" text-anchor="end" fill="#4b5563">3.8%</text>
+<text x="1100" y="364" font-size="12" text-anchor="end" fill="#111827">1.56 [0.37, 6.53]</text>
+</g>
+<g class="study">
+<title>Comstock et al 1976: RR 0.98 [0.58, 1.66]</title>
+<text x="20" y="388" font-size="12" text-anchor="start" fill="#111827">Comstock et al 1976</text>
+<text x="376" y="388" font-size="12" text-anchor="end" fill="#4b5563">27/16913</text>
+<text x="490" y="388" font-size="12" text-anchor="end" fill="#4b5563">29/17854</text>
+<line x1="678.8" y1="384" x2="755.2" y2="384" stroke="#111827" stroke-width="1.4"/>
+<rect class="weight" x="709.7" y="376.7" width="14.5" height="14.5" fill="#1d4ed8"/>
+<text x="898" y="388" font-size="12" text-anchor="end" fill="#4b5563">8.4%</text>
+<text x="1100" y="388" font-size="12" text-anchor="end" fill="#111827">0.98 [0.58, 1.66]</text>
+</g>
+<line x1="20" y1="396" x2="1100" y2="396" stroke="#d1d5db" stroke-width="1.4"/>
+<text x="20" y="412" font-size="12" text-anchor="start" font-weight="bold" fill="#111827">Pooled, random-effects model</text>
+<path class="pooled" d="M640.5 408L666.2 400L691.9 408L666.2 416z" fill="#b91c1c"/>
+<text x="898" y="412" font-size="12" text-anchor="end" fill="#4b5563">100.0%</text>
+<text x="1100" y="412" font-size="12" text-anchor="end" font-weight="bold" fill="#111827">0.49 [0.34, 0.70]</text>
+<text x="20" y="436" font-size="12" text-anchor="start" fill="#111827">95% prediction interval</text>
+<line x1="572.8" y1="432" x2="759.5" y2="432" stroke="#b91c1c" stroke-width="1.4"/>
+<text x="1100" y="436" font-size="12" text-anchor="end" fill="#111827">[0.14, 1.76]</text>
+<text x="20" y="504" font-size="11" fill="#4b5563">Heterogeneity: tau² = 0.3132; Q = 152.23, df = 12 (p &lt; 0.001); I² = 92.1%. Test of no overall effect: z = −3.97 (p &lt; 0.001).</text>
+<text x="20" y="519" font-size="11" fill="#4b5563">Effect measure: Risk ratio, BCG versus No BCG, analysed as natural logarithms and reported as ratios. Study intervals: 95%, normal quantiles. Pooling: random-effects,</text>
+<text x="20" y="534" font-size="11" fill="#4b5563">inverse-variance weights with between-study variance tau² by restricted maximum likelihood (REML), Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with</text>
+<text x="20" y="549" font-size="11" fill="#4b5563">fixed-effect weights; I² = 1 - df/Q, never below 0. Prediction interval: pooled effect +/- t(k - 1) * sqrt(tau² + SE²) (Cochrane Handbook 10.10.4.3).</text>
+<text x="20" y="564" font-size="11" font-weight="bold" fill="#4b5563">A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the</text>
+<text x="20" y="579" font-size="11" font-weight="bold" fill="#4b5563">reviewer decides.</text>
+<text x="20" y="594" font-size="11" fill="#4b5563">Numbers from extraction form version 1 of collection col_fe85bc5e2aca4d6cad1c7ef9412302a3, revision 1.</text>
+<text x="20" y="609" font-size="11" fill="#4b5563">Request SHA-256: 17ae3f911a95f49bc9f9c739582e8ec11c0488d77886af252c28d71c051a2994</text>
+</svg>
