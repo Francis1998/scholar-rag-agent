@@ -13,8 +13,10 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     StringConstraints,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -28,6 +30,13 @@ from retrieval.sparse import BM25Retriever
 MAX_DATASET_BYTES = 8 * 1024 * 1024
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 RetrieverName = Literal["bm25", "hybrid"]
+
+
+def _check_pair(
+    baseline: RetrieverName, candidate: RetrieverName, names: tuple[RetrieverName, ...]
+) -> None:
+    if baseline == candidate or names.count(baseline) != 1 or names.count(candidate) != 1:
+        raise ValueError("recall gate requires two distinct retrievers selected exactly once")
 
 
 class BenchmarkModel(BaseModel):
@@ -132,6 +141,7 @@ class BenchmarkOptions(BenchmarkModel):
     retrievers: tuple[RetrieverName, ...] = ("bm25", "hybrid")
     min_hit_at_k: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     min_recall_at_k: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    guard_recall: tuple[RetrieverName, RetrieverName] | None = None
 
     @field_validator("retrievers")
     @classmethod
@@ -142,6 +152,13 @@ class BenchmarkOptions(BenchmarkModel):
         if not value or len(set(value)) != len(value):
             raise ValueError("retrievers must be a nonempty, unique selection")
         return value
+
+    @model_validator(mode="after")
+    def check_recall_pair(self) -> Self:
+        """Reject invalid comparisons before building either index."""
+        if self.guard_recall is not None:
+            _check_pair(*self.guard_recall, self.retrievers)
+        return self
 
 
 class BenchmarkCaseScore(BenchmarkModel):
@@ -164,6 +181,16 @@ class RetrieverScore(BenchmarkModel):
     cases: list[BenchmarkCaseScore]
 
 
+class RecallGate(BenchmarkModel):
+    """Directional changes in recall, in baseline case order."""
+
+    baseline: RetrieverName
+    candidate: RetrieverName
+    lost_case_ids: list[str]
+    gained_case_ids: list[str]
+    passed: bool
+
+
 class BenchmarkReport(BenchmarkModel):
     """Deterministic, versioned benchmark artifact suitable for a local CI gate."""
 
@@ -177,6 +204,42 @@ class BenchmarkReport(BenchmarkModel):
     min_recall_at_k: float | None
     passed: bool
     retrievers: list[RetrieverScore]
+    recall_gate: RecallGate | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_report(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Preserve the original JSON shape unless the paired gate was requested."""
+        fields: dict[str, object] = handler(self)
+        if self.recall_gate is None:
+            fields.pop("recall_gate", None)
+        return fields
+
+    def compare_recall(self, baseline: RetrieverName, candidate: RetrieverName) -> RecallGate:
+        """Pair scores by exact case ID within this report, without rerunning retrieval."""
+        _check_pair(baseline, candidate, tuple(score.name for score in self.retrievers))
+        scores = {score.name: score.cases for score in self.retrievers}
+
+        def recalls(name: RetrieverName) -> dict[str, float]:
+            cases = scores[name]
+            values = {case.case_id: case.recall_at_k for case in cases}
+            if not cases or len(values) != len(cases) or len(values) != self.case_count:
+                raise ValueError("recall gate requires complete, unique case IDs")
+            if not all(0 <= value <= 1 for value in values.values()):
+                raise ValueError("recall values must be between 0 and 1")
+            return values
+
+        before, after = recalls(baseline), recalls(candidate)
+        if before.keys() != after.keys():
+            raise ValueError("recall gate requires matching case IDs")
+        lost = [key for key, value in before.items() if after[key] < value]
+        gained = [key for key, value in before.items() if after[key] > value]
+        return RecallGate(
+            baseline=baseline,
+            candidate=candidate,
+            lost_case_ids=lost,
+            gained_case_ids=gained,
+            passed=not lost,
+        )
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -285,7 +348,7 @@ async def run_benchmark(
                 ],
             )
         )
-    return BenchmarkReport(
+    result = BenchmarkReport(
         dataset_name=dataset.name,
         dataset_sha256=dataset_fingerprint(dataset),
         chunk_count=len(chunks),
@@ -296,3 +359,7 @@ async def run_benchmark(
         passed=all(score.passed for score in scores),
         retrievers=scores,
     )
+    if selected.guard_recall is not None:
+        result.recall_gate = result.compare_recall(*selected.guard_recall)
+        result.passed = result.passed and result.recall_gate.passed
+    return result

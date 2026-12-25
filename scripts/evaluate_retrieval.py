@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -53,6 +54,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--min-recall", type=float, help="Minimum mean recall@k for every retriever"
     )
+    parser.add_argument(
+        "--guard-recall",
+        nargs=2,
+        metavar=("BASELINE", "CANDIDATE"),
+        choices=["bm25", "hybrid"],
+        help="Fail if any case loses recall@k; select both retrievers, e.g. bm25 hybrid",
+    )
     parser.add_argument("--output", type=Path, help="Also save JSON to a NEW file; never overwrite")
     arguments = parser.parse_args(argv)
     if arguments.dataset is None and not arguments.demo:
@@ -63,6 +71,7 @@ def main(argv: list[str] | None = None) -> None:
                 arguments.retriever,
                 arguments.min_hit_rate,
                 arguments.min_recall,
+                arguments.guard_recall,
                 arguments.output,
             )
         ):
@@ -80,6 +89,7 @@ def main(argv: list[str] | None = None) -> None:
             retrievers=selections[arguments.retriever or "both"],
             min_hit_at_k=arguments.min_hit_rate,
             min_recall_at_k=arguments.min_recall,
+            guard_recall=tuple(arguments.guard_recall) if arguments.guard_recall else None,
         )
     except ValidationError as exc:
         parser.error(str(exc))
@@ -96,8 +106,12 @@ def main(argv: list[str] | None = None) -> None:
         except OSError as exc:
             parser.error(f"cannot create report: {exc}")
     sys.stdout.write(output)
-    if not report.passed:
+    if report.recall_gate is not None and not report.recall_gate.passed:
+        lost = json.dumps(report.recall_gate.lost_case_ids)
+        print(f"Recall@{report.k} decreased for case IDs: {lost}", file=sys.stderr)
+    if not all(score.passed for score in report.retrievers):
         print("Retrieval benchmark failed the requested quality thresholds.", file=sys.stderr)
+    if not report.passed:
         raise SystemExit(1)
 
 

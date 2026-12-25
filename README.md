@@ -107,6 +107,7 @@ and a CSV evidence table.
 | Check whether saved source chunks still match the local corpus | Read unchanged/changed/missing findings in frozen rank order, without regenerating or rewriting evidence | [Corpus drift and measured demo](docs/guides/CORPUS_DRIFT_GUIDE.md) |
 | Demonstrate your engineering work | Use synthetic notes, review warnings, save artifacts, and explain limitations | [Portfolio walkthrough](docs/guides/RESEARCH_WORKFLOW_GUIDE.md#6-present-a-portfolio-demonstration) |
 | Catch retrieval regressions before a release | Compare real BM25/hybrid rankings on labeled passages and enforce per-retriever quality gates | [Offline benchmarks](docs/guides/RETRIEVAL_BENCHMARK_GUIDE.md) |
+| Find losses hidden by an unchanged average | Fail on any case that loses recall when switching retrievers | [Paired recall gate](docs/guides/PAIRED_RECALL_GUIDE.md) |
 | Extend ingestion or retrieval | Explicitly wire Python connectors, ranking helpers, or screening utilities | [Categorized catalog](docs/README.md) |
 
 ## Import references from your search
@@ -514,6 +515,16 @@ live generation, events, or corpus writes occur. Two awaits can see concurrent
 corpus changes: this is not a controlled experiment or a quality metric.
 The [API/Python and portfolio guide](docs/guides/RETRIEVAL_COMPARISON_GUIDE.md)
 reproduces this actual-output illustration, not a screen recording.
+
+## Catch a lost case even when mean recall holds steady
+
+![BM25 and hybrid tie at 0.70, but hybrid loses images and gains checks](docs/assets/paired-recall.gif)
+
+In this synthetic run, hybrid finds a review passage but misses the image
+passage BM25 found. Both means pass. `--guard-recall bm25 hybrid` fails the
+run and lists the lost case ID without printing the query. The
+[paired recall guide](docs/guides/PAIRED_RECALL_GUIDE.md) reproduces the
+animation from real offline scores and shows how to gate your own labels.
 
 ## Inspect near-duplicate evidence before generating
 
