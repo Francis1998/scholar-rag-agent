@@ -70,9 +70,10 @@ the `*_cues.py` modules are lexical detectors, not data extraction.
 | [PaperQA2](https://github.com/Future-House/paper-qa) | LLM answers grounded in evidence contexts with citations to paper passages | Model output never becomes data on its own: hallucinated or ambiguous quotes are dropped and reported, the rest waits for human acceptance |
 | [Cochrane Handbook, chapter 5](https://training.cochrane.org/handbook/current/chapter-05) | Data collection forms (5.4); at least two people extract independently (5.5.2); reliability and consensus (5.5.5); automation with care (5.5.9) | Forms, independent blind extraction, explicit consensus and suggestions that only assist a human |
 
-Deliberately left out (see [Limitations and roadmap](#limitations-and-roadmap)): effect-size
-calculation and meta-analysis, risk-of-bias tools, PDF/figure digitisation, repeating
-groups (arms, timepoints) and a browser editing form.
+Deliberately left out (see [Limitations and roadmap](#limitations-and-roadmap)): PDF/figure
+digitisation, repeating groups (arms, timepoints) and a browser editing form. Effect sizes and
+pooling are a separate step that reads these records: see the
+[meta-analysis guide](META_ANALYSIS_GUIDE.md).
 
 ## Prerequisites
 
@@ -571,8 +572,8 @@ dependencies.
 - **No hallucinated evidence.** A quote that is not verbatim at known offsets is never
   stored; dropped quotes are reported to the caller (truncated) but not saved.
 - **Research use only.** Extracted values are human transcriptions of what a paper
-  reports, not verified findings; the tool calculates no effect sizes and performs no
-  meta-analysis or risk-of-bias judgement.
+  reports, not verified findings; extraction calculates no effect sizes and makes no
+  risk-of-bias judgement.
 - **Data handling.** Paper text is sent to a model provider only when you request
   suggestions with provider keys configured; with the default offline setup nothing leaves
   the machine. The audit log stores labels, counts and field keys, never values or quotes;
@@ -624,7 +625,8 @@ keys (see the [provider guide](PROVIDER_MODELS_GUIDE.md)); the report records
 
 - No repeating groups (arms, outcomes, timepoints) or nested tables yet; model them as
   separate fields for now.
-- No effect-size computation, unit conversion, meta-analysis or risk-of-bias tool.
+- No unit conversion. [Meta-analysis](META_ANALYSIS_GUIDE.md) and
+  [risk of bias](RISK_OF_BIAS_GUIDE.md) are separate features.
 - Quotes must come from the stored text; there is no PDF layout, table or figure
   extraction.
 - The browser pages are read-only; a native form for recording values and consensus is a

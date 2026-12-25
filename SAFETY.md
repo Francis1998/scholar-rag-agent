@@ -456,7 +456,7 @@ records what happened, not whether the review is sound. See the
 ### Structured data extraction
 
 Extracted values are human transcriptions of what a paper reports, not verified findings;
-nothing computes effect sizes, pools results or judges risk of bias. Every reported value
+extraction itself computes no effect sizes and judges no risk of bias. Every reported value
 must cite a quote that equals the stored paper text at exact Unicode code-point offsets
 under a pinned SHA-256; mismatches are rejected, never repaired or fuzzy-matched, and a
 changed paper text marks records `source_current: false` instead of re-anchoring them.
@@ -473,6 +473,18 @@ error codes only. CSV exports apostrophe-prefix every text cell, HTML pages esca
 stored string, and exports are refused while blind dual screening hides team inclusion.
 There is no authentication: use pseudonymous labels and keep the service on loopback. See
 the [data extraction guide](docs/guides/DATA_EXTRACTION_GUIDE.md).
+
+### Meta-analysis
+
+A pooled estimate is arithmetic on the numbers supplied, not evidence that an intervention
+works. The software does not check that studies are comparable, unbiased or free of overlapping
+participants, and every result says so. Impossible numbers and mixed effect measures are
+rejected as a whole; studies without information about a ratio are listed with the reason
+instead of being dropped silently; one study is never presented as pooled. Inverse-variance
+methods are unreliable for rare events, which the result states when a zero cell was corrected.
+Have a statistician review an analysis before it informs care. Submitted numbers are
+neither saved nor logged, and errors do not repeat them. See the
+[meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md).
 
 ## Read-only collection browser
 
