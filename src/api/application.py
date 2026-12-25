@@ -29,6 +29,7 @@ from api.dual_screening_explorer import router as dual_screening_explorer_router
 from api.evidence import router as evidence_router
 from api.explorer import router as explorer_router
 from api.extraction_explorer import router as extraction_explorer_router
+from api.meta_analysis import router as meta_analysis_router
 from api.notebook_export import router as notebook_export_router
 from api.prisma_flow import router as prisma_flow_router
 from api.prisma_flow_explorer import router as prisma_flow_explorer_router
@@ -166,6 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(dual_screening_router)
     application.include_router(data_extraction_router)
     application.include_router(risk_of_bias_router)
+    application.include_router(meta_analysis_router)
     application.include_router(evidence_router)
     application.include_router(bibliography_router)
     application.include_router(runs_router)
