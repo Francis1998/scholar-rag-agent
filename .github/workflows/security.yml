@@ -23,7 +23,19 @@ jobs:
         run: pip install -e ".[dev]" pip-audit bandit
 
       - name: Audit dependencies
-        run: pip-audit
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) has no fixed Pillow release yet. It needs ImageMath
+        # integer division by -1; Pillow is a dev-only GIF tool here and ImageMath is never used.
+        # The exception covers 13.0.0 only, so the next Pillow release is audited in full again.
+        run: |
+          ignore=()
+          if [ "$(python -c 'import PIL; print(PIL.__version__)')" = "13.0.0" ]; then
+            if git grep -n 'ImageMath' -- '*.py'; then
+              echo "::error::ImageMath is used, so CVE-2026-137940 can no longer be excepted."
+              exit 1
+            fi
+            ignore+=(--ignore-vuln CVE-2026-137940)
+          fi
+          pip-audit "${ignore[@]}"
 
       - name: Run bandit security scan
         run: bandit -r src -ll
