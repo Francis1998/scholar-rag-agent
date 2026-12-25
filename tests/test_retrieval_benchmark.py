@@ -2,15 +2,18 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
 from evaluation.benchmark import (
+    BaselineError,
     BenchmarkCase,
     BenchmarkDataset,
     BenchmarkOptions,
+    BenchmarkReport,
     dataset_fingerprint,
     load_demo_dataset,
     parse_dataset,
@@ -153,6 +156,123 @@ async def test_passing_pair_cannot_override_a_failed_mean_gate() -> None:
     )
     assert report.recall_gate is not None and report.recall_gate.passed
     assert not report.passed
+
+
+async def test_baseline_catches_a_bm25_bug_that_hurts_both_retrievers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset = load_demo_dataset()
+    dataset.cases.append(
+        BenchmarkCase(
+            case_id="embeddings", query="embeddings frequencies", relevant_chunk_ids=["sparse"]
+        )
+    )
+    options = BenchmarkOptions(k=2, min_recall_at_k=0.7, guard_recall=("bm25", "hybrid"))
+    earlier = await run_benchmark(dataset, options)
+    assert earlier.passed
+
+    monkeypatch.setattr("retrieval.sparse.tokenize", lambda text: text.lower().split())
+    unguarded = await run_benchmark(dataset, options)
+    assert unguarded.passed
+    assert unguarded.recall_gate is not None and unguarded.recall_gate.passed
+
+    report = await run_benchmark(dataset, options, earlier)
+    assert not report.passed
+    assert all(score.passed for score in report.retrievers)
+    gate = report.baseline_gate
+    assert gate is not None and not gate.passed
+    assert {change.name: change.lost_case_ids for change in gate.retrievers} == {
+        "bm25": ["embeddings"],
+        "hybrid": ["embeddings"],
+    }
+    assert "embeddings frequencies" not in report.model_dump_json()
+    recovered = earlier.compare_baseline(report)
+    assert recovered.passed
+    assert [change.gained_case_ids for change in recovered.retrievers] == [["embeddings"]] * 2
+
+
+async def test_baseline_pairs_by_id_and_a_gain_cannot_cancel_a_partial_loss() -> None:
+    report = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
+    earlier = report.model_copy(deep=True)
+    bm25 = earlier.retrievers[0]
+    assert [case.case_id for case in bm25.cases] == ["fusion", "graph", "batteries", "images"]
+    assert bm25.cases[0].recall_at_k == 0.5
+    bm25.cases[0].recall_at_k = 1.0
+    bm25.cases[1].recall_at_k = bm25.cases[3].recall_at_k = 0.0
+    bm25.cases.reverse()
+    earlier.retrievers.reverse()
+    gate = report.compare_baseline(earlier)
+    assert [change.name for change in gate.retrievers] == ["bm25", "hybrid"]
+    assert gate.retrievers[0].lost_case_ids == ["fusion"]
+    assert gate.retrievers[0].gained_case_ids == ["graph", "images"]
+    assert gate.retrievers[1].passed and not gate.passed
+
+
+def _drop_retriever(report: BenchmarkReport) -> None:
+    report.retrievers.pop()
+
+
+def _repeat_retriever(report: BenchmarkReport) -> None:
+    report.retrievers[1] = report.retrievers[0]
+
+
+def _drop_case(report: BenchmarkReport) -> None:
+    report.retrievers[1].cases.pop()
+
+
+def _drop_case_everywhere(report: BenchmarkReport) -> None:
+    for score in report.retrievers:
+        score.cases = score.cases[:-1]
+    report.case_count -= 1
+
+
+def _repeat_case(report: BenchmarkReport) -> None:
+    report.retrievers[0].cases[1].case_id = report.retrievers[0].cases[0].case_id
+
+
+def _rename_case(report: BenchmarkReport) -> None:
+    report.retrievers[0].cases[0].case_id = "private question text"
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        (lambda report: setattr(report, "dataset_sha256", "0" * 64), "fingerprint differs"),
+        (lambda report: setattr(report, "k", 3), "k differs"),
+        (_drop_retriever, "retrievers differ"),
+        (_repeat_retriever, "more than once"),
+        (_drop_case, "hybrid scores are invalid"),
+        (_drop_case_everywhere, "case IDs do not match"),
+        (_repeat_case, "bm25 scores are invalid"),
+        (_rename_case, "case IDs do not match"),
+    ],
+)
+async def test_incomparable_baseline_is_refused_before_retrieval(
+    monkeypatch: pytest.MonkeyPatch,
+    damage: Callable[[BenchmarkReport], None],
+    message: str,
+) -> None:
+    report = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
+    earlier = report.model_copy(deep=True)
+    damage(earlier)
+
+    async def fail(_self: BM25Retriever, _query: str, limit: int = 10) -> list[SearchResult]:
+        pytest.fail("retrieval must not start")
+
+    monkeypatch.setattr(BM25Retriever, "retrieve", fail)
+    with pytest.raises(BaselineError, match=message) as caught:
+        await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2), earlier)
+    assert "private question text" not in str(caught.value)
+    with pytest.raises(BaselineError, match=message):
+        report.compare_baseline(earlier)
+
+
+async def test_baseline_with_an_unselected_retriever_is_refused() -> None:
+    earlier = await run_benchmark(load_demo_dataset(), BenchmarkOptions(k=2))
+    with pytest.raises(BaselineError, match="this run: bm25"):
+        await run_benchmark(
+            load_demo_dataset(), BenchmarkOptions(k=2, retrievers=("bm25",)), earlier
+        )
 
 
 async def test_snapshots_inputs_before_await_and_isolates_repeated_runs(
