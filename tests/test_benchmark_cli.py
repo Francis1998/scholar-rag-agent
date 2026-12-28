@@ -110,6 +110,7 @@ def test_demo_compares_both_retrievers_deterministically(tmp_path: Path) -> None
     assert first.stdout == second.stdout
     report = json.loads(first.stdout)
     assert "recall_gate" not in report
+    assert "baseline_gate" not in report
     assert report["case_count"] >= 3
     assert report["chunk_count"] > report["case_count"]
     assert [item["name"] for item in report["retrievers"]] == ["bm25", "hybrid"]
@@ -136,6 +137,173 @@ def test_paired_recall_gate_preserves_failed_report_and_allows_ties(tmp_path: Pa
     tied = _run(tmp_path, *args, "--k", "2")
     assert tied.returncode == 0, tied.stderr
     assert json.loads(tied.stdout)["recall_gate"]["lost_case_ids"] == []
+
+
+def _save_baseline(tmp_path: Path, *arguments: str) -> Path:
+    path = tmp_path / "baseline.json"
+    result = _run(tmp_path, "--demo", "--k", "2", *arguments, "--output", str(path))
+    assert result.returncode == 0, result.stderr
+    return path
+
+
+def _set_recall(path: Path, retriever: int, case: int, value: float) -> None:
+    report = json.loads(path.read_text(encoding="utf-8"))
+    report["retrievers"][retriever]["cases"][case]["recall_at_k"] = value
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+
+def test_unchanged_run_matches_a_baseline_saved_with_other_gates(tmp_path: Path) -> None:
+    baseline = _save_baseline(tmp_path, "--guard-recall", "bm25", "hybrid")
+    second = tmp_path / "second.json"
+    result = _run(
+        tmp_path,
+        "--demo",
+        "--k",
+        "2",
+        "--baseline-report",
+        str(baseline),
+        "--output",
+        str(second),
+    )
+    assert result.returncode == 0, result.stderr
+    assert not result.stderr
+    unchanged = {"lost_case_ids": [], "gained_case_ids": [], "passed": True}
+    assert json.loads(result.stdout)["baseline_gate"] == {
+        "retrievers": [{"name": "bm25", **unchanged}, {"name": "hybrid", **unchanged}],
+        "passed": True,
+    }
+    again = _run(tmp_path, "--demo", "--k", "2", "--baseline-report", str(second))
+    assert again.returncode == 0, again.stderr
+    assert again.stdout == result.stdout
+
+
+def test_baseline_loss_exits_one_and_keeps_the_complete_report(tmp_path: Path) -> None:
+    baseline = _save_baseline(tmp_path)
+    _set_recall(baseline, 1, 0, 1.0)
+    output = tmp_path / "report.json"
+    result = _run(
+        tmp_path,
+        "--demo",
+        "--k",
+        "2",
+        "--min-recall",
+        "0.8",
+        "--guard-recall",
+        "bm25",
+        "hybrid",
+        "--baseline-report",
+        str(baseline),
+        "--output",
+        str(output),
+    )
+    assert result.returncode == 1
+    assert output.read_text(encoding="utf-8") == result.stdout
+    report = json.loads(result.stdout)
+    assert report["passed"] is False
+    assert report["recall_gate"]["passed"] is True
+    assert [item["passed"] for item in report["retrievers"]] == [True, True]
+    assert [item["lost_case_ids"] for item in report["baseline_gate"]["retrievers"]] == [
+        [],
+        ["fusion"],
+    ]
+    assert result.stderr == (
+        'Recall@2 decreased since the baseline report for hybrid case IDs: ["fusion"]\n'
+    )
+    assert "hybrid reciprocal rank fusion" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "arguments", [("--min-recall", "1"), ("--k", "1", "--guard-recall", "bm25", "hybrid")]
+)
+def test_passing_baseline_cannot_override_another_failed_gate(
+    tmp_path: Path, arguments: tuple[str, ...]
+) -> None:
+    baseline = tmp_path / "baseline.json"
+    options = ("--demo", "--k", "2", *arguments)
+    assert _run(tmp_path, *options, "--output", str(baseline)).returncode == 1
+    result = _run(tmp_path, *options, "--baseline-report", str(baseline))
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["baseline_gate"]["passed"] is True
+    assert report["passed"] is False
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"k": 2', '"k": 2, "k": 2'),
+        ('"mean_recall_at_k": 0.875', '"mean_recall_at_k": NaN'),
+        ('"mean_recall_at_k": 0.875', '"mean_recall_at_k": 1e999'),
+        ('"recall_at_k": 0.5', '"recall_at_k": -Infinity'),
+        ('"recall_at_k": 0.5', '"recall_at_k": 1.5'),
+        ('"recall_at_k": 0.5', '"recall_at_k": "0.5"'),
+        ('"recall_at_k": 0.5', '"recall_at_k": null'),
+        ('"recall_at_k": 0.5', '"hybrid reciprocal rank fusion": 0.5'),
+        ('"schema_version": 1', '"schema_version": 2'),
+        ('"name": "hybrid"', '"name": "hybrid reciprocal rank fusion"'),
+        ("}", ""),
+        ("{", "[" * 200_000),
+    ],
+    ids=[
+        "duplicate-key",
+        "nan",
+        "overflow-to-infinity",
+        "infinity",
+        "out-of-range",
+        "text-score",
+        "null-score",
+        "query-as-key",
+        "other-version",
+        "query-as-retriever",
+        "truncated",
+        "deeply-nested",
+    ],
+)
+def test_malformed_baseline_is_not_reported_as_a_regression(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    baseline = _save_baseline(tmp_path)
+    text = baseline.read_text(encoding="utf-8")
+    assert old in text
+    baseline.write_text(text.replace(old, new, 1), encoding="utf-8")
+    output = tmp_path / "report.json"
+    result = _run(
+        tmp_path,
+        "--demo",
+        "--k",
+        "2",
+        "--baseline-report",
+        str(baseline),
+        "--output",
+        str(output),
+    )
+    assert result.returncode == 2
+    assert not result.stdout
+    assert not output.exists()
+    assert "error: cannot use the baseline report: " in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "reciprocal rank" not in result.stderr
+
+
+def test_incomparable_or_missing_baseline_exits_two(tmp_path: Path) -> None:
+    baseline = _save_baseline(tmp_path)
+    dataset = _write_dataset(tmp_path)
+    prefix = "error: cannot compare with the baseline report: "
+    for arguments, message in (
+        (("--demo", "--k", "1"), prefix + "k differs (baseline 2, this run 1)"),
+        (("--dataset", str(dataset), "--k", "2"), prefix + "the dataset fingerprint differs"),
+        (("--demo", "--k", "2", "--retriever", "bm25"), prefix + "retrievers differ"),
+    ):
+        result = _run(tmp_path, *arguments, "--baseline-report", str(baseline))
+        assert result.returncode == 2
+        assert not result.stdout
+        assert message in result.stderr
+    for path in (dataset, tmp_path / "missing.json", tmp_path):
+        result = _run(tmp_path, "--demo", "--k", "2", "--baseline-report", str(path))
+        assert result.returncode == 2
+        assert not result.stdout
+        assert "error: cannot use the baseline report: " in result.stderr
+        assert "blue ocean" not in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -208,6 +376,7 @@ def test_output_refuses_to_overwrite_input_or_an_existing_report(tmp_path: Path)
         ("--demo", "--guard-recall", "bm25", "unknown"),
         ("--demo", "--retriever", "hybrid", "--guard-recall", "bm25", "hybrid"),
         ("--k", "2"),
+        ("--baseline-report", "report.json"),
         ("--output", "report.json"),
     ],
 )

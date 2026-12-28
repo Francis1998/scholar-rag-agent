@@ -525,6 +525,8 @@ passage BM25 found. Both means pass. `--guard-recall bm25 hybrid` fails the
 run and lists the lost case ID without printing the query. The
 [paired recall guide](docs/guides/PAIRED_RECALL_GUIDE.md) reproduces the
 animation from real offline scores and shows how to gate your own labels.
+If a code change hurts both retrievers at once, `--baseline-report` finds it by
+[comparing with an earlier run](docs/guides/PAIRED_RECALL_GUIDE.md#compare-with-an-earlier-run).
 
 ## Inspect near-duplicate evidence before generating
 

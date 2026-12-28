@@ -9,10 +9,12 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from evaluation.benchmark import (
+    BaselineError,
     BenchmarkOptions,
     RetrieverName,
     load_dataset,
     load_demo_dataset,
+    load_report,
     run_benchmark,
 )
 from ingestion.chunking import TextChunker, stable_id
@@ -61,6 +63,12 @@ def main(argv: list[str] | None = None) -> None:
         choices=["bm25", "hybrid"],
         help="Fail if any case loses recall@k; select both retrievers, e.g. bm25 hybrid",
     )
+    parser.add_argument(
+        "--baseline-report",
+        type=Path,
+        metavar="PATH",
+        help="Fail if any retriever loses recall@k on any case compared with this earlier --output",
+    )
     parser.add_argument("--output", type=Path, help="Also save JSON to a NEW file; never overwrite")
     arguments = parser.parse_args(argv)
     if arguments.dataset is None and not arguments.demo:
@@ -72,6 +80,7 @@ def main(argv: list[str] | None = None) -> None:
                 arguments.min_hit_rate,
                 arguments.min_recall,
                 arguments.guard_recall,
+                arguments.baseline_report,
                 arguments.output,
             )
         ):
@@ -97,7 +106,14 @@ def main(argv: list[str] | None = None) -> None:
         dataset = load_demo_dataset() if arguments.demo else load_dataset(arguments.dataset)
     except (OSError, ValueError) as exc:
         parser.error(f"invalid dataset: {exc}")
-    report = asyncio.run(run_benchmark(dataset, options))
+    try:
+        baseline = load_report(arguments.baseline_report) if arguments.baseline_report else None
+    except (OSError, ValueError) as exc:
+        parser.error(f"cannot use the baseline report: {exc}")
+    try:
+        report = asyncio.run(run_benchmark(dataset, options, baseline))
+    except BaselineError as exc:
+        parser.error(f"cannot compare with the baseline report: {exc}")
     output = report.model_dump_json(indent=2) + "\n"
     if arguments.output is not None:
         try:
@@ -109,6 +125,14 @@ def main(argv: list[str] | None = None) -> None:
     if report.recall_gate is not None and not report.recall_gate.passed:
         lost = json.dumps(report.recall_gate.lost_case_ids)
         print(f"Recall@{report.k} decreased for case IDs: {lost}", file=sys.stderr)
+    for change in report.baseline_gate.retrievers if report.baseline_gate is not None else []:
+        if not change.passed:
+            lost = json.dumps(change.lost_case_ids)
+            print(
+                f"Recall@{report.k} decreased since the baseline report for {change.name} "
+                f"case IDs: {lost}",
+                file=sys.stderr,
+            )
     if not all(score.passed for score in report.retrievers):
         print("Retrieval benchmark failed the requested quality thresholds.", file=sys.stderr)
     if not report.passed:
