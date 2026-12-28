@@ -7,7 +7,9 @@ available but may only be named beside their successors: Claude Fable 5.2
 replaced Fable 5.1 on 2026-11-09, and on 2026-11-17 GPT-6.2 Astra replaced
 GPT-6 Astra and GPT-6.2 Sol replaced GPT-6.1 Sol; GPT-6 Astra may no longer head
 a "GPT-6 Astra / ..." compatible-model list. A line that enumerates Gemini 4
-Carbon and Hydrogen must also name Neon (2026-11-18). Google deprecated Gemini 4
+Carbon and Hydrogen must also name Neon (2026-11-18). Gemini Helium succeeded Gemini 4
+Hydrogen on 2026-12-18, so nothing may still recommend upgrading to Hydrogen, and each
+configuration reference must name ``gemini-helium``. Google deprecated Gemini 4
 Argon on 2026-12-01 and serves it with Carbon from 2026-12-15, so every
 paragraph or table row naming Argon must call it deprecated.
 The defaults tables in README, both configuration references, and the provider
@@ -174,6 +176,30 @@ def test_argon_guard_flags_current_lineups_but_not_deprecation_notes() -> None:
     ]
 
 
+def _recommends_hydrogen(unit: str) -> bool:
+    """Return whether a paragraph or row presents Hydrogen as Google's current upgrade."""
+    return bool(
+        re.search(r"\bHydrogen\b|gemini-4-hydrogen", unit)
+        and re.search(r"recommend\w*\s+(?:\S+\s+){0,3}upgrade", unit)
+        and not re.search(r"\bHelium\b|gemini-helium", unit)
+    )
+
+
+def test_gemini_helium_is_documented_as_the_successor_to_hydrogen() -> None:
+    """Hydrogen is not advertised as the upgrade, and every reference names Helium."""
+    offenders = [
+        f"{path.relative_to(ROOT)}: {' '.join(unit.split())[:120]}"
+        for path in _prose_files()
+        for unit in _paragraphs_and_rows(path.read_text(encoding="utf-8"))
+        if _recommends_hydrogen(unit)
+    ]
+
+    assert offenders == [], "Hydrogen recommended without Helium:\n" + "\n".join(offenders)
+    assert _recommends_hydrogen("`gemini-4-hydrogen`, its recommended\nupgrade from 3.8 Flash")
+    for document in (*DEFAULT_TABLES, ".env.example"):
+        assert "gemini-helium" in (ROOT / document).read_text(encoding="utf-8"), document
+
+
 CODE_DEFAULTS = {
     ("openai", DEFAULT_OPENAI_MODEL),
     ("anthropic", DEFAULT_ANTHROPIC_MODEL),
@@ -212,6 +238,13 @@ LINEUP_FACTS = {
     "gpt-6-astra": ("superseded by `gpt-6.2-astra`, still available", "$10 / $50"),
     "gpt-6.1-sol": ("superseded by `gpt-6.2-sol`, still available", "$2 / $10"),
     "claude-sonnet-5-6": ("**Verified 2026-12-22.**", "adaptive", "$2 / $10"),
+    "gemini-helium": (
+        "**Verified 2026-12-24.**",
+        "succeeds `gemini-4-hydrogen`",
+        "`high` (default)",
+        "$1.50 / $7.50",
+    ),
+    "gemini-4-hydrogen": ("succeeded by `gemini-helium`, still available", "$1.50 / $7.50"),
     "gemini-4-neon": ("**New 2026-11-18.**", "paid tier only", "`high` (default)", "$3 / $15"),
     "gemini-4-carbon": ("serves every request for the deprecated `gemini-4-argon`", "$4 / $20"),
     "gemini-4-argon": (

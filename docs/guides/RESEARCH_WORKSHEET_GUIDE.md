@@ -464,7 +464,7 @@ and the lifecycle pages on **2026-12-06**; the table shows that current context:
 | --- | --- |
 | [OpenAI](https://developers.openai.com/api/docs/models) | Recommends GPT-6.2 Astra (new; supersedes GPT-6 Astra) for complex reasoning/coding; GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna alternatives |
 | [Anthropic](https://platform.claude.com/docs/en/models/overview) | Recommends Claude Opus 5.5 for most workloads and Claude Fable 5.2 (superseding Fable 5.1) for demanding long-horizon work; also lists Sonnet 5.5 and Haiku 5.5 |
-| [Google](https://aistudio.google.com/docs/models) | Lists Gemini 4 Carbon (strongest reasoning), the new Gemini 4 Neon (between Hydrogen and Carbon; paid tier only), Gemini 4 Hydrogen (recommended upgrade from 3.8 Flash), and Gemini 3.8 Flash. The [deprecated](https://aistudio.google.com/docs/deprecations) Gemini 4 Argon is served by Carbon from 2026-12-15 |
+| [Google](https://aistudio.google.com/docs/models) | Lists Gemini 4 Carbon (strongest reasoning), Gemini 4 Neon (paid tier only), Gemini Helium (succeeds Gemini 4 Hydrogen; checked 2026-12-24), and Gemini 3.8 Flash. The [deprecated](https://aistudio.google.com/docs/deprecations) Gemini 4 Argon is served by Carbon from 2026-12-15 |
 | [Kimi](https://platform.kimi.ai/docs/models) | Lists K3.1 Pro and K3.1 Pro Highspeed; K3 is previous-generation. K2.7 Code/K2.6 are closed to new users, with retirement of all K2 models planned by the end of December 2026 |
 
 These are documentation observations, not compatibility, entitlement, model
