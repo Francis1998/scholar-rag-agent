@@ -637,3 +637,9 @@ def test_excluded_extracted_study_keeps_its_quotes(client: TestClient, review: s
     evidence = excluded["p4"]["evidence"]
     assert evidence["source_text_sha256"] == text_digest(text)
     assert evidence["inputs"]["events_treatment"]["quotes"] == quote
+    # A paper without control counts keeps the numbers it does report.
+    partial = excluded["p3"]["evidence"]
+    assert excluded["p3"]["code"] == "missing_value" and excluded["p3"]["data"] is None
+    assert partial["source_text_sha256"] == text_digest(PAPERS["p3"])
+    assert set(partial["inputs"]) == {"events_treatment", "total_treatment"}
+    assert partial["inputs"]["events_treatment"]["quotes"][0]["quote"] == "9"

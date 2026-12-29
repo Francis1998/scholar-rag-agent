@@ -111,7 +111,7 @@ curl -s -X POST "http://localhost:8000/collections/$C/meta-analysis" \
   single completed record when the form needs only one.
 - Each study in the result has an `evidence` object with the document ID, the SHA-256 of the
   text, and for every number its form field, its origin and its verified quotes. A study excluded
-  because of its numbers, such as one without events, has the same object.
+  because it has no events or lacks a value has the same object with the numbers that were found.
 - An included paper without usable numbers is not dropped silently. It appears under
   `excluded` as `not_extracted`, `missing_value`, or `source_changed` when the stored text
   changed after extraction.

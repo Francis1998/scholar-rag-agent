@@ -817,8 +817,16 @@ def _row_label(row: EvidenceRow, label: ExtractedValue | None) -> str:
     return display_text(text, MAX_LABEL) or display_text(row.document_id, MAX_LABEL)
 
 
-def _left_out(row: EvidenceRow, label: str, code: ExclusionCode, reason: str) -> ExcludedStudy:
-    return ExcludedStudy(label=label, document_id=row.document_id, code=code, reason=reason)
+def _left_out(
+    row: EvidenceRow,
+    label: str,
+    code: ExclusionCode,
+    reason: str,
+    evidence: StudyEvidence | None = None,
+) -> ExcludedStudy:
+    return ExcludedStudy(
+        label=label, document_id=row.document_id, code=code, reason=reason, evidence=evidence
+    )
 
 
 def _in_percent(unit: str | None) -> bool:
@@ -924,23 +932,18 @@ def analyze_collection(
             inputs[name] = InputEvidence(
                 field_key=key, value=value.value, origin=value.origin, quotes=value.quotes
             )
+        evidence = StudyEvidence(
+            document_id=row.document_id,
+            value_source=row.value_source,
+            source_text_sha256=row.source_text_sha256,
+            inputs=inputs,
+        )
         if missing:
             reason = f"No reported value for: {', '.join(missing)}."
-            excluded.append(_left_out(row, label, "missing_value", reason))
+            excluded.append(_left_out(row, label, "missing_value", reason, evidence))
             continue
         numbers = {name: item.value for name, item in inputs.items()}
-        candidates.append(
-            _Candidate(
-                label,
-                _row_data(request, row.document_id, numbers),
-                StudyEvidence(
-                    document_id=row.document_id,
-                    value_source=row.value_source,
-                    source_text_sha256=row.source_text_sha256,
-                    inputs=inputs,
-                ),
-            )
-        )
+        candidates.append(_Candidate(label, _row_data(request, row.document_id, numbers), evidence))
     return _synthesize(
         request,
         candidates,
