@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from statistics import NormalDist
 from typing import Literal
 
@@ -244,44 +244,71 @@ def _restricted_log_likelihood(effects: Sequence[Effect], tau2: float) -> float:
     )
 
 
-def _restricted_score(effects: Sequence[Effect], tau2: float) -> float:
-    """Twice the derivative of the restricted log-likelihood; zero at its maximum."""
+def _restricted_slope(effects: Sequence[Effect], tau2: float) -> float:
+    """Above 1 where the restricted likelihood rises with tau-squared, below 1 where it falls.
+
+    This is the ratio of the two parts of its derivative, both sums of positive terms.
+    """
     fit = _weighted(effects, tau2)
     others = _sums_of_others(fit.weights)
     return math.fsum(
         (w * r) ** 2 for w, r in zip(fit.weights, fit.residuals, strict=True)
-    ) - math.fsum(w * (o / fit.total) for w, o in zip(fit.weights, others, strict=True))
+    ) / math.fsum(w * (o / fit.total) for w, o in zip(fit.weights, others, strict=True))
 
 
 def tau2_reml(effects: Sequence[Effect]) -> float:
     """Restricted maximum likelihood: find every local maximum, then keep the most likely.
 
-    A maximum lies where the score changes from positive to negative. Its sign is reliable even
-    where the likelihood is so flat that rounding hides the difference between two values.
+    The likelihood falls everywhere beyond twice the squared range of the estimates. Up to there
+    the slope is sampled in steps of a tenth of tau-squared plus the smallest variance. Where it
+    comes closest to 1 without crossing it at a sample, the turning point in between is checked.
     """
     estimates = [effect.estimate for effect in effects]
-    center = math.fsum(estimates) / len(estimates)
-    spread = math.fsum((y - center) ** 2 for y in estimates) / (len(estimates) - 1)
-    if spread == 0.0:
+    limit = 2.0 * (max(estimates) - min(estimates)) ** 2
+    if limit == 0.0:
         return 0.0
-    rising = _restricted_score(effects, 0.0) > 0.0
-    maxima = [] if rising else [0.0]
-    low, high = 0.0, min(effect.variance for effect in effects) / 4.0
-    while rising or low < 1024.0 * spread:
-        was_rising, rising = rising, _restricted_score(effects, high) > 0.0
-        if was_rising and not rising:
-            maxima.append(_falling_score(effects, low, high))
-        low, high = high, high * 2.0
+    smallest = min(effect.variance for effect in effects)
+    points = [0.0]
+    while points[-1] < limit:
+        points.append(1.1 * points[-1] + 0.1 * smallest)
+    slopes = [_restricted_slope(effects, point) for point in points]
+    samples = list(zip(points, slopes, strict=True))
+    for index, slope in enumerate(slopes):
+        sign = -1.0 if slope > 1.0 else 1.0
+        around = slice(max(index - 1, 0), index + 2)
+        if sign * slope >= max(sign * value for value in slopes[around]):
+            turn = _turning_point(effects, points[around][0], points[around][-1], sign)
+            samples.append((turn, _restricted_slope(effects, turn)))
+    samples.sort()
+    maxima = [] if slopes[0] > 1.0 else [0.0]
+    maxima += [
+        _falling_slope(effects, low, high)
+        for (low, before), (high, after) in pairwise(samples)
+        if before > 1.0 >= after
+    ]
     return max(maxima, key=lambda value: _restricted_log_likelihood(effects, value))
 
 
-def _falling_score(effects: Sequence[Effect], low: float, high: float) -> float:
-    """Halve an interval whose score is positive at ``low`` and not at ``high``."""
+def _turning_point(effects: Sequence[Effect], low: float, high: float, sign: float) -> float:
+    """Where ``sign`` times the slope is largest between two points (golden-section search)."""
+    golden = (math.sqrt(5.0) - 1.0) / 2.0
+    for _ in range(40):
+        width = golden * (high - low)
+        left, right = high - width, low + width
+        if sign * _restricted_slope(effects, left) < sign * _restricted_slope(effects, right):
+            low = left
+        else:
+            high = right
+    return (low + high) / 2.0
+
+
+def _falling_slope(effects: Sequence[Effect], low: float, high: float) -> float:
+    """Halve an interval whose slope is above 1 at ``low`` and not at ``high``."""
     for _ in range(300):
         middle = (low + high) / 2.0
         if middle in (low, high):
             break
-        if _restricted_score(effects, middle) > 0.0:
+        if _restricted_slope(effects, middle) > 1.0:
             low = middle
         else:
             high = middle
@@ -333,14 +360,17 @@ def pool(effects: Sequence[Effect], tau2: float, *, interval: IntervalMethod = "
     """
     if len(effects) < 2:
         raise ValueError("Pooling needs at least two effects.")
-    if interval == "hksj" and len({effect.estimate for effect in effects}) == 1:
-        raise ZeroDivisionError("The interval has no width because every estimate is identical.")
     fit = _weighted(effects, tau2)
     total, mean = fit.total, fit.mean
     df = None
     if interval == "hksj":
         df = len(effects) - 1
-        error = math.sqrt(_generalized_q(effects, tau2) / (df * total))
+        dispersion = _generalized_q(effects, tau2) / df
+        # Equal effects such as 0.2 - 0.1 and 0.3 - 0.2 differ in the last binary digit, so
+        # differences below about a millionth of the standard errors count as none.
+        if dispersion <= 1e-12:
+            raise ZeroDivisionError("The estimates do not differ, so the interval has no width.")
+        error = math.sqrt(dispersion / total)
         critical = t_critical(df)
     else:
         error = math.sqrt(1.0 / total)

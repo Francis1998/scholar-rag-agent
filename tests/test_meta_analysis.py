@@ -17,6 +17,7 @@ from agent.evidence import text_digest
 from api.application import create_app
 from config import Settings
 from retrieval.models import Document
+from storage import meta_analysis
 from storage.meta_analysis import (
     COMPARABILITY_CAUTION,
     MetaAnalysisRequest,
@@ -293,6 +294,27 @@ def test_svg_escapes_labels_and_encodes_weight_log_axis_and_diamond() -> None:
     # The third interval (0.003 to 358) leaves the axis and is marked with two arrowheads.
     row = list(root.iter(f"{SVG}g"))[2]
     assert len(row.findall(f"{SVG}path")) == 2
+
+
+def test_tiny_weights_and_narrow_pooled_intervals_keep_their_shape() -> None:
+    result = analyze(
+        [
+            effect("Precise", 0.5, standard_error=1e-4),
+            effect("Also precise", 0.5, standard_error=1e-4),
+            effect("Vague", 1.0, standard_error=1.0),
+        ],
+        model="fixed",
+    )
+    root = _parse(render_svg(result))
+    squares = [item for item in root.iter(f"{SVG}rect") if item.get("class") == "weight"]
+    # Weights of 1/SE^2 differ by a factor of 1e8, so the sides differ by 1e4.
+    ratio = float(squares[2].get("width")) / float(squares[0].get("width"))
+    assert ratio == pytest.approx(1e-4, rel=1e-3)
+    ticks = [item for item in root.iter(f"{SVG}line") if item.get("class") == "tiny-weight"]
+    assert len(ticks) == 1
+    diamond = next(item for item in root.iter(f"{SVG}path") if item.get("class") == "pooled")
+    left, _, middle, _, right, *_ = _numbers(diamond.get("d"))
+    assert left < middle < right and diamond.get("stroke")
 
 
 def test_linear_axis_labels_and_side_labels_render_for_differences() -> None:
@@ -583,6 +605,10 @@ def test_fields_in_percent_are_not_read_as_counts_or_proportions(
         response = _pool(client, review, measure=measure, fields=mapping)
         assert response.status_code == 422
         assert "percent" in response.json()["detail"]["message"]
+    for unit in ("per cent", "Per\u00a0Cent of patients", "\uff05", "pct.", "percentage points"):
+        assert meta_analysis._in_percent(unit)
+    for unit in (None, "participants", "per centimetre", "ppm"):
+        assert not meta_analysis._in_percent(unit)
     # An outcome can itself be measured in percent, for example HbA1c.
     assert _pool(client, review, measure="mean_difference", fields=supplied).status_code == 200
 

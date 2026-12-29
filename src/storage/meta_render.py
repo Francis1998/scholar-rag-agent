@@ -37,6 +37,7 @@ _PLOT_LEFT, _PLOT_RIGHT = 516, 838
 _WEIGHT_RIGHT, _EFFECT_RIGHT = 898, 1100
 _EFFECT_WIDTH = _EFFECT_RIGHT - _WEIGHT_RIGHT - 10
 _HEADER, _ROW, _SQUARE = 84, 24, 16.0
+_TINY = ' class="tiny-weight"'
 _INK, _MUTED, _BLUE, _RED = "#111827", "#4b5563", "#1d4ed8", "#b91c1c"
 
 _COUNT_COLUMNS = ("events_treatment", "total_treatment", "events_control", "total_control")
@@ -174,7 +175,7 @@ class _Axis:
     def x(self, value: float) -> float:
         """Pixel position of an analysis-scale value, clipped to the plot area."""
         share = (min(max(value, self.low), self.high) - self.low) / (self.high - self.low)
-        return round(_PLOT_LEFT + share * (_PLOT_RIGHT - _PLOT_LEFT), 1)
+        return round(_PLOT_LEFT + share * (_PLOT_RIGHT - _PLOT_LEFT), 3)
 
     def ticks(self) -> list[tuple[float, str]]:
         if self.ratio:
@@ -344,7 +345,7 @@ def render_svg(result: MetaAnalysisResult) -> str:
         center = axis.x(study.analysis_effect)
         side = 8.0
         if study.weight_percent is not None and heaviest > 0:
-            side = max(2.0, _SQUARE * math.sqrt(study.weight_percent / heaviest))
+            side = _SQUARE * math.sqrt(study.weight_percent / heaviest)
         rows += [
             '<g class="study">',
             f"<title>{_xml(f'{study.label}: {short} {shown}')}</title>",
@@ -356,8 +357,10 @@ def render_svg(result: MetaAnalysisResult) -> str:
             *_interval_svg(
                 axis, study.analysis_effect - half, study.analysis_effect + half, y, _INK
             ),
-            f'<rect class="weight" x="{center - side / 2:.1f}" y="{y - side / 2:.1f}" '
-            f'width="{side:.1f}" height="{side:.1f}" fill="{_BLUE}"/>',
+            f'<rect class="weight" x="{center - side / 2:g}" y="{y - side / 2:g}" '
+            f'width="{side:g}" height="{side:g}" fill="{_BLUE}"/>',
+            # The area shows the weight, so a square too small to see gets a tick instead.
+            *([_line(center, y - 4, center, y + 4, _BLUE, _TINY)] if side < 2 else []),
             _text(
                 _WEIGHT_RIGHT,
                 y + 4,
@@ -381,7 +384,7 @@ def render_svg(result: MetaAnalysisResult) -> str:
             _line(_LEFT, y - _ROW / 2, _EFFECT_RIGHT, y - _ROW / 2, "#d1d5db"),
             _text(_LEFT, y + 4, f"Pooled, {_model_name(result)}", bold=True),
             f'<path class="pooled" d="M{low:g} {y:g}L{middle:g} {y - 8:g}L{high:g} {y:g}'
-            f'L{middle:g} {y + 8:g}z" fill="{_RED}"/>',
+            f'L{middle:g} {y + 8:g}z" fill="{_RED}" stroke="{_RED}" stroke-linejoin="round"/>',
             _text(_WEIGHT_RIGHT, y + 4, "100.0%", anchor="end", fill=_MUTED),
             _text(_EFFECT_RIGHT, y + 4, shown, anchor="end", bold=True, width=_EFFECT_WIDTH),
         ]

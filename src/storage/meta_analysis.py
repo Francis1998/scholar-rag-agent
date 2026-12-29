@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -132,6 +134,7 @@ _SAME_UNIT: tuple[tuple[InputName, ...], ...] = (
     ("mean_treatment", "sd_treatment", "mean_control", "sd_control"),
     ("estimate", "standard_error", "ci_low", "ci_high"),
 )
+_PERCENT = re.compile(r"[%\u066a]|\bper\s*cent(?!i)|\bpct\b")
 _ARM_TOTALS = frozenset({"total_treatment", "total_control"})
 _ERROR_INPUTS = frozenset({"estimate", "standard_error"})
 _INTERVAL_INPUTS = frozenset({"estimate", "ci_low", "ci_high"})
@@ -725,7 +728,8 @@ def _synthesize(
         except ZeroDivisionError as exc:
             raise CollectionError(
                 "hksj_interval_undefined",
-                "Every study has the same estimate, so the hksj interval has no width. "
+                "The estimates are equal, or differ by less than about a millionth of their "
+                "standard errors, so the hksj interval has practically no width. "
                 "Use interval_method wald.",
                 422,
             ) from exc
@@ -830,8 +834,9 @@ def _left_out(
 
 
 def _in_percent(unit: str | None) -> bool:
-    text = (unit or "").casefold()
-    return "%" in text or "percent" in text or text.strip() in ("pp", "pct")
+    """Whether a unit names percentages; NFKC turns full-width signs and spaces into plain ones."""
+    text = unicodedata.normalize("NFKC", unit or "").casefold().strip()
+    return bool(_PERCENT.search(text)) or text == "pp"
 
 
 def _integral(value: float) -> float | int:

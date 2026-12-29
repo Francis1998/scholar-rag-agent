@@ -328,6 +328,33 @@ def test_estimators_keep_small_weights_beside_a_dominant_one() -> None:
     assert heterogeneity(far).q == pytest.approx(8.0, rel=1e-6)
 
 
+@pytest.mark.parametrize(
+    ("studies", "tau2", "mean", "error"),
+    [
+        # The likelihood dips just above 0 and is highest at 0.1715, below the smallest variance.
+        (((0.0, 1.0), (0.0, 1.0), (3.664, 3.3)), 0.1715243, 0.52898, 0.70795),
+        # One maximum lies at 2.42168; the higher one at 7.20051.
+        (((-4.82, 1.0), (-3.18, 1.0), (6.7, 4.8**2)), 7.20051, -2.72243, 1.90018),
+    ],
+)
+def test_reml_finds_the_higher_of_two_maxima(
+    studies: tuple[tuple[float, float], ...], tau2: float, mean: float, error: float
+) -> None:
+    # Expected values located in 80-digit arithmetic with mpmath.
+    effects = [Effect(estimate, variance) for estimate, variance in studies]
+    assert tau2_reml(effects) == pytest.approx(tau2, rel=1e-6)
+    pooled = pool(effects, tau2_reml(effects))
+    assert (pooled.estimate, pooled.standard_error) == (printed(mean, 4), printed(error, 4))
+
+
+def test_hksj_refuses_estimates_that_differ_only_by_rounding() -> None:
+    # Both differences are 0.1; in floating point 0.2 - 0.1 and 0.3 - 0.2 are not equal.
+    effects = [risk_difference(2, 10, 1, 10), risk_difference(3, 10, 2, 10)]
+    assert effects[0].estimate != effects[1].estimate
+    with pytest.raises(ZeroDivisionError):
+        pool(effects, 0.0, interval="hksj")
+
+
 def test_pooled_mean_keeps_a_small_estimate_between_large_ones_in_any_order() -> None:
     for order in permutations((1e12, -1e12, 3e-5)):
         assert pool([Effect(value, 1.0) for value in order], 0.0).estimate == pytest.approx(1e-5)

@@ -194,8 +194,8 @@ In the BCG demo the pooled risk ratio is 0.49 with a 95% interval of 0.34 to 0.7
 prediction interval runs from 0.14 to 1.76 and I² is 92%. The average effect is clear; the
 effect in the next setting is not. Reporting only the diamond would hide that.
 
-In the forest plot, the area of each square is proportional to the study's weight, ratios use a
-logarithmic axis, an arrowhead marks an interval that continues beyond the axis, and an asterisk
+In the forest plot, the area of each square is proportional to the study's weight (a short tick
+marks a square too small to see), ratios use a logarithmic axis, an arrowhead marks an interval that continues beyond the axis, and an asterisk
 marks a study that needed a continuity correction. Notes about single studies appear under the
 plot. Effects are printed with two decimals (three for risk differences), or more where two would
 hide the width of an interval or the side of "no effect" it ends on. The SVG has no scripts or
@@ -300,7 +300,7 @@ Submitted values are not repeated.
 | 422 | `invalid_meta_analysis_request` | A field is missing, unknown, impossible or not finite |
 | 422 | `mixed_effect_measures` | A study gives a different effect measure |
 | 422 | `invalid_study_data` | An extraction field has the wrong type or unit, or a paper's extracted numbers are impossible; the message names the paper |
-| 422 | `hksj_interval_undefined` | All estimates are identical, so this interval has no width |
+| 422 | `hksj_interval_undefined` | The estimates are equal, or differ by less than about a millionth of their standard errors, so this interval has practically no width |
 | 413 | `too_many_studies` | More than 200 included papers |
 | 404, 409, 503 | Collection and extraction codes | As in the [data extraction guide](DATA_EXTRACTION_GUIDE.md), for example a revision conflict or blind screening |
 
