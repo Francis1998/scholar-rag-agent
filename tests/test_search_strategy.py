@@ -1,5 +1,6 @@
 """The strategy checker must keep PubMed's meaning and never hide what it cannot translate."""
 
+import io
 import itertools
 import json
 import logging
@@ -489,6 +490,24 @@ def test_command_exit_codes_and_formats(tmp_path: Path, capsys: pytest.CaptureFi
         with pytest.raises(SystemExit) as usage_error:
             main(arguments)
         assert usage_error.value.code == 2
+
+
+def test_command_reads_no_more_of_a_file_than_it_can_accept(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A large file or an endless stream such as /dev/zero must not fill the memory."""
+
+    class Endless(io.StringIO):
+        def read(self, size: int | None = -1) -> str:
+            assert size is not None and 0 < size <= 100_000, "unbounded read"
+            return "a" * size
+
+    monkeypatch.setattr(Path, "open", lambda *_args, **_kwargs: Endless())
+    with pytest.raises(SystemExit) as error:
+        main(["--file", "query.txt"])
+
+    assert error.value.code == 1
+    assert "error QUERY_TOO_LONG" in capsys.readouterr().out
 
 
 def _terms(node: Node) -> list[Term]:

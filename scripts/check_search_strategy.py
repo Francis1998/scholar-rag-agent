@@ -4,7 +4,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from ingestion.search_strategy import StrategyReport, check_search_strategy
+from ingestion.search_strategy import (
+    MAX_QUERY_CHARACTERS,
+    StrategyReport,
+    check_search_strategy,
+)
 
 DATABASE_NAMES = {"web_of_science": "Web of Science", "scopus": "Scopus"}
 MAX_EXCERPT = 60
@@ -66,7 +70,9 @@ def main(argv: list[str] | None = None) -> None:
     query = arguments.query
     if arguments.file is not None:
         try:
-            query = arguments.file.read_text(encoding="utf-8-sig")
+            with arguments.file.open(encoding="utf-8-sig") as source:
+                # One character over the limit is enough for the check to refuse the query.
+                query = source.read(MAX_QUERY_CHARACTERS + 1)
         except (OSError, UnicodeError) as exc:
             parser.error(f"cannot read the query file: {exc}")
     report = check_search_strategy(query)
