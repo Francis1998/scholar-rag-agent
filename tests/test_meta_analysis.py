@@ -296,6 +296,27 @@ def test_svg_escapes_labels_and_encodes_weight_log_axis_and_diamond() -> None:
     assert len(row.findall(f"{SVG}path")) == 2
 
 
+def test_an_interval_too_narrow_for_its_estimate_is_refused() -> None:
+    # Near 1e12 neighbouring floating-point numbers are 1.2e-4 apart, so 1e12 +/- 2e-9 is 1e12.
+    precise = effect("A", 1e12, "mean_difference", standard_error=1e-9)
+    ordinary = effect("B", 1e12, "mean_difference", standard_error=1e3)
+    for studies in ([precise], [precise, precise], [ordinary, precise]):
+        with pytest.raises(CollectionError, match="too precise"):
+            analyze(studies, measure="mean_difference", model="fixed")
+    kept = analyze([ordinary, ordinary], measure="mean_difference").pooled
+    assert kept is not None and kept.ci_low < kept.estimate < kept.ci_high
+
+
+def test_a_very_wide_ratio_axis_has_few_ticks() -> None:
+    result = analyze(
+        [effect("A", 1.0, standard_error=100.0), effect("B", 1.0, standard_error=100.0)],
+        model="fixed",
+    )
+    texts = [item.text or "" for item in _parse(render_svg(result)).iter(f"{SVG}text")]
+    ticks = [text for text in texts if re.fullmatch(r"1(e[+-]\d+)?", text)]
+    assert 3 <= len(ticks) <= 8 and "1" in ticks
+
+
 def test_tiny_weights_and_narrow_pooled_intervals_keep_their_shape() -> None:
     result = analyze(
         [

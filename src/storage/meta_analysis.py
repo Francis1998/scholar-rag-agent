@@ -678,6 +678,17 @@ def _digest(request: BaseModel) -> str:
     return hashlib.sha256(content.encode("ascii")).hexdigest()
 
 
+def _limits(estimate: float, margin: float) -> tuple[float, float]:
+    """The interval, refused where floating point cannot tell its limits from the estimate."""
+    if margin < 1e-12 * abs(estimate):
+        raise _invalid(
+            "An estimate is too precise for its size: its interval is narrower than a trillionth "
+            "of the estimate and cannot be calculated reliably. Nothing was pooled. Check the "
+            "standard errors and the unit."
+        )
+    return estimate - margin, estimate + margin
+
+
 def _synthesize(
     options: SynthesisOptions,
     candidates: Sequence[_Candidate],
@@ -736,6 +747,7 @@ def _synthesize(
         if options.interval_method == "hksj":
             wald = pool(effects, tau2)
             narrower = pooled.high - pooled.low < wald.high - wald.low
+        _limits(pooled.estimate, pooled.high - pooled.estimate)
         weights = pooled.weights
         pooled_result = PooledResult(
             estimate=_reported(measure, pooled.estimate),
@@ -769,13 +781,14 @@ def _synthesize(
     studies = []
     for index, item in enumerate(estimated):
         error = math.sqrt(item.effect.variance)
+        low, high = _limits(item.effect.estimate, critical * error)
         studies.append(
             StudyResult(
                 label=item.candidate.label,
                 data=item.candidate.data,
                 estimate=_reported(measure, item.effect.estimate),
-                ci_low=_reported(measure, item.effect.estimate - critical * error),
-                ci_high=_reported(measure, item.effect.estimate + critical * error),
+                ci_low=_reported(measure, low),
+                ci_high=_reported(measure, high),
                 analysis_effect=item.effect.estimate,
                 standard_error=error,
                 weight_percent=None if weights is None else weights[index],

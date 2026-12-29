@@ -179,10 +179,14 @@ class _Axis:
 
     def ticks(self) -> list[tuple[float, str]]:
         if self.ratio:
-            for multiples, step in (((1, 2, 5), 1), ((1,), 1), ((1,), 2), ((1,), 4)):
+            decades = range(
+                math.floor(self.low / math.log(10)), math.ceil(self.high / math.log(10)) + 1
+            )
+            thinner = [((1,), 2**power) for power in range(8)]
+            for multiples, step in [((1, 2, 5), 1), *thinner]:
                 values = [
                     multiple * 10.0**power
-                    for power in range(-60, 61)
+                    for power in decades
                     if power % step == 0
                     for multiple in multiples
                     if self.low <= math.log(multiple * 10.0**power) <= self.high
