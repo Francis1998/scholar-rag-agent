@@ -110,7 +110,7 @@ def test_built_wheel_console_entry_points(built_wheel: Path, tmp_path: Path) -> 
             if entry.group == "console_scripts"
         }
         assert set(entry_points) == {
-            "scholar-rag-api", "scholar-rag-ingest", "scholar-rag-eval",
+            "scholar-rag-api", "scholar-rag-ingest", "scholar-rag-eval", "scholar-rag-strategy",
         }
         for entry in entry_points.values():
             module = importlib.import_module(entry.module)
