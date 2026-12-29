@@ -132,7 +132,6 @@ _SAME_UNIT: tuple[tuple[InputName, ...], ...] = (
     ("mean_treatment", "sd_treatment", "mean_control", "sd_control"),
     ("estimate", "standard_error", "ci_low", "ci_high"),
 )
-_PERCENT_UNITS = frozenset({"%", "percent", "percentage point", "percentage points", "pp"})
 _ARM_TOTALS = frozenset({"total_treatment", "total_control"})
 _ERROR_INPUTS = frozenset({"estimate", "standard_error"})
 _INTERVAL_INPUTS = frozenset({"estimate", "ci_low", "ci_high"})
@@ -822,6 +821,11 @@ def _left_out(row: EvidenceRow, label: str, code: ExclusionCode, reason: str) ->
     return ExcludedStudy(label=label, document_id=row.document_id, code=code, reason=reason)
 
 
+def _in_percent(unit: str | None) -> bool:
+    text = (unit or "").casefold()
+    return "%" in text or "percent" in text or text.strip() in ("pp", "pct")
+
+
 def _integral(value: float) -> float | int:
     return int(value) if float(value).is_integer() else value
 
@@ -871,6 +875,13 @@ def analyze_collection(
                 f"{name} must name a number or integer field of extraction form version "
                 f"{table.form.version}."
             )
+        if _in_percent(field.unit) and (
+            name in _COUNT_INPUTS or request.measure not in CONTINUOUS_MEASURES
+        ):
+            raise _invalid(
+                f"{name} names a field recorded in percent. Events and totals must be numbers of "
+                "participants, risk differences proportions, and ratios plain ratios."
+            )
     for group in _SAME_UNIT:
         # The standard error of a ratio is that of its logarithm, which has no unit.
         names = [
@@ -879,17 +890,9 @@ def analyze_collection(
             if name in request.fields
             and not (name == "standard_error" and request.measure in RATIO_MEASURES)
         ]
-        units = {
-            field.unit
-            for field in (table.form.field(request.fields[name]) for name in names)
-            if field is not None
-        }
-        if len(units) > 1:
+        mapped = [table.form.field(request.fields[name]) for name in names]
+        if len({field.unit for field in mapped if field is not None}) > 1:
             raise _invalid(f"The fields for {', '.join(names)} must state the same unit.")
-        if request.measure == "risk_difference" and any(
-            unit is not None and unit.strip().casefold() in _PERCENT_UNITS for unit in units
-        ):
-            raise _invalid("A risk difference must be recorded as a proportion, not in percent.")
     if request.label_field is not None:
         field = table.form.field(request.label_field)
         if field is None or field.type != "text":

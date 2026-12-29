@@ -547,10 +547,7 @@ def test_fields_with_different_units_are_not_combined(client: TestClient, review
     _numeric_form(
         client,
         review,
-        {
-            **{"m_t": "mg", "sd_t": "mg", "m_c": "mg", "sd_c": "g", "n": None, "se": "g"},
-            **{"rd": "%", "rd_se": "%"},
-        },
+        {"m_t": "mg", "sd_t": "mg", "m_c": "mg", "sd_c": "g", "n": None, "se": "g"},
     )
     means_mapping = {
         "mean_treatment": "m_t",
@@ -567,9 +564,25 @@ def test_fields_with_different_units_are_not_combined(client: TestClient, review
         assert "same unit" in response.json()["detail"]["message"]
     # The standard error of a log ratio has no unit in common with the ratio.
     assert _pool(client, review, fields=error_mapping).status_code == 200
-    percent = {"estimate": "rd", "standard_error": "rd_se"}
-    response = _pool(client, review, measure="risk_difference", fields=percent)
-    assert response.status_code == 422 and "percent" in response.json()["detail"]["message"]
+
+
+def test_fields_in_percent_are_not_read_as_counts_or_proportions(
+    client: TestClient, review: str
+) -> None:
+    _numeric_form(client, review, {"pct": "%", "se": "%", "c": "% of patients", "n": None})
+    rates = {"events_treatment": "pct", "events_control": "c"}
+    rates |= {"total_treatment": "n", "total_control": "n"}
+    supplied = {"estimate": "pct", "standard_error": "se"}
+    for measure, mapping in (
+        ("risk_ratio", rates),
+        ("risk_difference", supplied),
+        ("odds_ratio", supplied),
+    ):
+        response = _pool(client, review, measure=measure, fields=mapping)
+        assert response.status_code == 422
+        assert "percent" in response.json()["detail"]["message"]
+    # An outcome can itself be measured in percent, for example HbA1c.
+    assert _pool(client, review, measure="mean_difference", fields=supplied).status_code == 200
 
 
 def test_extracted_interval_uses_its_stated_confidence_level(

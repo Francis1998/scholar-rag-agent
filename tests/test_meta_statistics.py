@@ -327,6 +327,16 @@ def test_estimators_keep_small_weights_beside_a_dominant_one() -> None:
     assert heterogeneity(far).q == pytest.approx(8.0, rel=1e-6)
 
 
+def test_reml_is_not_disturbed_by_an_extremely_imprecise_outlier() -> None:
+    three = [Effect(0.0, 1.0), Effect(2.0, 1.0), Effect(5.0, 4.0)]
+    # The fourth study has practically no weight and adds a constant to the likelihood, so the
+    # maximum stays where it is: 3.0669, located in 80-digit arithmetic with mpmath.
+    for effects in (three, [*three, Effect(1e12, 1e24)]):
+        tau2 = tau2_reml(effects)
+        assert tau2 == printed(3.0669, 4)
+        assert pool(effects, tau2).standard_error == printed(1.257, 3)
+
+
 def test_estimators_survive_extreme_precision_and_identical_estimates() -> None:
     lopsided = [Effect(0.0, 1e-18), Effect(1.0, 1.0), Effect(-1.0, 1.0)]
     same = [Effect(0.4, 0.1), Effect(0.4, 0.2)]

@@ -119,6 +119,8 @@ curl -s -X POST "http://localhost:8000/collections/$C/meta-analysis" \
   the study label instead of the paper title.
 - Means and SDs, or an estimate with its limits or standard error, must come from fields that
   state the same unit. The standard error of a ratio is exempt, because it belongs to the logarithm.
+- A field whose unit is a percentage is refused for events, totals, risk differences and ratios.
+  Other rates, such as events per 1,000, are not recognised, so map only numbers of participants.
 - `confidence_level` states the level of the extracted intervals, for example `0.9` for 90%
   intervals. One value applies to all papers, and 0.95 is assumed if you leave it out. If your
   papers report different levels, send the numbers to `POST /meta-analysis`, where each study can
@@ -265,7 +267,9 @@ the more common `(Q - df) / Q`. The two definitions agree for the other models.
 Published examples have ordinary numbers, so extreme ones were checked separately: when one study
 is far more precise than the rest, or all estimates are large and nearly equal, a textbook formula
 such as `sum(w) - sum(w²) / sum(w)` loses the small studies to rounding. The code adds instead of
-subtracting there, and a test compares it with a case solved by hand.
+subtracting there, and tests compare it with cases solved by hand or in 80-digit arithmetic. REML
+looks for the best tau² over the whole plausible range before refining it, so one very imprecise
+study cannot stop the search early.
 
 Three differences from other software are deliberate or worth knowing:
 

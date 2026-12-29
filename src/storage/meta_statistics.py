@@ -236,40 +236,48 @@ def _restricted_log_likelihood(effects: Sequence[Effect], tau2: float) -> float:
     )
 
 
-def tau2_reml(effects: Sequence[Effect]) -> float:
-    """Restricted maximum likelihood: a grid start, then Fisher scoring (Viechtbauer 2005).
+def _restricted_score(effects: Sequence[Effect], tau2: float) -> float:
+    """Twice the derivative of the restricted log-likelihood; zero at its maximum."""
+    fit = _weighted(effects, tau2)
+    others = _sums_of_others(fit.weights)
+    return math.fsum(
+        (w * r) ** 2 for w, r in zip(fit.weights, fit.residuals, strict=True)
+    ) - math.fsum(w * (o / fit.total) for w, o in zip(fit.weights, others, strict=True))
 
-    The grid (zero and powers of two) guards against stopping at a poor local maximum.
+
+def tau2_reml(effects: Sequence[Effect]) -> float:
+    """Restricted maximum likelihood: find every local maximum, then keep the most likely.
+
+    A maximum lies where the score changes from positive to negative. Its sign is reliable even
+    where the likelihood is so flat that rounding hides the difference between two values.
     """
     estimates = [effect.estimate for effect in effects]
     center = math.fsum(estimates) / len(estimates)
     spread = math.fsum((y - center) ** 2 for y in estimates) / (len(estimates) - 1)
     if spread == 0.0:
         return 0.0
-    grid = [0.0, *(spread * 2.0**power for power in range(-30, 7))]
-    best = max(grid, key=lambda value: _restricted_log_likelihood(effects, value))
-    tau2 = best
-    for _ in range(500):
-        fit = _weighted(effects, tau2)
-        weights, total = fit.weights, fit.total
-        squares = [w * w for w in weights]
-        # With P the REML projection matrix, trace(P) and trace(PP) as sums of positive terms.
-        leverage = [w * (o / total) for w, o in zip(weights, _sums_of_others(weights), strict=True)]
-        score = math.fsum(
-            (w * r) ** 2 for w, r in zip(weights, fit.residuals, strict=True)
-        ) - math.fsum(leverage)
-        information = math.fsum(value**2 for value in leverage) + math.fsum(
-            (square / total) * (o / total)
-            for square, o in zip(squares, _sums_of_others(squares), strict=True)
-        )
-        updated = max(0.0, tau2 + score / information)
-        settled = abs(updated - tau2) <= 1e-12 * (updated + spread)
-        tau2 = updated
-        if settled:
+    rising = _restricted_score(effects, 0.0) > 0.0
+    maxima = [] if rising else [0.0]
+    low, high = 0.0, min(effect.variance for effect in effects) / 4.0
+    while rising or low < 1024.0 * spread:
+        was_rising, rising = rising, _restricted_score(effects, high) > 0.0
+        if was_rising and not rising:
+            maxima.append(_falling_score(effects, low, high))
+        low, high = high, high * 2.0
+    return max(maxima, key=lambda value: _restricted_log_likelihood(effects, value))
+
+
+def _falling_score(effects: Sequence[Effect], low: float, high: float) -> float:
+    """Halve an interval whose score is positive at ``low`` and not at ``high``."""
+    for _ in range(300):
+        middle = (low + high) / 2.0
+        if middle in (low, high):
             break
-    if _restricted_log_likelihood(effects, tau2) < _restricted_log_likelihood(effects, best):
-        return best
-    return tau2
+        if _restricted_score(effects, middle) > 0.0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2.0
 
 
 TAU2_ESTIMATORS: dict[Tau2Method, Callable[[Sequence[Effect]], float]] = {
