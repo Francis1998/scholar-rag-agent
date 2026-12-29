@@ -32,7 +32,7 @@ jobs:
         run: mypy src/ --ignore-missing-imports
 
       - name: Run tests
-        run: pytest tests/ -v --tb=short --cov=src --cov-report=xml --cov-fail-under=70
+        run: pytest tests/ -n auto --tb=short --durations=10 --cov=src --cov-report=xml --cov-fail-under=70
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
