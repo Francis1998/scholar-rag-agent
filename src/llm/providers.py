@@ -504,3 +504,11 @@ class KimiAdapter(OpenAIAdapter):
     def endpoint(self) -> str:
         """Return Moonshot endpoint URL."""
         return "https://api.moonshot.ai/v1/chat/completions"
+
+    def payload(self, request: LLMRequest) -> dict[str, object]:
+        """Return Kimi chat-completions payload."""
+        payload = super().payload(request)
+        if self._model == "kimi-k3.2-flash" and request.task_type == TaskType.COST:
+            # Flash defaults to max effort; reasoning is billed as output on the cost route.
+            payload["reasoning_effort"] = "high"
+        return payload

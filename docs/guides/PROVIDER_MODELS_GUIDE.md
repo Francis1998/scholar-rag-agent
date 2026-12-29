@@ -14,7 +14,8 @@ even for text-only requests. [Gemini 4 Carbon and Neon](https://aistudio.google.
 and [Gemini Helium](#gemini-helium), checked 2026-12-24, are alternatives to the
 selected Gemini 3.8 Flash.
 [Kimi K3.1 Pro](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart.md)
-remains the Moonshot default. See [selected defaults](#selected-defaults) and
+remains the Moonshot default; [Kimi K3.2 Flash](#kimi-k32-flash), checked
+2026-12-29, is a cheaper opt-in for COST requests. See [selected defaults](#selected-defaults) and
 the [router](../../src/llm/router.py): `/query` prefers configured Anthropic
 for reasoning, not necessarily OpenAI. These checks involved no live inference.
 
@@ -135,6 +136,7 @@ They are dated observations, not cost estimates for this repository's requests.
 | Google | `gemini-3.5-flash-lite` | Fastest, lowest-cost model | $0.30 / $2.50 |
 | Google | `gemini-4-argon` | **Deprecated 2026-12-01.** Formerly the efficient Gemini 4 frontier reasoning model. From **2026-12-15** it can no longer be selected in AI Studio, and API requests are routed to `gemini-4-carbon` at Carbon rates with the same API schema and rate limits. Never a repository default; explicit overrides stay accepted | $4 / $20 (Carbon rates) |
 | [Kimi](https://platform.kimi.ai/docs/models) | `kimi-k3.1-pro` | Flagship with a 1,048,576-token context; **repository default** | $2 / $10 |
+| Kimi | [`kimi-k3.2-flash`](https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart) | **Verified 2026-12-29.** First Kimi Flash model, for high-volume and latency-sensitive work; 1,048,576-token context; reasoning effort `low`, `medium`, `high`, `xhigh`, `max` (default). [COST requests use `high`](#kimi-k32-flash) | $0.30 / $1.20 |
 | Kimi | `kimi-k3.1-pro-highspeed` | Same intelligence at about 2-3x the speed | $4 / $20 |
 | Kimi | `kimi-k3` | Previous-generation flagship | $3 / $15 |
 
@@ -239,6 +241,50 @@ Limits that also apply to Helium:
 These facts come from Google's documentation and offline request tests. No live
 request was made.
 
+### Kimi K3.2 Flash
+
+**Checked 2026-12-29 America/Los_Angeles.** Moonshot added
+[Kimi K3.2 Flash](https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart)
+(`kimi-k3.2-flash`) to its open platform in December 2026 for high-volume and
+latency-sensitive work. It uses the same Chat Completions endpoint and
+`MOONSHOT_API_KEY` as Kimi K3.1 Pro. To try it, set the model and restart:
+
+```bash
+export SCHOLAR_RAG_KIMI_MODEL=kimi-k3.2-flash
+```
+
+Its [list price](https://platform.kimi.ai/docs/pricing/chat) is $0.30 / $1.20 per 1M
+input / output tokens, against $2 / $10 for Kimi K3.1 Pro. Flash always reasons
+before it answers, and reasoning tokens are billed as output. A request that names
+no reasoning effort gets `max`, where Moonshot says Flash tends to overthink. The
+adapter therefore sets a level for the route that is meant to be cheap:
+
+| Request | Effort sent for `kimi-k3.2-flash` | Why |
+| --- | --- | --- |
+| COST, for example extraction suggestions with `"task_type": "cost"` | `high` | Moonshot recommends it for everyday work as a balance of quality and waiting time |
+| REASONING, SPEED or DEFAULT, when Kimi is the fallback or default provider | None, so Flash's `max` applies | These tasks do not ask for the cheapest answer |
+
+`/query` always requests REASONING, so it is not affected. Kimi K3.1 Pro and K3
+receive no effort, as before.
+
+**The COST default stays `kimi-k3.1-pro`.** Moonshot presents Flash as a complement
+to K3.1 Pro, which it still recommends for complex work, and we have not compared
+their answers on this adapter. Do that with your own questions before you switch,
+using the [selection and migration checklist](#selection-and-migration-checklist).
+
+Limits that also apply to Flash:
+
+- `temperature`, `top_p`, `n` and both penalties are fixed. Moonshot returns an error
+  for any other value, so do not add them in a custom adapter.
+- The 60-second HTTP timeouts and reasoning deadline are unchanged. Hard prompts at
+  `max` can exceed them.
+- Moonshot says Flash often writes more than asked. State the length you want in
+  your question.
+- Saved runs record the requested model and task type, not the reasoning effort.
+
+These facts come from Moonshot's documentation and offline request tests. No live
+request was made.
+
 ### Gemini 4 Argon deprecation
 
 Google [deprecated `gemini-4-argon`](https://aistudio.google.com/docs/deprecations#gemini-4-models)
@@ -276,7 +322,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 | OpenAI | `gpt-6.3-astra` | Flagship starting point in the [Using the latest model guide](https://developers.openai.com/api/docs/guides/latest-model); its [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) supports text Chat Completions (verified 2026-12-13). Supersedes `gpt-6.2-astra` and `gpt-6-astra` (still available) at $8 / $40; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
 | Anthropic | `claude-sonnet-5-6` | Latest Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), at the same per-token price as 5.5. [Low effort](#anthropic) limits thinking within a shared 4,096-token budget but cannot guarantee a complete answer. |
 | Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. The newer `gemini-helium` and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [2026-12-24 decision](#gemini-helium)). |
-| Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
+| Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The cheaper `kimi-k3.2-flash` stays an opt-in override (see the [2026-12-29 decision](#kimi-k32-flash)). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
 
 The [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra)
 also positions `gpt-6.2-sol` for complex work at lower cost, and OpenAI's
