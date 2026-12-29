@@ -721,6 +721,18 @@ reused, never rewritten. `POST /collections/imports/preview`, `POST /collections
 pages expose it; the collection list and detail pages link to it. No setting, model or
 network call is added. See the [reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
 
+### Search strategy check and translation
+
+`ingestion.search_strategy` is a pure module: a query string in, a `StrategyReport` out. A
+tokenizer and an explicit stack (no recursion) build a tree of `Term` and `Group` nodes from
+left to right, as PubMed evaluates operators. Input length, tree depth and the number of
+findings are bounded. Any error-level finding stops before translation. The writers put
+parentheses around every nested group, so the output does not depend on the operator order of
+the target. A term without an equivalent becomes a numbered `<<MANUAL n: ...>>` placeholder in
+`draft`, and `query` stays null. `POST /search-strategy/check` and `scholar-rag-strategy` return
+the same report; the endpoint does not read or write storage. See the
+[search strategy guide](docs/guides/SEARCH_STRATEGY_GUIDE.md).
+
 ### PRISMA 2020 flow diagram
 
 `storage.prisma_flow.read_prisma_inputs` reads, in one `resolved_collection` read
