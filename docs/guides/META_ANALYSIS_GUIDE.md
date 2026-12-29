@@ -110,16 +110,23 @@ curl -s -X POST "http://localhost:8000/collections/$C/meta-analysis" \
 - Only final values are used: a current consensus, an agreement between extractors, or a
   single completed record when the form needs only one.
 - Each study in the result has an `evidence` object with the document ID, the SHA-256 of the
-  text, and for every number its form field, its origin and its verified quotes.
+  text, and for every number its form field, its origin and its verified quotes. A study excluded
+  because of its numbers, such as one without events, has the same object.
 - An included paper without usable numbers is not dropped silently. It appears under
   `excluded` as `not_extracted`, `missing_value`, or `source_changed` when the stored text
   changed after extraction.
 - `form_version` selects an earlier form version. `label_field` names a text field to use as
   the study label instead of the paper title.
-- Means and SDs, or an estimate and its limits, must come from fields that state the same unit.
+- Means and SDs, or an estimate with its limits or standard error, must come from fields that
+  state the same unit. The standard error of a ratio is exempt, because it belongs to the logarithm.
+- `confidence_level` states the level of the extracted intervals, for example `0.9` for 90%
+  intervals. One value applies to all papers, and 0.95 is assumed if you leave it out. If your
+  papers report different levels, send the numbers to `POST /meta-analysis`, where each study can
+  have its own.
 
 `fields` must be one complete set: events and totals per arm; mean, SD and total per arm;
-`estimate` and `standard_error`; or `estimate`, `ci_low` and `ci_high`.
+`estimate` and `standard_error`; or `estimate`, `ci_low` and `ci_high`. Each needs its own form
+field, except that the two arm totals may share one, for trials with equal arms.
 
 ## Study data
 
@@ -131,11 +138,13 @@ Give each study a `label` and exactly one of these objects.
 | `continuous` | `mean_`, `sd_` and `total_` for `treatment` and `control` | `mean_difference`, `standardized_mean_difference` |
 | `effect` | `measure`, `estimate`, and either `standard_error` or `ci_low` with `ci_high` | The named measure, including `hazard_ratio` |
 
-For a supplied ratio, write the ratio and its limits as ratios (0.72, not its logarithm), but
-give `standard_error` as the standard error of the **natural logarithm** of the ratio, which is
-what statistical software prints. If the interval is not a 95% one, set `confidence_level`,
-for example `0.9`. A standard error derived from an interval assumes the interval used a normal
-quantile; for small studies whose interval used a t quantile, it is slightly too large.
+For a supplied ratio, write the ratio and its limits as ratios (0.72, not its logarithm), but give
+`standard_error` as the standard error of the **natural logarithm** of the ratio, which is what
+statistical software prints. Write a risk difference as a proportion between -1 and 1 (0.05, not 5
+percentage points); only its limits may go beyond that range. If the interval is not a 95% one,
+set `confidence_level`, for example `0.9`. A standard error derived from an interval assumes the
+interval used a normal quantile; for small studies whose interval used a t quantile, it is
+slightly too large.
 
 `sd_*` must be standard deviations. Papers often print standard errors instead; mixing them up
 makes a study look far too precise. The result flags standardized mean differences above 2,
@@ -183,12 +192,15 @@ In the BCG demo the pooled risk ratio is 0.49 with a 95% interval of 0.34 to 0.7
 prediction interval runs from 0.14 to 1.76 and I² is 92%. The average effect is clear; the
 effect in the next setting is not. Reporting only the diamond would hide that.
 
-In the forest plot, the area of each square is proportional to the study's weight, ratios use
-a logarithmic axis, an arrowhead marks an interval that continues beyond the axis, and an
-asterisk marks a study that needed a continuity correction. The SVG has no scripts or external
-fonts, and its description contains all the numbers for screen readers.
+In the forest plot, the area of each square is proportional to the study's weight, ratios use a
+logarithmic axis, an arrowhead marks an interval that continues beyond the axis, and an asterisk
+marks a study that needed a continuity correction. Notes about single studies appear under the
+plot. Effects are printed with two decimals (three for risk differences), or more where two would
+hide the width of an interval or the side of "no effect" it ends on. The SVG has no scripts or
+external fonts, and its description contains all the numbers and notes for screen readers.
 
-The CSV has one row per study, exclusion, pooled result and prediction interval. Text cells
+The CSV has one row per study, exclusion, pooled result and prediction interval. The cautions are
+in the `note` of the `pooled` row, or of the `not_pooled` row when nothing was pooled. Text cells
 start with an apostrophe, as in the other CSV exports, so a spreadsheet cannot run a label as a
 formula. It does not include quotes; use the JSON for those.
 
@@ -202,7 +214,7 @@ formula. It does not include quotes; use the JSON for those.
 | Risk difference with no variance, for example 0/50 versus 0/48 | Kept. The difference is the observed one; only its standard error uses the correction |
 | One study left | Its own result is shown; nothing is pooled |
 | No study left | All studies are listed under `excluded`; nothing is pooled |
-| Events above the total, negative or zero SD, SE of zero, NaN, infinity | The whole request is rejected; nothing is computed |
+| Events above the total, negative or zero SD, SE of zero, risk difference beyond -1 or 1, NaN, infinity | The whole request is rejected; nothing is computed |
 
 ## Methods and how they were checked
 
@@ -230,12 +242,37 @@ printed inputs are already rounded):
 | [statsmodels `combine_effects`](https://www.statsmodels.org/stable/examples/notebooks/generated/metaanalysis1.html) | DL, PM, HKSJ and weights to six digits |
 | NIST/SEMATECH critical values for [t](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3672.htm) and [chi-square](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3674.htm) | Distribution functions |
 
+Two of these examples in full. "BCG" is the 13-trial data set of the demo, as log risk ratios
+([REML output](https://wviechtb.github.io/metadat/reference/dat.bcg.html),
+[fixed-effect output](https://wviechtb.github.io/metafor/reference/rma.uni.html)). "Teachers" is
+the example in Raudenbush (2009), 19 studies of how teachers' expectations affect pupils' test
+scores, as standardized mean differences
+([output](https://www.metafor-project.org/doku.php/analyses:raudenbush2009)). Every number is
+copied from metafor's printed output, and this feature gives the same digits, except for I² in the
+last two columns:
+
+| Data | Model | tau² | Q | Pooled effect [95% CI] | I², metafor | I², here |
+| --- | --- | --- | --- | --- | --- | --- |
+| BCG | fixed | none | 152.2330 | -0.4303 [-0.5097, -0.3509] | 92.12% | 92.12% |
+| BCG | random, REML | 0.3132 | 152.2330 | -0.7145 [-1.0669, -0.3622] | 92.22% | 92.12% |
+| Teachers | fixed | none | 35.830 | 0.060 [-0.011, 0.132] | 49.76% | 49.76% |
+| Teachers | random, REML | 0.019 | 35.830 | 0.084 [-0.018, 0.185] | 41.86% | 49.76% |
+| Teachers | random, DL | 0.026 | 35.830 | 0.089 [-0.020, 0.199] | 49.76% | 49.76% |
+
+The two I² columns differ for REML because metafor computes I² from tau² while this feature uses
+the more common `(Q - df) / Q`. The two definitions agree for the other models.
+
+Published examples have ordinary numbers, so extreme ones were checked separately: when one study
+is far more precise than the rest, or all estimates are large and nearly equal, a textbook formula
+such as `sum(w) - sum(w²) / sum(w)` loses the small studies to rounding. The code adds instead of
+subtracting there, and a test compares it with a case solved by hand.
+
 Three differences from other software are deliberate or worth knowing:
 
 - metafor's default prediction interval uses a normal quantile (0.1546 to 1.5490 for BCG); this
   feature uses t with k - 1 degrees of freedom, so its interval is wider (0.14 to 1.76).
-- metafor computes I² from tau², so its REML output shows 92.22% for BCG where the Q-based
-  formula used here gives 92.12%.
+- metafor computes I² from tau², so its REML output differs from the Q-based formula used here, as
+  the table shows.
 - RevMan uses a slightly different variance for the standardized mean difference.
 
 ## Comparison with other tools

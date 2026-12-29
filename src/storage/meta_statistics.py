@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 from statistics import NormalDist
 from typing import Literal
 
@@ -161,30 +162,51 @@ def hedges_g(m1: float, sd1: float, n1: int, m2: float, sd2: float, n2: int) -> 
     return Effect(estimate, 1 / n1 + 1 / n2 + estimate**2 / (2 * (n1 + n2)))
 
 
-def _weighted(effects: Sequence[Effect], tau2: float) -> tuple[list[float], float, float]:
-    """Inverse-variance weights, their sum and the weighted mean."""
+@dataclass(frozen=True)
+class _Weighted:
+    """Inverse-variance weights with their sum, the weighted mean and each deviation from it."""
+
+    weights: list[float]
+    total: float
+    mean: float
+    residuals: list[float]
+
+
+def _weighted(effects: Sequence[Effect], tau2: float) -> _Weighted:
+    """Measure estimates from the heaviest study, so its deviation survives rounding.
+
+    Subtracting a rounded mean from the estimates loses a deviation that is tiny beside them,
+    yet a very large weight can make that deviation matter.
+    """
     weights = [1.0 / (effect.variance + tau2) for effect in effects]
     total = math.fsum(weights)
-    mean = (
-        math.fsum(w * effect.estimate for w, effect in zip(weights, effects, strict=True)) / total
-    )
-    return weights, total, mean
+    origin = effects[max(range(len(effects)), key=weights.__getitem__)].estimate
+    offsets = [effect.estimate - origin for effect in effects]
+    shift = math.fsum(w * offset for w, offset in zip(weights, offsets, strict=True)) / total
+    return _Weighted(weights, total, origin + shift, [offset - shift for offset in offsets])
+
+
+def _sums_of_others(values: Sequence[float]) -> list[float]:
+    """For each value the sum of all others, without subtracting it from the total."""
+    before = [0.0, *accumulate(values)]
+    after = [0.0, *accumulate(reversed(values))][::-1]
+    return [before[index] + after[index + 1] for index in range(len(values))]
 
 
 def _generalized_q(effects: Sequence[Effect], tau2: float) -> float:
-    weights, _, mean = _weighted(effects, tau2)
-    return math.fsum(
-        w * (effect.estimate - mean) ** 2 for w, effect in zip(weights, effects, strict=True)
-    )
+    fit = _weighted(effects, tau2)
+    return math.fsum(w * r**2 for w, r in zip(fit.weights, fit.residuals, strict=True))
 
 
 def tau2_dersimonian_laird(effects: Sequence[Effect]) -> float:
     """The moment estimator of DerSimonian and Laird (1986), truncated at zero."""
-    weights, total, _ = _weighted(effects, 0.0)
-    # Equal to total - sum(w^2)/total, without subtracting two nearly equal numbers.
-    scale = math.fsum(w * ((total - w) / total) for w in weights)
+    fit = _weighted(effects, 0.0)
+    # sum(w) - sum(w^2)/sum(w) loses every small weight when one study dominates. The same
+    # number is the sum over i of w_i * (sum of the other weights) / sum(w): only additions.
+    others = _sums_of_others(fit.weights)
+    scale = math.fsum(w * (o / fit.total) for w, o in zip(fit.weights, others, strict=True))
     excess = _generalized_q(effects, 0.0) - (len(effects) - 1)
-    return max(0.0, excess / scale) if scale > 0.0 else 0.0
+    return max(0.0, excess / scale)
 
 
 def tau2_paule_mandel(effects: Sequence[Effect]) -> float:
@@ -207,10 +229,9 @@ def tau2_paule_mandel(effects: Sequence[Effect]) -> float:
 
 
 def _restricted_log_likelihood(effects: Sequence[Effect], tau2: float) -> float:
-    _, total, _ = _weighted(effects, tau2)
     return -0.5 * (
         math.fsum(math.log(effect.variance + tau2) for effect in effects)
-        + math.log(total)
+        + math.log(_weighted(effects, tau2).total)
         + _generalized_q(effects, tau2)
     )
 
@@ -229,15 +250,18 @@ def tau2_reml(effects: Sequence[Effect]) -> float:
     best = max(grid, key=lambda value: _restricted_log_likelihood(effects, value))
     tau2 = best
     for _ in range(500):
-        weights, total, mean = _weighted(effects, tau2)
-        s2 = math.fsum(w * w for w in weights)
-        s3 = math.fsum(w**3 for w in weights)
+        fit = _weighted(effects, tau2)
+        weights, total = fit.weights, fit.total
+        squares = [w * w for w in weights]
+        # With P the REML projection matrix, trace(P) and trace(PP) as sums of positive terms.
+        leverage = [w * (o / total) for w, o in zip(weights, _sums_of_others(weights), strict=True)]
         score = math.fsum(
-            (w * (y - mean)) ** 2 for w, y in zip(weights, estimates, strict=True)
-        ) - math.fsum(w * ((total - w) / total) for w in weights)
-        information = s2 - 2.0 * s3 / total + (s2 / total) ** 2
-        if information <= 0.0:
-            break
+            (w * r) ** 2 for w, r in zip(weights, fit.residuals, strict=True)
+        ) - math.fsum(leverage)
+        information = math.fsum(value**2 for value in leverage) + math.fsum(
+            (square / total) * (o / total)
+            for square, o in zip(squares, _sums_of_others(squares), strict=True)
+        )
         updated = max(0.0, tau2 + score / information)
         settled = abs(updated - tau2) <= 1e-12 * (updated + spread)
         tau2 = updated
@@ -295,7 +319,8 @@ def pool(effects: Sequence[Effect], tau2: float, *, interval: IntervalMethod = "
         raise ValueError("Pooling needs at least two effects.")
     if interval == "hksj" and len({effect.estimate for effect in effects}) == 1:
         raise ZeroDivisionError("The interval has no width because every estimate is identical.")
-    weights, total, mean = _weighted(effects, tau2)
+    fit = _weighted(effects, tau2)
+    total, mean = fit.total, fit.mean
     df = None
     if interval == "hksj":
         df = len(effects) - 1
@@ -313,7 +338,7 @@ def pool(effects: Sequence[Effect], tau2: float, *, interval: IntervalMethod = "
         statistic=statistic,
         df=df,
         p_value=normal_two_sided_p(statistic) if df is None else t_two_sided_p(statistic, df),
-        weights=tuple(100.0 * w / total for w in weights),
+        weights=tuple(100.0 * w / total for w in fit.weights),
     )
 
 

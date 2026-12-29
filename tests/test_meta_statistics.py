@@ -6,6 +6,7 @@ plus a hair for binary rounding.
 """
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +30,8 @@ from storage.meta_statistics import (
     tau2_paule_mandel,
     tau2_reml,
 )
+
+GUIDE = Path(__file__).resolve().parents[1] / "docs/guides/META_ANALYSIS_GUIDE.md"
 
 
 def printed(value: float, digits: int) -> object:
@@ -63,6 +66,30 @@ STROKE = (
     (34, 52, 45, 33, 41, 34, 11.0, 94.5891),
     (110, 21, 16, 183, 31, 27, -10.0, 6.3109),
     (60, 30, 27, 52, 23, 20, 7.0, 19.8423),
+)
+
+# https://www.metafor-project.org/doku.php/analyses:raudenbush2009, dat.raudenbush1985:
+# standardized mean differences (yi) and variances (vi) of 19 teacher-expectancy studies.
+TEACHERS = (
+    (0.03, 0.0156),
+    (0.12, 0.0216),
+    (-0.14, 0.0279),
+    (1.18, 0.1391),
+    (0.26, 0.1362),
+    (-0.06, 0.0106),
+    (-0.02, 0.0106),
+    (-0.32, 0.0484),
+    (0.27, 0.0269),
+    (0.80, 0.0630),
+    (0.54, 0.0912),
+    (0.18, 0.0497),
+    (-0.02, 0.0835),
+    (0.23, 0.0841),
+    (-0.18, 0.0253),
+    (-0.06, 0.0279),
+    (0.30, 0.0193),
+    (0.07, 0.0088),
+    (-0.07, 0.0303),
 )
 
 
@@ -234,31 +261,7 @@ def test_supplied_effects_match_statsmodels_combine_effects(
 
 
 def test_raudenbush_example_matches_dl_wald_and_hksj() -> None:
-    # https://www.metafor-project.org/doku.php/analyses:raudenbush2009 (yi, vi; three digits)
-    effects = [
-        Effect(yi, vi)
-        for yi, vi in (
-            (0.03, 0.0156),
-            (0.12, 0.0216),
-            (-0.14, 0.0279),
-            (1.18, 0.1391),
-            (0.26, 0.1362),
-            (-0.06, 0.0106),
-            (-0.02, 0.0106),
-            (-0.32, 0.0484),
-            (0.27, 0.0269),
-            (0.80, 0.0630),
-            (0.54, 0.0912),
-            (0.18, 0.0497),
-            (-0.02, 0.0835),
-            (0.23, 0.0841),
-            (-0.18, 0.0253),
-            (-0.06, 0.0279),
-            (0.30, 0.0193),
-            (0.07, 0.0088),
-            (-0.07, 0.0303),
-        )
-    ]
+    effects = [Effect(yi, vi) for yi, vi in TEACHERS]
     tau2 = tau2_dersimonian_laird(effects)
     wald, hksj = pool(effects, tau2), pool(effects, tau2, interval="hksj")
     spread = heterogeneity(effects)
@@ -269,6 +272,59 @@ def test_raudenbush_example_matches_dl_wald_and_hksj() -> None:
     assert (hksj.low, hksj.high) == (printed(-0.044, 3), printed(0.223, 3))
     assert (spread.q, spread.p_value) == (printed(35.830, 3), printed(0.007, 3))
     assert spread.i_squared == printed(49.76, 2)
+
+
+# Output printed by metafor, compared digit for digit here and in the guide's table.
+# BCG: dat.bcg page (REML) and rma.uni page (method="FE"); teachers: the raudenbush2009 page.
+PUBLISHED = (
+    ("BCG", "fixed", None, "152.2330", "92.12%", "-0.4303 [-0.5097, -0.3509]"),
+    ("BCG", "random, REML", "0.3132", "152.2330", "92.22%", "-0.7145 [-1.0669, -0.3622]"),
+    ("Teachers", "fixed", None, "35.830", "49.76%", "0.060 [-0.011, 0.132]"),
+    ("Teachers", "random, REML", "0.019", "35.830", "41.86%", "0.084 [-0.018, 0.185]"),
+    ("Teachers", "random, DL", "0.026", "35.830", "49.76%", "0.089 [-0.020, 0.199]"),
+)
+
+
+@pytest.mark.parametrize(
+    ("data", "model", "tau2_text", "q_text", "i2_text", "pooled_text"), PUBLISHED
+)
+def test_two_published_examples_agree_to_every_printed_digit(
+    data: str, model: str, tau2_text: str | None, q_text: str, i2_text: str, pooled_text: str
+) -> None:
+    effects = _bcg() if data == "BCG" else [Effect(yi, vi) for yi, vi in TEACHERS]
+    method = model.removeprefix("random, ")
+    tau2 = 0.0 if model == "fixed" else TAU2_ESTIMATORS[method](effects)  # type: ignore[index]
+    pooled, spread = pool(effects, tau2), heterogeneity(effects)
+    digits = 4 if data == "BCG" else 3
+    limits = f"[{pooled.low:.{digits}f}, {pooled.high:.{digits}f}]"
+    assert f"{pooled.estimate:.{digits}f} {limits}" == pooled_text
+    assert f"{spread.q:.{digits}f}" == q_text
+    if tau2_text is not None:
+        assert f"{tau2:.{digits}f}" == tau2_text
+    ours = f"{spread.i_squared:.2f}%"
+    if method == "REML":
+        # metafor derives this one from tau^2 and a typical variance, (k - 1) / C, instead of Q.
+        # It stops iterating at steps below 1e-5, which moves I^2 by up to 0.013 points here.
+        weights = [1 / effect.variance for effect in effects]
+        typical = spread.df / (sum(weights) - sum(w * w for w in weights) / sum(weights))
+        assert 100 * tau2 / (tau2 + typical) == pytest.approx(float(i2_text[:-1]), abs=0.018)
+    else:
+        assert ours == i2_text
+    cells = (data, model, tau2_text or "none", q_text, pooled_text, i2_text, ours)
+    assert f"| {' | '.join(cells)} |" in GUIDE.read_text(encoding="utf-8")
+
+
+def test_estimators_keep_small_weights_beside_a_dominant_one() -> None:
+    # By hand: mean 0 and Q = 4 + 4. With weights W, 1, 1 and W huge, the DL denominator
+    # sum(w) - sum(w^2)/sum(w) tends to 4, so tau^2 = (8 - 2)/4.
+    effects = [Effect(5.0, 1e-18), Effect(7.0, 1.0), Effect(3.0, 1.0)]
+    assert tau2_dersimonian_laird(effects) == pytest.approx(1.5, rel=1e-9)
+    # At tau^2 = t, Q(t) = 2 * 4/(1 + t) must equal 2, so Paule-Mandel gives 3.
+    assert tau2_paule_mandel(effects) == pytest.approx(3.0, rel=1e-9)
+    # REML maximizes -(ln(1 + t) + ln(1 + 3t) + 8/(1 + t))/2, so 6t^2 - 14t - 4 = 0.
+    assert tau2_reml(effects) == pytest.approx((7 + math.sqrt(73)) / 6, rel=1e-9)
+    far = [Effect(effect.estimate + 1e9, effect.variance) for effect in effects]
+    assert heterogeneity(far).q == pytest.approx(8.0, rel=1e-6)
 
 
 def test_estimators_survive_extreme_precision_and_identical_estimates() -> None:
