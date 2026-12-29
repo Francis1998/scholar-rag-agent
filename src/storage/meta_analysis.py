@@ -130,8 +130,10 @@ _CONTINUOUS_INPUTS = frozenset(
 # Numbers on one scale; a unit stated for one of them in the form must hold for all.
 _SAME_UNIT: tuple[tuple[InputName, ...], ...] = (
     ("mean_treatment", "sd_treatment", "mean_control", "sd_control"),
-    ("estimate", "ci_low", "ci_high"),
+    ("estimate", "standard_error", "ci_low", "ci_high"),
 )
+_PERCENT_UNITS = frozenset({"%", "percent", "percentage point", "percentage points", "pp"})
+_ARM_TOTALS = frozenset({"total_treatment", "total_control"})
 _ERROR_INPUTS = frozenset({"estimate", "standard_error"})
 _INTERVAL_INPUTS = frozenset({"estimate", "ci_low", "ci_high"})
 
@@ -164,6 +166,7 @@ Number = Annotated[
     float, Field(strict=True, allow_inf_nan=False, ge=-MAX_MAGNITUDE, le=MAX_MAGNITUDE)
 ]
 Spread = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=MIN_SPREAD, le=MAX_MAGNITUDE)]
+ConfidenceLevel = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0.5, le=0.999)]
 
 
 class CountData(BaseModel):
@@ -200,7 +203,8 @@ class EffectData(BaseModel):
     """A published effect with either its standard error or its confidence interval.
 
     Ratios and their limits are given as ratios; ``standard_error`` is then that of the
-    natural logarithm of the ratio.
+    natural logarithm of the ratio. A risk difference is a proportion between -1 and 1; only
+    its confidence limits may lie outside that range.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -210,9 +214,7 @@ class EffectData(BaseModel):
     standard_error: Spread | None = None
     ci_low: Number | None = None
     ci_high: Number | None = None
-    confidence_level: Annotated[
-        float, Field(strict=True, allow_inf_nan=False, ge=0.5, le=0.999)
-    ] = 0.95
+    confidence_level: ConfidenceLevel = 0.95
 
     @model_validator(mode="after")
     def one_uncertainty(self) -> Self:
@@ -221,6 +223,8 @@ class EffectData(BaseModel):
             (self.ci_low is None) != (self.ci_high is None)
         ):
             raise ValueError("Give either standard_error or both ci_low and ci_high, not both.")
+        if self.measure == "risk_difference" and abs(self.estimate) > 1:
+            raise ValueError("A risk difference must be between -1 and 1, not in percent.")
         ratio = self.measure in RATIO_MEASURES
         values = [value for value in (self.estimate, *limits) if value is not None]
         if ratio and not all(1 / MAX_RATIO <= value <= MAX_RATIO for value in values):
@@ -290,12 +294,16 @@ class MetaAnalysisRequest(SynthesisOptions):
 
 
 class CollectionMetaAnalysisRequest(SynthesisOptions):
-    """Which extraction-form fields hold each number for a collection's included papers."""
+    """Which extraction-form fields hold each number for a collection's included papers.
+
+    ``confidence_level`` is that of every extracted interval; 0.95 is used when it is omitted.
+    """
 
     collection_revision: Revision
     form_version: FormVersion | None = None
     fields: dict[InputName, FieldKey]
     label_field: FieldKey | None = None
+    confidence_level: ConfidenceLevel | None = None
 
     @model_validator(mode="after")
     def complete_mapping(self) -> Self:
@@ -305,9 +313,12 @@ class CollectionMetaAnalysisRequest(SynthesisOptions):
                 "Map one complete set: events and totals per arm; mean, sd and total per arm; "
                 "estimate and standard_error; or estimate, ci_low and ci_high."
             )
-        keys = Counter(key for name, key in self.fields.items() if not name.startswith("total_"))
-        if any(count > 1 for count in keys.values()):
-            raise ValueError("Only the two arm totals may share an extraction field.")
+        for key in self.fields.values():
+            users = {name for name, other in self.fields.items() if other == key}
+            if len(users) > 1 and users != _ARM_TOTALS:
+                raise ValueError("Only the two arm totals may share an extraction field.")
+        if self.confidence_level is not None and names != _INTERVAL_INPUTS:
+            raise ValueError("confidence_level applies only to mapped ci_low and ci_high.")
         return self
 
 
@@ -361,6 +372,7 @@ class ExcludedStudy(BaseModel):
     code: ExclusionCode
     reason: str
     data: StudyData | None = None
+    evidence: StudyEvidence | None = None
 
 
 class PooledResult(BaseModel):
@@ -508,7 +520,10 @@ def _supplied_effect(data: EffectData) -> tuple[Effect, tuple[str, ...]]:
     low, high = _analysis(data.measure, data.ci_low), _analysis(data.measure, data.ci_high)
     width = high - low
     error = width / (2 * normal_quantile(0.5 + data.confidence_level / 2))
-    notes = ["Standard error derived from the confidence interval with a normal quantile."]
+    notes = [
+        f"Standard error derived from the {100 * data.confidence_level:g}% confidence interval "
+        "with a normal quantile."
+    ]
     if abs(estimate - (low + high) / 2) > 0.05 * width:
         notes.append(
             "The estimate is not near the middle of its interval on the analysis scale; "
@@ -685,6 +700,7 @@ def _synthesize(
                 code=outcome[0],
                 reason=outcome[1],
                 data=candidate.data,
+                evidence=evidence,
             )
         )
     effects = [item.effect for item in estimated]
@@ -811,7 +827,7 @@ def _integral(value: float) -> float | int:
 
 
 def _row_data(
-    measure: EffectMeasure, document_id: str, numbers: Mapping[InputName, float]
+    request: CollectionMetaAnalysisRequest, document_id: str, numbers: Mapping[InputName, float]
 ) -> StudyData:
     names = frozenset(numbers)
     whole = {"events_treatment", "events_control", "total_treatment", "total_control"}
@@ -823,10 +839,11 @@ def _row_data(
         if names == _CONTINUOUS_INPUTS
         else "effect"
     )
+    context: dict[str, object] = {"measure": request.measure} if kind == "effect" else {}
+    if request.confidence_level is not None:
+        context["confidence_level"] = request.confidence_level
     try:
-        return StudyData.model_validate(
-            {kind: {**values, "measure": measure} if kind == "effect" else values}
-        )
+        return StudyData.model_validate({kind: {**values, **context}})
     except ValidationError as exc:
         problems = "; ".join(
             f"{'.'.join(str(part) for part in error['loc'][1:]) or kind}: {error['msg']}"
@@ -854,12 +871,25 @@ def analyze_collection(
                 f"{name} must name a number or integer field of extraction form version "
                 f"{table.form.version}."
             )
-    for names in _SAME_UNIT:
-        mapped = [
-            table.form.field(request.fields[name]) for name in names if name in request.fields
+    for group in _SAME_UNIT:
+        # The standard error of a ratio is that of its logarithm, which has no unit.
+        names = [
+            name
+            for name in group
+            if name in request.fields
+            and not (name == "standard_error" and request.measure in RATIO_MEASURES)
         ]
-        if len({field.unit for field in mapped if field is not None}) > 1:
+        units = {
+            field.unit
+            for field in (table.form.field(request.fields[name]) for name in names)
+            if field is not None
+        }
+        if len(units) > 1:
             raise _invalid(f"The fields for {', '.join(names)} must state the same unit.")
+        if request.measure == "risk_difference" and any(
+            unit is not None and unit.strip().casefold() in _PERCENT_UNITS for unit in units
+        ):
+            raise _invalid("A risk difference must be recorded as a proportion, not in percent.")
     if request.label_field is not None:
         field = table.form.field(request.label_field)
         if field is None or field.type != "text":
@@ -899,7 +929,7 @@ def analyze_collection(
         candidates.append(
             _Candidate(
                 label,
-                _row_data(request.measure, row.document_id, numbers),
+                _row_data(request, row.document_id, numbers),
                 StudyEvidence(
                     document_id=row.document_id,
                     value_source=row.value_source,

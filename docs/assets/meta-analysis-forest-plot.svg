@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="628" viewBox="0 0 1120 628" role="img" aria-labelledby="forest-title forest-desc" font-family="Arial, Helvetica, sans-serif">
 <title id="forest-title">Forest plot: BCG vaccine against tuberculosis (13 trials)</title>
-<desc id="forest-desc">Aronson 1948: RR 0.41 [0.13, 1.26], weight 5.1%. Ferguson &amp; Simes 1949: RR 0.20 [0.09, 0.49], weight 6.4%. Rosenthal et al 1960: RR 0.26 [0.07, 0.92], weight 4.4%. Hart &amp; Sutherland 1977: RR 0.24 [0.18, 0.31], weight 9.7%. Frimodt-Moller et al 1973: RR 0.80 [0.52, 1.25], weight 8.9%. Stein &amp; Aronson 1953: RR 0.46 [0.39, 0.54], weight 10.1%. Vandiviere et al 1973: RR 0.20 [0.08, 0.50], weight 6.0%. TPT Madras 1980: RR 1.01 [0.89, 1.14], weight 10.2%. Coetzee &amp; Berjak 1968: RR 0.63 [0.39, 1.00], weight 8.7%. Rosenthal et al 1961: RR 0.25 [0.15, 0.43], weight 8.4%. Comstock et al 1974: RR 0.71 [0.57, 0.89], weight 9.9%. Comstock &amp; Webster 1969: RR 1.56 [0.37, 6.53], weight 3.8%. Comstock et al 1976: RR 0.98 [0.58, 1.66], weight 8.4%. Pooled, random-effects model: RR 0.49 [0.34, 0.70]. 95% prediction interval 0.14 to 1.76. Heterogeneity: tau² = 0.3132; Q = 152.23, df = 12 (p &lt; 0.001); I² = 92.1%. Test of no overall effect: z = −3.97 (p &lt; 0.001). Effect measure: Risk ratio, BCG versus No BCG, analysed as natural logarithms and reported as ratios. Study intervals: 95%, normal quantiles. Pooling: random-effects, inverse-variance weights with between-study variance tau² by restricted maximum likelihood (REML), Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with fixed-effect weights; I² = 1 - df/Q, never below 0. Prediction interval: pooled effect +/- t(k - 1) * sqrt(tau² + SE²) (Cochrane Handbook 10.10.4.3). A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the reviewer decides.</desc>
+<desc id="forest-desc">Aronson 1948: BCG 4/123, No BCG 11/139; RR 0.41 [0.13, 1.26], weight 5.1%. Ferguson &amp; Simes 1949: BCG 6/306, No BCG 29/303; RR 0.20 [0.09, 0.49], weight 6.4%. Rosenthal et al 1960: BCG 3/231, No BCG 11/220; RR 0.26 [0.07, 0.92], weight 4.4%. Hart &amp; Sutherland 1977: BCG 62/13598, No BCG 248/12867; RR 0.24 [0.18, 0.31], weight 9.7%. Frimodt-Moller et al 1973: BCG 33/5069, No BCG 47/5808; RR 0.80 [0.52, 1.25], weight 8.9%. Stein &amp; Aronson 1953: BCG 180/1541, No BCG 372/1451; RR 0.46 [0.39, 0.54], weight 10.1%. Vandiviere et al 1973: BCG 8/2545, No BCG 10/629; RR 0.20 [0.08, 0.50], weight 6.0%. TPT Madras 1980: BCG 505/88391, No BCG 499/88391; RR 1.01 [0.89, 1.14], weight 10.2%. Coetzee &amp; Berjak 1968: BCG 29/7499, No BCG 45/7277; RR 0.625 [0.393, 0.996], weight 8.7%. Rosenthal et al 1961: BCG 17/1716, No BCG 65/1665; RR 0.25 [0.15, 0.43], weight 8.4%. Comstock et al 1974: BCG 186/50634, No BCG 141/27338; RR 0.71 [0.57, 0.89], weight 9.9%. Comstock &amp; Webster 1969: BCG 5/2498, No BCG 3/2341; RR 1.56 [0.37, 6.53], weight 3.8%. Comstock et al 1976: BCG 27/16913, No BCG 29/17854; RR 0.98 [0.58, 1.66], weight 8.4%. Pooled, random-effects model: RR 0.49 [0.34, 0.70]. 95% prediction interval 0.14 to 1.76. Heterogeneity: tau² = 0.3132; Q = 152.23, df = 12 (p &lt; 0.001); I² = 92.1%. Test of no overall effect: z = −3.97 (p &lt; 0.001). Effect measure: Risk ratio, BCG versus No BCG, analysed as natural logarithms and reported as ratios. Study intervals: 95%, normal quantiles. Pooling: random-effects, inverse-variance weights with between-study variance tau² by restricted maximum likelihood (REML), Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with fixed-effect weights; I² = 1 - df/Q, never below 0. Prediction interval: pooled effect +/- t(k - 1) * sqrt(tau² + SE²) (Cochrane Handbook 10.10.4.3). A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the reviewer decides.</desc>
 <rect width="1120" height="628" fill="#ffffff"/>
 <text x="20" y="28" font-size="17" font-weight="bold" fill="#111827">BCG vaccine against tuberculosis (13 trials)</text>
 <text x="20" y="48" font-size="12" text-anchor="start" fill="#4b5563">Risk ratio, log scale: BCG versus No BCG</text>
@@ -108,14 +108,14 @@
 <text x="1100" y="268" font-size="12" text-anchor="end" fill="#111827">1.01 [0.89, 1.14]</text>
 </g>
 <g class="study">
-<title>Coetzee &amp; Berjak 1968: RR 0.63 [0.39, 1.00]</title>
+<title>Coetzee &amp; Berjak 1968: RR 0.625 [0.393, 0.996]</title>
 <text x="20" y="292" font-size="12" text-anchor="start" fill="#111827">Coetzee &amp; Berjak 1968</text>
 <text x="376" y="292" font-size="12" text-anchor="end" fill="#4b5563">29/7499</text>
 <text x="490" y="292" font-size="12" text-anchor="end" fill="#4b5563">45/7277</text>
 <line x1="650.1" y1="288" x2="718" y2="288" stroke="#111827" stroke-width="1.4"/>
 <rect class="weight" x="676.6" y="280.6" width="14.8" height="14.8" fill="#1d4ed8"/>
 <text x="898" y="292" font-size="12" text-anchor="end" fill="#4b5563">8.7%</text>
-<text x="1100" y="292" font-size="12" text-anchor="end" fill="#111827">0.63 [0.39, 1.00]</text>
+<text x="1100" y="292" font-size="12" text-anchor="end" fill="#111827">0.625 [0.393, 0.996]</text>
 </g>
 <g class="study">
 <title>Rosenthal et al 1961: RR 0.25 [0.15, 0.43]</title>
@@ -172,6 +172,6 @@
 <text x="20" y="549" font-size="11" fill="#4b5563">fixed-effect weights; I² = 1 - df/Q, never below 0. Prediction interval: pooled effect +/- t(k - 1) * sqrt(tau² + SE²) (Cochrane Handbook 10.10.4.3).</text>
 <text x="20" y="564" font-size="11" font-weight="bold" fill="#4b5563">A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the</text>
 <text x="20" y="579" font-size="11" font-weight="bold" fill="#4b5563">reviewer decides.</text>
-<text x="20" y="594" font-size="11" fill="#4b5563">Numbers from extraction form version 1 of collection col_fe85bc5e2aca4d6cad1c7ef9412302a3, revision 1.</text>
-<text x="20" y="609" font-size="11" fill="#4b5563">Request SHA-256: 17ae3f911a95f49bc9f9c739582e8ec11c0488d77886af252c28d71c051a2994</text>
+<text x="20" y="594" font-size="11" fill="#4b5563">Numbers from extraction form version 1 of collection col_bfc210c264634c388c075ae605aef929, revision 1.</text>
+<text x="20" y="609" font-size="11" fill="#4b5563">Request SHA-256: d2a890ebf7740bbad24ab24071e51da1f45e0b44cd71c41fa916b27f7b554924</text>
 </svg>

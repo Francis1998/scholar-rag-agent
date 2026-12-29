@@ -23,7 +23,7 @@ from storage.meta_analysis import (
     MetaAnalysisResult,
     analyze_studies,
 )
-from storage.meta_render import render_csv, render_svg
+from storage.meta_render import format_interval, render_csv, render_svg
 from storage.paper_collections import CollectionError
 from storage.paper_screening import ScreeningSubmission
 
@@ -209,6 +209,8 @@ def test_cautions_name_duplicate_labels_mixed_sources_and_probable_standard_erro
         effect("Bad", 0.5, ci_low=-0.6, ci_high=0.9),
         effect("Bad", -0.5, standard_error=0.1),
         counts("two\nlines", 1, 10, 1, 10),
+        effect("Percent", 20.0, "risk_difference", standard_error=1.0),
+        effect("Percent", -1.01, "risk_difference", ci_low=-1.2, ci_high=0.1),
     ],
 )
 def test_impossible_numbers_are_rejected_without_echoing_them(
@@ -325,6 +327,44 @@ def test_csv_prefixes_text_and_reports_every_row_type() -> None:
     assert result.pooled is not None
     assert float(rows[4]["estimate"]) == result.pooled.estimate
     assert sum(float(row["weight_percent"]) for row in rows[:3]) == pytest.approx(100)
+
+
+@pytest.mark.parametrize(
+    ("values", "measure", "shown"),
+    [
+        ((1.003, 1.002, 1.004), "risk_ratio", "1.003 [1.002, 1.004]"),
+        ((0.62, 0.39, 0.9962), "risk_ratio", "0.620 [0.390, 0.996]"),
+        ((0.41, 0.13, 1.26), "risk_ratio", "0.41 [0.13, 1.26]"),
+        ((0.00721, 0.00719, 0.5), "odds_ratio", "0.00721 [0.00719, 0.50000]"),
+        ((-0.02, -0.04, 0.0), "risk_difference", "\u22120.020 [\u22120.040, 0.000]"),
+        ((2.31, -0.0004, 4.62), "mean_difference", "2.3100 [\u22120.0004, 4.6200]"),
+        ((0.5, 0.25, 1.0000000000000002), "hazard_ratio", "0.50 [0.25, 1.00]"),
+        ((1.5, 2e-9, 1e9), "odds_ratio", "1.5 [2e\u221209, 1e+09]"),
+    ],
+)
+def test_printed_intervals_keep_their_width_and_side_of_no_effect(
+    values: tuple[float, float, float], measure: str, shown: str
+) -> None:
+    assert format_interval(*values, measure) == shown  # type: ignore[arg-type]
+
+
+def test_svg_and_csv_carry_notes_arm_data_and_cautions() -> None:
+    result = analyze(
+        [
+            counts("Zero", 0, 20, 3, 21),
+            effect("Typo", 0.9, ci_low=0.2, ci_high=1.0),
+            effect("Other", 0.5, ci_low=0.25, ci_high=1.0),
+        ]
+    )
+    root = _parse(render_svg(result))
+    visible = " ".join(item.text or "" for item in root.iter(f"{SVG}text"))
+    description = root.find(f"{SVG}desc").text  # type: ignore[union-attr]
+    for text in (visible, description):
+        assert text is not None
+        assert "0/20" in text and "3/21" in text
+        assert "Zero cell: 0.5 added" in text and "not near the middle" in text
+    single = list(csv.DictReader(io.StringIO(render_csv(analyze(TWO[:1])), newline="")))[-1]
+    assert single["row_type"] == "'not_pooled" and COMPARABILITY_CAUTION in single["note"]
 
 
 def test_api_downloads_match_python_and_nothing_is_stored(
@@ -471,6 +511,12 @@ def test_changed_source_text_excludes_the_study(client: TestClient, review: str)
             422,
             "invalid_meta_analysis_request",
         ),
+        (
+            {"fields": {**FIELDS, "total_treatment": "cases_t"}},
+            422,
+            "invalid_meta_analysis_request",
+        ),
+        ({"confidence_level": 0.9}, 422, "invalid_meta_analysis_request"),
         # Swapped columns make 123 events among 4 participants: name the paper, pool nothing.
         (
             {"fields": {**FIELDS, "events_treatment": "n_t", "total_treatment": "cases_t"}},
@@ -487,18 +533,94 @@ def test_unusable_mappings_fail_closed(
     assert (response.status_code, response.json()["detail"]["code"]) == (status, code)
 
 
-def test_fields_with_different_units_are_not_combined(client: TestClient, review: str) -> None:
-    base = f"/collections/{review}/extraction"
-    keys = ("m_t", "sd_t", "m_c", "sd_c", "n_t", "n_c")
+def _numeric_form(client: TestClient, review: str, units: dict[str, str | None]) -> None:
     fields = [
-        {"key": key, "label": key, "type": "number", "unit": "g" if key == "sd_c" else "mg"}
-        for key in keys
+        {"key": key, "label": key, "type": "number", **({"unit": unit} if unit else {})}
+        for key, unit in units.items()
     ]
-    form = {"name": "Means", "changed_by": "lead", "expected_version": 1, "fields": fields}
-    assert client.put(f"{base}/form", json=form).status_code == 200
-    names = ("mean_treatment", "sd_treatment", "mean_control", "sd_control")
-    names += ("total_treatment", "total_control")
-    mapping = dict(zip(names, keys, strict=True))
-    response = _pool(client, review, measure="mean_difference", fields=mapping)
-    assert response.status_code == 422
-    assert "same unit" in response.json()["detail"]["message"]
+    form = {"name": "Numbers", "changed_by": "lead", "expected_version": 1, "fields": fields}
+    response = client.put(f"/collections/{review}/extraction/form", json=form)
+    assert response.status_code == 200
+
+
+def test_fields_with_different_units_are_not_combined(client: TestClient, review: str) -> None:
+    _numeric_form(
+        client,
+        review,
+        {
+            **{"m_t": "mg", "sd_t": "mg", "m_c": "mg", "sd_c": "g", "n": None, "se": "g"},
+            **{"rd": "%", "rd_se": "%"},
+        },
+    )
+    means_mapping = {
+        "mean_treatment": "m_t",
+        "sd_treatment": "sd_t",
+        "mean_control": "m_c",
+        "sd_control": "sd_c",
+        "total_treatment": "n",
+        "total_control": "n",
+    }
+    error_mapping = {"estimate": "m_t", "standard_error": "se"}
+    for mapping in (means_mapping, error_mapping):
+        response = _pool(client, review, measure="mean_difference", fields=mapping)
+        assert response.status_code == 422
+        assert "same unit" in response.json()["detail"]["message"]
+    # The standard error of a log ratio has no unit in common with the ratio.
+    assert _pool(client, review, fields=error_mapping).status_code == 200
+    percent = {"estimate": "rd", "standard_error": "rd_se"}
+    response = _pool(client, review, measure="risk_difference", fields=percent)
+    assert response.status_code == 422 and "percent" in response.json()["detail"]["message"]
+
+
+def test_extracted_interval_uses_its_stated_confidence_level(
+    client: TestClient, review: str
+) -> None:
+    _numeric_form(client, review, {"rr": None, "low": None, "high": None})
+    text = PAPERS["p1"]
+    quote = [{"start": 0, "end": 7, "quote": text[:7]}]
+    numbers = {"rr": 0.5, "low": 0.25, "high": 1.0}
+    response = client.put(
+        f"/collections/{review}/extraction/records/p1",
+        json={
+            "extractor": "alice",
+            "form_version": 2,
+            "expected_revision": 1,
+            "source_text_sha256": text_digest(text),
+            "status": "complete",
+            "values": {
+                key: {"status": "reported", "value": value, "quotes": quote}
+                for key, value in numbers.items()
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    mapping = {"estimate": "rr", "ci_low": "low", "ci_high": "high"}
+    result = _pool(client, review, fields=mapping, confidence_level=0.9).json()
+    # ln(1.0 / 0.25) / (2 * 1.644854), with the 0.95 normal quantile from standard tables.
+    assert result["studies"][0]["standard_error"] == pytest.approx(0.421403, abs=1e-6)
+
+
+def test_excluded_extracted_study_keeps_its_quotes(client: TestClient, review: str) -> None:
+    text = PAPERS["p4"]
+    quote = [{"start": 0, "end": 7, "quote": text[:7]}]
+    numbers = {"cases_t": 0, "n_t": 10, "cases_c": 0, "n_c": 10}
+    response = client.put(
+        f"/collections/{review}/extraction/records/p4",
+        json={
+            "extractor": "alice",
+            "form_version": 1,
+            "expected_revision": 0,
+            "source_text_sha256": text_digest(text),
+            "status": "complete",
+            "values": {
+                key: {"status": "reported", "value": value, "quotes": quote}
+                for key, value in numbers.items()
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    excluded = {item["document_id"]: item for item in _pool(client, review).json()["excluded"]}
+    assert excluded["p4"]["code"] == "no_events_in_either_arm"
+    evidence = excluded["p4"]["evidence"]
+    assert evidence["source_text_sha256"] == text_digest(text)
+    assert evidence["inputs"]["events_treatment"]["quotes"] == quote

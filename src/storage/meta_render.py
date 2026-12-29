@@ -35,6 +35,7 @@ _LEFT, _LABEL_RIGHT = 20, 262
 _ARM_RIGHTS = (376, 490)
 _PLOT_LEFT, _PLOT_RIGHT = 516, 838
 _WEIGHT_RIGHT, _EFFECT_RIGHT = 898, 1100
+_EFFECT_WIDTH = _EFFECT_RIGHT - _WEIGHT_RIGHT - 10
 _HEADER, _ROW, _SQUARE = 84, 24, 16.0
 _INK, _MUTED, _BLUE, _RED = "#111827", "#4b5563", "#1d4ed8", "#b91c1c"
 
@@ -85,18 +86,45 @@ class MetaAnalysisDownload:
     filename: str
 
 
-def format_number(value: float, measure: EffectMeasure) -> str:
-    """Two decimals (three for risk differences); small values keep two significant digits."""
-    decimals = 3 if measure == "risk_difference" else 2
-    if value != 0 and not 0.5 * 10 ** (1 - decimals) <= abs(value) < 1e6:
-        return f"{value:.2g}".replace("-", "\u2212", 1)
-    text = f"{value:.{decimals}f}"
-    return text.replace("-", "\u2212")
+def _keeps_meaning(values: Sequence[float], texts: Sequence[str], measure: EffectMeasure) -> bool:
+    """Whether rounding kept different values apart and each on its side of no effect."""
+    ratio = measure in RATIO_MEASURES
+    shown = [float(text) for text in texts]
+    if len(set(shown)) < len(set(values)) or (ratio and min(shown) <= 0):
+        return False
+    scaled = [math.log(value) for value in values] if ratio else list(values)
+    # A limit supplied as exactly 1 can come back from exp(log(...)) a hair away from it.
+    touching = max(1e-9 * (max(scaled) - min(scaled)), 1e-15)
+    null = 1.0 if ratio else 0.0
+    return all(
+        abs(number) <= touching or ((number > 0) == (rounded > null) and rounded != null)
+        for number, rounded in zip(scaled, shown, strict=True)
+    )
+
+
+def _format_values(values: Sequence[float], measure: EffectMeasure) -> list[str]:
+    """Two decimals (three for risk differences), or as many more as the values need."""
+    texts: list[str] = []
+    if max(abs(value) for value in values) < 1e6:
+        for decimals in range(3 if measure == "risk_difference" else 2, 7):
+            # Adding zero turns a negative zero into a plain one.
+            texts = [f"{round(value, decimals) + 0.0:.{decimals}f}" for value in values]
+            if _keeps_meaning(values, texts, measure):
+                break
+        else:
+            texts = []
+    for digits in range(3, 18):
+        if texts:
+            break
+        candidate = [f"{value:.{digits}g}" for value in values]
+        if digits == 17 or _keeps_meaning(values, candidate, measure):
+            texts = candidate
+    return [text.replace("-", "\u2212") for text in texts]
 
 
 def format_interval(estimate: float, low: float, high: float, measure: EffectMeasure) -> str:
-    """``estimate [low, high]`` as printed in the plot."""
-    shown = [format_number(value, measure) for value in (estimate, low, high)]
+    """``estimate [low, high]`` with enough digits to show the width and the side of no effect."""
+    shown = _format_values((estimate, low, high), measure)
     return f"{shown[0]} [{shown[1]}, {shown[2]}]"
 
 
@@ -206,11 +234,20 @@ def _axis(result: MetaAnalysisResult) -> _Axis:
 
 
 def _text(
-    x: float, y: float, text: str, *, anchor: str = "start", bold: bool = False, fill: str = _INK
+    x: float,
+    y: float,
+    text: str,
+    *,
+    anchor: str = "start",
+    bold: bool = False,
+    fill: str = _INK,
+    width: float = math.inf,
 ) -> str:
+    """One line of text, set smaller when its estimated width exceeds ``width``."""
     weight = ' font-weight="bold"' if bold else ""
+    size = min(12.0, math.floor(10 * width / _em(text)) / 10) if width < math.inf else 12.0
     return (
-        f'<text x="{x:g}" y="{y:g}" font-size="12" text-anchor="{anchor}"{weight} '
+        f'<text x="{x:g}" y="{y:g}" font-size="{size:g}" text-anchor="{anchor}"{weight} '
         f'fill="{fill}">{_xml(text)}</text>'
     )
 
@@ -247,25 +284,40 @@ def _summary_lines(result: MetaAnalysisResult) -> list[str]:
     ]
 
 
+def _study_notes(result: MetaAnalysisResult) -> list[str]:
+    """Each different note once, with the studies it applies to."""
+    labels: dict[str, list[str]] = {}
+    for study in result.studies:
+        for note in study.notes:
+            labels.setdefault(note, []).append(
+                f"{study.label} *" if study.continuity_corrected else study.label
+            )
+    return [f"{'; '.join(names)}: {note}" for note, names in labels.items()]
+
+
 def _description(result: MetaAnalysisResult) -> str:
     """Everything the picture shows, because role=img hides its text from screen readers."""
-    measure = result.options.measure
+    options = result.options
+    measure = options.measure
     short = MEASURE_LABELS[measure][1]
     parts = []
     for study in result.studies:
         weight = "" if study.weight_percent is None else f", weight {study.weight_percent:.1f}%"
         shown = format_interval(study.estimate, study.ci_low, study.ci_high, measure)
-        parts.append(f"{study.label}: {short} {shown}{weight}.")
+        arms = "supplied effect"
+        if study.data.effect is None:
+            treatment, control = _arms(study.data)
+            arms = f"{options.treatment_label} {treatment}, {options.control_label} {control}"
+        notes = "".join(f" {note}" for note in study.notes)
+        parts.append(f"{study.label}: {arms}; {short} {shown}{weight}.{notes}")
     if result.pooled is not None:
         pooled = result.pooled
         shown = format_interval(pooled.estimate, pooled.ci_low, pooled.ci_high, measure)
         parts.append(f"Pooled, {_model_name(result)}: {short} {shown}.")
     if result.prediction_interval is not None:
         limits = result.prediction_interval
-        parts.append(
-            f"95% prediction interval {format_number(limits.low, measure)} to "
-            f"{format_number(limits.high, measure)}."
-        )
+        low, high = _format_values((limits.low, limits.high), measure)
+        parts.append(f"95% prediction interval {low} to {high}.")
     parts += _summary_lines(result)
     parts += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
     parts += [*result.methods, *result.cautions]
@@ -310,7 +362,7 @@ def render_svg(result: MetaAnalysisResult) -> str:
                 anchor="end",
                 fill=_MUTED,
             ),
-            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end"),
+            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end", width=_EFFECT_WIDTH),
             "</g>",
         ]
         y += _ROW
@@ -328,7 +380,7 @@ def render_svg(result: MetaAnalysisResult) -> str:
             f'<path class="pooled" d="M{low:g} {y:g}L{middle:g} {y - 8:g}L{high:g} {y:g}'
             f'L{middle:g} {y + 8:g}z" fill="{_RED}"/>',
             _text(_WEIGHT_RIGHT, y + 4, "100.0%", anchor="end", fill=_MUTED),
-            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end", bold=True),
+            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end", bold=True, width=_EFFECT_WIDTH),
         ]
         y += _ROW
     if result.prediction_interval is not None:
@@ -338,11 +390,11 @@ def render_svg(result: MetaAnalysisResult) -> str:
             if axis.ratio
             else (limits.low, limits.high)
         )
-        shown = f"[{format_number(limits.low, measure)}, {format_number(limits.high, measure)}]"
+        shown = "[{}, {}]".format(*_format_values((limits.low, limits.high), measure))
         rows += [
             _text(_LEFT, y + 4, "95% prediction interval"),
             *_interval_svg(axis, low, high, y, _RED),
-            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end"),
+            _text(_EFFECT_RIGHT, y + 4, shown, anchor="end", width=_EFFECT_WIDTH),
         ]
         y += _ROW
     bottom = y - _ROW / 2 + 4
@@ -366,8 +418,7 @@ def render_svg(result: MetaAnalysisResult) -> str:
             plot.append(_text(zero + 8, y, f"{shortened} \u2192", fill=_MUTED))
         y += 18
     notes = _summary_lines(result)
-    if any(study.continuity_corrected for study in result.studies):
-        notes.append("* Zero cell; a continuity correction was applied.")
+    notes += _study_notes(result)
     notes += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
     notes += [" ".join(result.methods), *result.cautions]
     if result.source is not None:
@@ -466,7 +517,8 @@ def render_csv(result: MetaAnalysisResult) -> str:
         )
     pooled, spread = result.pooled, result.heterogeneity
     if pooled is None or spread is None:
-        rows.append({"row_type": "not_pooled", "label": "Pooled", "note": result.pooling_note})
+        note = " ".join([result.pooling_note or "Nothing was pooled.", *result.cautions])
+        rows.append({"row_type": "not_pooled", "label": "Pooled", "note": note})
     else:
         rows.append(
             {
@@ -534,7 +586,6 @@ __all__: Sequence[str] = (
     "MetaAnalysisFormat",
     "export_meta_analysis",
     "format_interval",
-    "format_number",
     "render_csv",
     "render_svg",
 )

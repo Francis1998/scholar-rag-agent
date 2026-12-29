@@ -324,12 +324,13 @@ SVGs**, formula-safe CSV, Markdown, or JSON with a SHA-256 `summary_digest`. See
 
 `POST /meta-analysis` takes 2x2 counts, means with SDs, or published effects and returns the
 pooled effect with its 95% interval, weights, Q, I², tau² and a prediction interval, or an SVG
-forest plot or CSV. `POST /collections/{id}/meta-analysis` reads the numbers from the
-collection's extraction records, so each one keeps its verified quote. Fixed-effect and
-random-effects models (REML, DerSimonian-Laird, Paule-Mandel) are tested against output
-published by metafor and statsmodels. Studies that cannot contribute are listed with the
-reason, and nothing is pooled from a single study. Whether the studies are comparable enough to
-pool remains your decision. See the [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md).
+forest plot or CSV. `POST /collections/{id}/meta-analysis` reads the numbers from the collection's
+extraction records, so each one keeps its verified quote. Fixed-effect and random-effects models
+(REML, DerSimonian-Laird, Paule-Mandel) are tested against output published by metafor and
+statsmodels; the guide prints two examples next to metafor's numbers. Studies that cannot
+contribute are listed with the reason, and nothing is pooled from a single study. Whether the
+studies are comparable enough to pool remains your decision. See the [meta-analysis
+guide](docs/guides/META_ANALYSIS_GUIDE.md).
 
 ## Extract data from included studies
 
