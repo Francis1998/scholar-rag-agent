@@ -6,6 +6,7 @@ plus a hair for binary rounding.
 """
 
 import math
+from itertools import permutations
 from pathlib import Path
 
 import pytest
@@ -325,6 +326,17 @@ def test_estimators_keep_small_weights_beside_a_dominant_one() -> None:
     assert tau2_reml(effects) == pytest.approx((7 + math.sqrt(73)) / 6, rel=1e-9)
     far = [Effect(effect.estimate + 1e9, effect.variance) for effect in effects]
     assert heterogeneity(far).q == pytest.approx(8.0, rel=1e-6)
+
+
+def test_pooled_mean_keeps_a_small_estimate_between_large_ones_in_any_order() -> None:
+    for order in permutations((1e12, -1e12, 3e-5)):
+        assert pool([Effect(value, 1.0) for value in order], 0.0).estimate == pytest.approx(1e-5)
+
+
+def test_hedges_correction_approaches_one_in_very_large_studies() -> None:
+    # The correction is 1 - 3/(4 df - 1) up to terms in 1/df^2, so g is 1 - 7.5e-10 here.
+    effect = hedges_g(1.0, 1.0, 500_000_000, 0.0, 1.0, 500_000_000)
+    assert effect.estimate == pytest.approx(1.0, abs=1e-9)
 
 
 def test_reml_is_not_disturbed_by_an_extremely_imprecise_outlier() -> None:

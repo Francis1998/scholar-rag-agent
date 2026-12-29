@@ -157,7 +157,11 @@ def hedges_g(m1: float, sd1: float, n1: int, m2: float, sd2: float, n2: int) -> 
     """Hedges' g with the exact gamma-function correction (metafor ``SMD``, ``vtype="LS"``)."""
     df = n1 + n2 - 2
     pooled = math.sqrt(((n1 - 1) * sd1**2 + (n2 - 1) * sd2**2) / df)
-    correction = math.exp(math.lgamma(df / 2) - math.lgamma((df - 1) / 2)) / math.sqrt(df / 2)
+    if df < 1_000_000:
+        correction = math.exp(math.lgamma(df / 2) - math.lgamma((df - 1) / 2)) / math.sqrt(df / 2)
+    else:
+        # The two logarithms are now so large that their difference loses digits.
+        correction = 1 - 3 / (4 * df - 1)
     estimate = correction * (m1 - m2) / pooled
     return Effect(estimate, 1 / n1 + 1 / n2 + estimate**2 / (2 * (n1 + n2)))
 
@@ -173,17 +177,21 @@ class _Weighted:
 
 
 def _weighted(effects: Sequence[Effect], tau2: float) -> _Weighted:
-    """Measure estimates from the heaviest study, so its deviation survives rounding.
+    """Weights, their mean, and deviations measured from the heaviest study.
 
     Subtracting a rounded mean from the estimates loses a deviation that is tiny beside them,
-    yet a very large weight can make that deviation matter.
+    yet a very large weight can make that deviation matter. The mean itself is summed from the
+    original estimates, because measuring from a large one would erase a small one.
     """
     weights = [1.0 / (effect.variance + tau2) for effect in effects]
     total = math.fsum(weights)
+    mean = (
+        math.fsum(w * effect.estimate for w, effect in zip(weights, effects, strict=True)) / total
+    )
     origin = effects[max(range(len(effects)), key=weights.__getitem__)].estimate
     offsets = [effect.estimate - origin for effect in effects]
     shift = math.fsum(w * offset for w, offset in zip(weights, offsets, strict=True)) / total
-    return _Weighted(weights, total, origin + shift, [offset - shift for offset in offsets])
+    return _Weighted(weights, total, mean, [offset - shift for offset in offsets])
 
 
 def _sums_of_others(values: Sequence[float]) -> list[float]:

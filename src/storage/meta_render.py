@@ -318,6 +318,9 @@ def _description(result: MetaAnalysisResult) -> str:
         limits = result.prediction_interval
         low, high = _format_values((limits.low, limits.high), measure)
         parts.append(f"95% prediction interval {low} to {high}.")
+    for side, text in (("Left", options.left_label), ("Right", options.right_label)):
+        if text:
+            parts.append(f"{side} of no effect: {text}.")
     parts += _summary_lines(result)
     parts += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
     parts += [*result.methods, *result.cautions]

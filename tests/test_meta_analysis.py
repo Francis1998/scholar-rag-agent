@@ -305,6 +305,8 @@ def test_linear_axis_labels_and_side_labels_render_for_differences() -> None:
     texts = [item.text for item in _parse(render_svg(result)).iter(f"{SVG}text")]
     assert {"0", "55 (47), 155", "\u2190 Shorter stay", "Longer stay \u2192"} <= set(texts)
     assert "Mean difference: Treatment versus Control" in texts
+    description = _parse(render_svg(result)).find(f"{SVG}desc").text  # type: ignore[union-attr]
+    assert "Left of no effect: Shorter stay. Right of no effect: Longer stay." in description
 
 
 def test_csv_prefixes_text_and_reports_every_row_type() -> None:
