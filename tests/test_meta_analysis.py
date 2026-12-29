@@ -317,6 +317,18 @@ def test_a_very_wide_ratio_axis_has_few_ticks() -> None:
     assert 3 <= len(ticks) <= 8 and "1" in ticks
 
 
+def test_a_ratio_axis_beyond_the_float_range_still_renders() -> None:
+    many = 10**9
+    result = analyze(
+        [counts("All", many, many, 0, many), counts("None", 0, many, many, many)],
+        measure="odds_ratio",
+        interval_method="hksj",
+        continuity_correction=0.001,
+    )
+    texts = [item.text or "" for item in _parse(render_svg(result)).iter(f"{SVG}text")]
+    assert {"1e-256", "1e-128", "1", "1e+128", "1e+256"} <= set(texts)
+
+
 def test_tiny_weights_and_narrow_pooled_intervals_keep_their_shape() -> None:
     result = analyze(
         [

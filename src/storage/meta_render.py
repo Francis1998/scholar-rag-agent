@@ -183,18 +183,27 @@ class _Axis:
                 math.floor(self.low / math.log(10)), math.ceil(self.high / math.log(10)) + 1
             )
             thinner = [((1,), 2**power) for power in range(8)]
+            # Work with logarithms: a padded axis can pass the largest floating-point number.
             for multiples, step in [((1, 2, 5), 1), *thinner]:
                 values = [
-                    multiple * 10.0**power
+                    (math.log(multiple) + power * math.log(10), multiple, power)
                     for power in decades
                     if power % step == 0
                     for multiple in multiples
-                    if self.low <= math.log(multiple * 10.0**power) <= self.high
+                    if self.low <= math.log(multiple) + power * math.log(10) <= self.high
                 ]
                 if len(values) <= 8:
                     break
             if len(values) >= 3:
-                return [(math.log(value), f"{value:g}") for value in values]
+                return [
+                    (
+                        x,
+                        f"{multiple}e{power:+03d}"
+                        if abs(power) > 5
+                        else f"{multiple * 10.0**power:g}",
+                    )
+                    for x, multiple, power in values
+                ]
         low, high = (
             (math.exp(self.low), math.exp(self.high)) if self.ratio else (self.low, self.high)
         )
