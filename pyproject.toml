@@ -34,6 +34,7 @@ dev = [
 scholar-rag-api = "api.main:main"
 scholar-rag-ingest = "scripts.ingest_papers:main"
 scholar-rag-eval = "scripts.evaluate_retrieval:main"
+scholar-rag-strategy = "scripts.check_search_strategy:main"
 
 [build-system]
 requires = ["hatchling"]
