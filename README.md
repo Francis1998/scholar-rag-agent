@@ -974,7 +974,7 @@ the other guides' GIFs are blank or repeat another helper's title card.
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src/
-uv run pytest tests/ -v --cov=src --cov-fail-under=70
+uv run pytest tests/ -n auto --cov=src --cov-fail-under=70
 ```
 
 [CI](.github/workflows/ci.yml) runs on Python 3.11 and 3.12.

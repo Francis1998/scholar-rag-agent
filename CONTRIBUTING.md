@@ -14,8 +14,12 @@ pre-commit install
 ## Running Tests
 
 ```bash
-uv run pytest tests/ -v --tb=short
+uv run pytest tests/ -n auto --tb=short
 ```
+
+`-n auto` runs one worker per CPU core (from `pytest-xdist`). Leave it out to debug a
+single test. Tests must not depend on the order in which they run or on files that
+another test wrote: use `tmp_path`.
 
 ### CI Coverage Reports
 
