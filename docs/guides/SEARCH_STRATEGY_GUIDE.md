@@ -117,7 +117,11 @@ different strategies.
 | `[tiab]` | `TI=` OR `AB=` OR `AK=` | `TITLE-ABS()` OR `AUTHKEY()` |
 | `[tw]` | `TS=`, approximate | `TITLE-ABS-KEY()`, approximate |
 | `smith[au]` | `AU=(smith)` | `AUTHLASTNAME(smith)` |
-| `smith j[au]` | `AU=(smith j*)` | `AUTHOR-NAME(smith, j)` |
+| `smith j[au]` or `smith, j[au]` | `AU=(smith j*)` | `AUTHOR-NAME(smith, j)` |
+| `van der berg, a[au]` | `AU=(van der berg a*)` | `AUTHOR-NAME(van der berg, a)` |
+| `near j[au]` (the name is an operator) | `AU=("near" j*)` | `AUTHOR-NAME(near, j)` |
+| `smith ja[au]` | `AU=(smith ja*)` | Manual decision |
+| `smith j a[au]`, `smith, john a[au]` | Manual decision | Manual decision |
 | `"smith j"[au]` | `AU=("smith j")` | Manual decision |
 | `2020[dp]` | `PY=(2020)` | `PUBYEAR = 2020` |
 | `2019:2022[dp]` | `PY=(2019-2022)` | `PUBYEAR > 2018 AND PUBYEAR < 2023` |
@@ -129,7 +133,8 @@ different strategies.
 
 The long names that PubMed shows also work: `[Title/Abstract]`, `[Title]`, `[Author]`,
 `[Text Word]`, `[All Fields]`, `[MeSH Terms]`, `[Mesh]`, `[Publication Type]` and
-`[Date - Publication]`.
+`[Date - Publication]`. Write them with exactly this spacing. PubMed runs `[mh: noexp]` as `[mh]`,
+which also searches the narrower headings.
 
 Vendor pages, opened on 2026-12-29:
 [PubMed User Guide](https://pubmed.ncbi.nlm.nih.gov/help/),
@@ -165,10 +170,10 @@ between releases without a changelog entry.
 | `MISSING_TERM` | An operator has no term before or after it, or a term has no letters or numbers. PubMed ignores the NOT in `a AND NOT b` and finds records with both. |
 | `LOWERCASE_OPERATOR` | An operator is not in capitals. PubMed runs `or` and `not` as operators but can read `and` as a search word. |
 | `LINE_REFERENCE` | `#1 AND #2` refers to your PubMed history. Paste the text of each line in parentheses. |
-| `UNKNOWN_FIELD` | The field tag is not in the table above. This includes `[ab]` and proximity searches such as `[tiab:~2]`. |
+| `UNKNOWN_FIELD` | The field tag is not in the table above. This includes `[ab]`, extra spaces such as `[mh: noexp]`, and proximity searches such as `[tiab:~2]`. |
 | `FIELD_PLACEMENT` | A tag follows a parenthesis or another tag. PubMed ignores it. |
 | `UNSUPPORTED_DATE` | `[dp]` needs `2020` or `2019:2022`. Months, days and "last 5 years" are refused. |
-| `TRUNCATION_TOO_SHORT` | There are fewer than 4 characters before the first `*`. PubMed drops the `*`. |
+| `TRUNCATION_TOO_SHORT` | There are fewer than 4 characters before the first `*`, not counting leading punctuation. PubMed drops the `*`. |
 | `UNSUPPORTED_SYNTAX` | `&`, `\|`, a colon outside `[dp]`, or a square bracket inside quotation marks. |
 | `INVALID_CHARACTER` | An invisible or control character, often from a copied document. |
 | `NESTING_TOO_DEEP` | There are more than 50 levels. Each change of operator counts as a level. |
@@ -192,13 +197,13 @@ between releases without a changelog entry.
 | `MESH_NO_EQUIVALENT` | manual | Add free-text synonyms, or leave the heading out and report that. |
 | `FIELD_NO_EQUIVALENT` | manual | Use a filter of the target database, or leave the term out and report that. |
 | `UNFIELDED_TERM` | manual | Choose a field in the PubMed query. |
-| `TRUNCATION_NOT_ACCEPTED` | manual | List the word forms. The target needs 3 characters before `*` in each word, so `"lung ca*"` works only in PubMed. |
-| `AUTHOR_FORM` | manual | Use the author search of the target database. |
+| `TRUNCATION_NOT_ACCEPTED` | manual | List the word forms. The target needs 3 characters before `*` in each word, so `"lung ca*"` works only in PubMed. Web of Science supports `*` only for the Latin alphabet. |
+| `AUTHOR_FORM` | manual | Write `last initials`, with a comma after a last name of several words, or use the author search of the target database. |
 | `OPEN_END_YEAR` | manual | Web of Science documents only ranges between two years. Give the year of your search. |
+| `YEAR_NOT_COMBINED` | manual | Web of Science requires `PY=` to be joined to another field by AND or NOT. Rewrite a query such as `2020[dp]` or `a[ti] OR 2020[dp]`. |
 | `FIELD_DIFFERS` | approximate | `[tw]` also searches MeSH terms. Expect fewer or different records, or use `[tiab]`. |
 | `AUTHOR_VARIANTS` | check | Compare author results by hand. |
 | `YEAR_MEANING` | check | The databases choose the year of a paper differently. Compare records near the limits. |
-| `YEAR_NOT_COMBINED` | check | Web of Science accepts `PY=` only together with another field, joined by AND or NOT. |
 
 ## Python
 
@@ -237,6 +242,8 @@ messages.
   queries were checked against the help pages, not run in the databases, which need a subscription.
 - "The same meaning" covers operators and fields. The databases still differ in how they match
   words. Scopus also finds plurals and spelling variants, even inside quotation marks.
+- PubMed searches a Greek letter by its name, so `β` finds `beta`, and it ignores accents. The
+  translations keep the character you typed. Add the other spelling with OR.
 - PubMed ignores quotation marks when a phrase is not in its phrase index. The tool cannot check
   this offline. PubMed shows a message when it happens.
 - Web of Science advises year ranges of five years or less because longer ones are slow.

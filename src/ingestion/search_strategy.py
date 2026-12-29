@@ -115,9 +115,13 @@ _YEARS = re.compile(r"([12][0-9]{3}|3000)(?: ?: ?([12][0-9]{3}|3000))?")
 # PubMed replaces these characters with a space (User Guide, "PubMed character conversions").
 # Its own query translation does the same to parentheses and & inside quotation marks.
 _SPACED = re.compile(r"[!#$%+;<>=?\\^_{}~&|()]")
-_EDGE_PUNCTUATION = re.compile(r"(?<!\w)['.,]|['.,](?!\w)")
-_AUTHOR = re.compile(r"(?P<last>[^ ].*?)(?: (?P<initials>[A-Za-z]{1,2}))?")
+_EDGE_PUNCTUATION = re.compile(r"(?<!\w)['.,/-]|['.,/-](?!\w)")
+_NOT_WORD = re.compile(r"[^\w*]|_")
+_SURNAME = re.compile(r"[^\W\d_]+(?:[ '-][^\W\d_]+)*")
+_INITIALS = re.compile(r"[A-Za-z]{1,2}")
 _AUTHOR_SUFFIXES = frozenset({"jr", "sr", "ii", "iv"})
+_WOS_OPERATORS = frozenset({"and", "or", "not", "near", "same"})
+_SCOPUS_OPERATORS = frozenset({"and", "or", "not"})
 
 
 class _Frozen(BaseModel):
@@ -430,7 +434,9 @@ class _Parser:
             )
         name: str | None = None
         if tag is not None:
-            alias = re.sub(r" ?([/:]) ?", r"\1", " ".join(tag.text.lower().split()))
+            # PubMed ignores outer spaces, except in tags with a colon. Any other extra space
+            # makes it run a different search, so it is not repaired here.
+            alias = tag.text.lower() if ":" in tag.text else tag.text.lower().strip()
             name = FIELD_TAGS.get(alias)
             if name is None:
                 self.unknown_field(tag, alias)
@@ -444,7 +450,13 @@ class _Parser:
         self.operand(Term(text, quoted, name, start, end), start, end)
 
     def unknown_field(self, tag: _Token, alias: str) -> None:
-        if alias in {"ab", "abstract"}:
+        compact = re.sub(r" ?([/:]) ?", r"\1", " ".join(alias.split()))
+        if compact in FIELD_TAGS:
+            message = (
+                f"Extra spaces in a field tag can change what PubMed searches. Write "
+                f"[{FIELD_TAGS[compact]}]."
+            )
+        elif compact in {"ab", "abstract"}:
             message = (
                 "PubMed has no abstract-only field and runs this term in All Fields. Use [tiab]."
             )
@@ -510,7 +522,8 @@ class _Parser:
                 "can be a range here.",
             )
             return
-        stem = text.find("*")
+        # Leading punctuation does not count: PubMed turns it into a space before it checks.
+        stem = " ".join(_NOT_WORD.sub(" ", text).split()).find("*")
         if 0 <= stem < MIN_TRUNCATION_STEM:
             self.report(
                 "TRUNCATION_TOO_SHORT",
@@ -721,20 +734,19 @@ class _Translator:
         self.note(term, code, "manual", message)
         return f"<<MANUAL {self.decisions}: {to_pubmed(term)}>>"
 
-    def render(self, node: Node, parent: Operator | None = None) -> str:
+    def render(self, node: Node) -> str:
         if isinstance(node, Term):
-            return self.term(node, parent)
+            return self.term(node, combined=False)
+        combined = node.operator != "OR" and not _only_years(node)
         operator = "AND NOT" if node.operator == "NOT" and not self.wos else node.operator
         return f" {operator} ".join(
-            f"({self.render(item, node.operator)})"
-            if isinstance(item, Group)
-            else self.render(item, node.operator)
+            f"({self.render(item)})" if isinstance(item, Group) else self.term(item, combined)
             for item in node.items
         )
 
-    def term(self, term: Term, parent: Operator | None) -> str:
+    def term(self, term: Term, combined: bool) -> str:
         if term.tag == "dp":
-            return self.year(term, parent)
+            return self.year(term, combined)
         if term.tag == "au":
             return self.author(term)
         if term.tag in _MESH_FIELDS:
@@ -768,6 +780,13 @@ class _Translator:
                 f"The target needs at least {MIN_TARGET_STEM} characters before * in each word. "
                 "List the word forms you want instead.",
             )
+        if self.wos and "*" in term.text and not _is_latin(term.text):
+            return self.manual(
+                term,
+                "TRUNCATION_NOT_ACCEPTED",
+                "Web of Science supports * only for languages that use the Latin alphabet. List "
+                "the word forms you want instead.",
+            )
         if term.tag == "ti":
             return f"TI=({text})" if self.wos else f"TITLE({text})"
         if term.tag == "tiab":
@@ -787,7 +806,7 @@ class _Translator:
         )
         return f"TS=({text})" if self.wos else f"TITLE-ABS-KEY({text})"
 
-    def year(self, term: Term, parent: Operator | None) -> str:
+    def year(self, term: Term, combined: bool) -> str:
         first, _, last = term.text.partition(":")
         open_end = bool(last) and int(last) >= OPEN_END_YEAR
         if self.wos and open_end:
@@ -796,6 +815,13 @@ class _Translator:
                 "OPEN_END_YEAR",
                 "Web of Science documents only ranges between two real years. Replace the last "
                 "year with the year of your search.",
+            )
+        if self.wos and not combined:
+            return self.manual(
+                term,
+                "YEAR_NOT_COMBINED",
+                "Web of Science requires PY= to be combined with another field by AND or NOT. "
+                "Join the year to the rest of the query that way.",
             )
         self.note(
             term,
@@ -810,13 +836,6 @@ class _Translator:
             + " Records near the limits can differ.",
         )
         if self.wos:
-            if parent not in {"AND", "NOT"}:
-                self.note(
-                    term,
-                    "YEAR_NOT_COMBINED",
-                    "check",
-                    "Web of Science requires PY= to be combined with another field by AND or NOT.",
-                )
             return f"PY=({first}-{last})" if last else f"PY=({first})"
         if not last:
             return f"PUBYEAR = {first}"
@@ -824,27 +843,30 @@ class _Translator:
         return after if open_end else f"({after} AND PUBYEAR < {int(last) + 1})"
 
     def author(self, term: Term) -> str:
-        text = _clean(term.text)
-        match = _AUTHOR.fullmatch(text)
-        last = match["last"] if match else text
-        initials = match["initials"] if match else None
-        suffix = initials is not None and " " in last and initials.lower() in _AUTHOR_SUFFIXES
-        simple = "*" not in text and not suffix and (initials is not None or " " not in last)
-        if not simple or (term.quoted and (initials is None or not self.wos)):
+        name = _author_name(term.text)
+        if name is None or (term.quoted and not name[1]):
             return self.manual(
                 term,
                 "AUTHOR_FORM",
-                "Only a last name, or a last name with initials, is translated."
-                if self.wos
-                else "Only a last name, or an unquoted last name with one initial, is "
-                "translated. Scopus always finds name variants.",
+                "Only a last name, or a last name with initials written together, is translated. "
+                "Put a comma after a last name of several words, such as van der Berg, A[au].",
             )
-        if not self.wos and initials is not None and len(initials) > 1:
+        last, initials = name
+        operators = _WOS_OPERATORS if self.wos else _SCOPUS_OPERATORS
+        reserved = {word for word in last.split() if word.lower() in operators}
+        if not self.wos and (term.quoted or len(initials) > 1 or reserved):
             return self.manual(
                 term,
                 "AUTHOR_FORM",
-                "The Scopus help shows AUTHOR-NAME with one initial only. Use the Scopus author "
-                "search for this person.",
+                "For Scopus only an unquoted last name with one initial or none is translated, "
+                "and and/or/not cannot be part of the name. Use the Scopus author search.",
+            )
+        if self.wos and initials and not term.quoted and not _is_latin(last):
+            return self.manual(
+                term,
+                "AUTHOR_FORM",
+                "This needs * after the initials, which Web of Science supports only for the "
+                "Latin alphabet. Use the author search.",
             )
         self.note(
             term,
@@ -852,11 +874,45 @@ class _Translator:
             "check",
             "Databases store author names differently. Compare the results by hand.",
         )
-        if self.wos:
-            if term.quoted:
-                return f'AU=("{text}")'
-            return f"AU=({text}*)" if initials else f"AU=({text})"
-        return f"AUTHOR-NAME({last}, {initials})" if initials else f"AUTHLASTNAME({last})"
+        if not self.wos:
+            return f"AUTHOR-NAME({last}, {initials})" if initials else f"AUTHLASTNAME({last})"
+        if term.quoted:
+            return f'AU=("{last} {initials}")'
+        last = " ".join(f'"{word}"' if word in reserved else word for word in last.split())
+        return f"AU=({last} {initials}*)" if initials else f"AU=({last})"
+
+
+def _only_years(node: Node) -> bool:
+    if isinstance(node, Term):
+        return node.tag == "dp"
+    return all(_only_years(item) for item in node.items)
+
+
+def _is_latin(text: str) -> bool:
+    return all(
+        unicodedata.name(character, "").startswith("LATIN ")
+        for character in text
+        if character.isalpha()
+    )
+
+
+def _author_name(text: str) -> tuple[str, str] | None:
+    """Split ``last initials`` or ``last, initials``; return None if the split is a guess."""
+    text = _SPACED.sub(" ", text)
+    if "," in text:
+        last, _, initials = (_clean(part) for part in text.partition(","))
+        if not initials:
+            return None
+    else:
+        words = _clean(text).split()
+        if not words or len(words) > 2 or len(words[0]) < 2:
+            return None
+        last, initials = words[0], words[1] if len(words) == 2 else ""
+    if not _SURNAME.fullmatch(last) or initials.lower() in _AUTHOR_SUFFIXES:
+        return None
+    if initials and not _INITIALS.fullmatch(initials):
+        return None
+    return last, initials
 
 
 def _clean(text: str) -> str:
