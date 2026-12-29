@@ -238,6 +238,11 @@ LINEUP_FACTS = {
     "gpt-6-astra": ("superseded by `gpt-6.2-astra`, still available", "$10 / $50"),
     "gpt-6.1-sol": ("superseded by `gpt-6.2-sol`, still available", "$2 / $10"),
     "claude-sonnet-5-6": ("**Verified 2026-12-22.**", "adaptive", "$2 / $10"),
+    "kimi-k3.2-flash": (
+        "**Verified 2026-12-29.**",
+        "`max` (default)",
+        "$0.30 / $1.20",
+    ),
     "gemini-helium": (
         "**Verified 2026-12-24.**",
         "succeeds `gemini-4-hydrogen`",

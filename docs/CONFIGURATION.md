@@ -331,6 +331,10 @@ It omits unsupported `thinking`, fixed sampling fields, and `reasoning_effort`,
 leaving effort at the provider's `max` default. No effort knob, multi-turn
 reasoning replay, or tool support is added.
 
+[Kimi K3.2 Flash](guides/PROVIDER_MODELS_GUIDE.md#kimi-k32-flash) (`kimi-k3.2-flash`,
+checked 2026-12-29) is a cheaper override. It is the one Kimi model that receives an
+effort: COST requests ask for `high`, other requests keep its `max` default.
+
 To keep the previous K3 model:
 
 ```bash

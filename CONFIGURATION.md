@@ -297,7 +297,10 @@ and fixed sampling values. The existing `model` + `messages` request omits these
 controls, so no endpoint, credential, timeout, retry, or rate-limit change is needed.
 Use `SCHOLAR_RAG_KIMI_MODEL=kimi-k3` to keep the previous model, or
 `SCHOLAR_RAG_KIMI_MODEL=kimi-k3.1-pro-highspeed` for the optional high-speed variant,
-then restart. Explicit Settings arguments still take precedence over environment,
+then restart. `SCHOLAR_RAG_KIMI_MODEL=kimi-k3.2-flash` selects the cheaper
+[Kimi K3.2 Flash](docs/guides/PROVIDER_MODELS_GUIDE.md#kimi-k32-flash) (checked
+2026-12-29); COST requests then ask it for `high` effort instead of its `max`
+default. Explicit Settings arguments still take precedence over environment,
 then `.env`, then defaults; remove older overrides to adopt the new default.
 Apart from the OpenAI default, all selected defaults and separately dated
 migration contracts are unchanged by the 2026-11-19 catalog recheck, and the

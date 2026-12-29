@@ -688,6 +688,44 @@ async def test_gemini_4_speed_overrides_keep_provider_default_thinking(
 
 
 @pytest.mark.parametrize("task_type", list(TaskType))
+async def test_kimi_flash_uses_high_effort_only_on_the_cost_route(
+    task_type: TaskType, llm_request: LLMRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Flash's default is ``max``, and its reasoning tokens are billed as output.
+
+    COST requests therefore name an effort. When Kimi serves another task as the
+    default provider, Flash keeps its own default. No request carries sampling fields.
+    """
+    monkeypatch.setenv("MOONSHOT_API_KEY", "test-provider-key")
+    monkeypatch.setenv("SCHOLAR_RAG_DEFAULT_MODEL", "kimi")
+    monkeypatch.setenv("SCHOLAR_RAG_KIMI_MODEL", "kimi-k3.2-flash")
+    adapter = build_model_router(Settings(_env_file=None)).route(task_type)
+    assert isinstance(adapter, KimiAdapter)
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        message = {"reasoning_content": "Private.", "content": "Grounded answer [c1]."}
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "stop", "message": message}]}
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False)
+    with patch("llm.providers.httpx.AsyncClient", return_value=client):
+        response = await adapter.generate(llm_request.model_copy(update={"task_type": task_type}))
+
+    [request] = requests
+    assert str(request.url) == "https://api.moonshot.ai/v1/chat/completions"
+    body = json.loads(request.content)
+    assert [message["role"] for message in body.pop("messages")] == ["system", "user"]
+    expected = {"model": "kimi-k3.2-flash"}
+    if task_type == TaskType.COST:
+        expected["reasoning_effort"] = "high"
+    assert body == expected
+    assert (response.text, response.model_name) == ("Grounded answer [c1].", "kimi-k3.2-flash")
+
+
+@pytest.mark.parametrize("task_type", list(TaskType))
 async def test_gemini_helium_uses_low_thinking_only_on_the_speed_route(
     task_type: TaskType, llm_request: LLMRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
