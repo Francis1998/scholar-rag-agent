@@ -45,7 +45,8 @@ or PDF-upload UI. See [what actually runs](#what-actually-runs) before wiring
 
 ## Choose a workflow
 
-New: [import the RIS, PubMed, CSL-JSON or CSV files your search exported](docs/guides/REFERENCE_IMPORT_GUIDE.md)
+New: [check your PubMed search and translate it to Web of Science and Scopus](docs/guides/SEARCH_STRATEGY_GUIDE.md)
+offline, before you run it. Then [import the RIS, PubMed, CSL-JSON or CSV files your search exported](docs/guides/REFERENCE_IMPORT_GUIDE.md)
 into a screening-ready collection, with a dry-run preview and duplicate detection. Two or
 more reviewers can also [screen the same collection blind under pseudonymous labels,
 resolve conflicts and report Cohen's kappa](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
@@ -64,6 +65,7 @@ and a CSV evidence table.
 | Recover paper IDs after restart | Browse bounded document summaries, filter by source/title, and select papers for queries | [Document catalog](docs/guides/DOCUMENT_CATALOG_GUIDE.md) |
 | Find exact wording and read its source in a browser | Search from `/explore`, inspect highlighted Unicode spans, page within an exact paper/collection, and return from source context without generation | [Browser/API/Python passage search](docs/guides/BROWSER_PASSAGE_SEARCH_GUIDE.md) |
 | Reuse a named paper selection after restart | Save a collection, then pass `collection_id` to `/query` or `/retrieve`; revisioned edits preserve old evidence | [Paper collections](docs/guides/PAPER_COLLECTIONS_GUIDE.md) |
+| Check a PubMed search and run it in other databases | Find mistakes in a Boolean query, see how PubMed reads mixed AND/OR, and get the Web of Science and Scopus versions with explicit parentheses; a MeSH heading becomes a decision for you, never a silent keyword | [Search strategy: CLI/API/Python guide and executed GIF](docs/guides/SEARCH_STRATEGY_GUIDE.md) |
 | Start a review from exported search results | Upload RIS, PubMed MEDLINE/NBIB, CSL-JSON or CSV/TSV files; preview skipped records (with line numbers), duplicates within the import and against the collection, then explicitly add only new papers with per-file provenance; imported labels never become decisions | [Reference import: browser/API/Python guide and executed GIF](docs/guides/REFERENCE_IMPORT_GUIDE.md) |
 | Create a named selection without curl or manual JSON | Filter a bounded catalog page, explicitly check exact papers, save a name and reopen persisted membership | [Native collection builder: offline/browser/API/Python/portfolio guide](docs/guides/NATIVE_COLLECTION_BUILDER_GUIDE.md) |
 | Edit a collection without dropping hidden members | Rename, explicitly select additions/removals, preview the complete result and save against the current revision | [Native editor: browser/API/Python/portfolio guide and measured demo](docs/guides/NATIVE_COLLECTION_EDITOR_GUIDE.md) |

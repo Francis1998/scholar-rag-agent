@@ -1,0 +1,26 @@
+1. PubMed reads AND and OR from left to right
+scholar-rag-strategy '"sleep apnea"[tiab] OR insomnia[tiab] AND child*[tiab]'
+warning MIXED_OPERATORS at 38-41
+The same search with explicit parentheses:
+("sleep apnea"[tiab] OR insomnia[tiab]) AND child*[tiab]
+Exit 0
+
+2. Each output keeps that meaning
+Web of Science (ready: true)
+((TI=("sleep apnea") OR AB=("sleep apnea") OR AK=("sleep apnea")) OR (TI=("insomnia") OR AB=("insomnia") OR AK=("insomnia"))) AND (TI=(child*) OR AB=(child*) OR AK=(child*))
+Scopus (ready: true)
+((TITLE-ABS("sleep apnea") OR AUTHKEY("sleep apnea")) OR (TITLE-ABS("insomnia") OR AUTHKEY("insomnia"))) AND (TITLE-ABS(child*) OR AUTHKEY(child*))
+
+3. A MeSH heading becomes a decision for you
+scholar-rag-strategy '"Sleep Apnea Syndromes"[Mesh] OR "sleep apnea"[ti]'
+<<MANUAL 1: "Sleep Apnea Syndromes"[mh]>> OR TI=("sleep apnea")
+manual 1 MESH_NO_EQUIVALENT
+This searches headings that MEDLINE indexers assign. Web of Science has no equivalent field. Replace it with free-text synonyms, or leave it out and report that.
+Exit 0, ready: false
+
+4. Mistakes that change what PubMed searches
+scholar-rag-strategy 'insomnia[ab] AND NOT ast*[ti]'
+UNKNOWN_FIELD: PubMed has no abstract-only field and runs this term in All Fields.
+MISSING_TERM: NOT follows another operator.
+TRUNCATION_TOO_SHORT: PubMed needs at least 4 characters before the first *.
+Exit 1: nothing was translated.

@@ -186,6 +186,17 @@ Pass their `document_id` values to `/query` `document_ids`. Reuse the same
 database on restart; the [document catalog guide](docs/guides/DOCUMENT_CATALOG_GUIDE.md)
 includes a complete offline example, privacy limits, and a measured animation.
 
+### Check a search strategy
+
+Before you search, check your PubMed query and get its Web of Science and Scopus versions.
+This needs no running server, network or model:
+
+```bash
+uv run scholar-rag-strategy '"sleep apnea"[tiab] OR insomnia[tiab] AND child*[tiab]'
+```
+
+See the [search strategy guide](docs/guides/SEARCH_STRATEGY_GUIDE.md).
+
 ### Import exported search results
 
 To start a review from files you exported (PubMed NBIB, RIS from Embase, Scopus, Web of
