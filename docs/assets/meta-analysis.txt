@@ -1,0 +1,27 @@
+1. Counts extracted with verified quotes
+Data: dat.bcg, 13 published trials (Colditz et al. 1994), one synthetic sentence each.
+POST /collections/.../meta-analysis -> HTTP 200, 13 studies, 0 excluded
+Aronson 1948: events_treatment = 4
+  quote [25:44] "4 of 123 vaccinated"
+  RR 0.41 [0.13, 1.26], weight 5.1%
+
+2. Pooled result, compared with metafor's documentation
+Random effects, REML, Wald interval:
+  this run  RR 0.4894 [0.3441, 0.6962]   tau2 0.3132   Q 152.2330
+  metafor   RR 0.4894 [0.3441, 0.6962]   tau2 0.3132   Q 152.2330
+I2 = 92.1% (from Q), df = 12
+95% prediction interval 0.14 to 1.76: it includes no effect.
+
+3. The same data under other methods
+  random, REML, Wald   RR 0.4894 [0.3441, 0.6962]
+  random, DL, Wald     RR 0.4896 [0.3449, 0.6950]
+  random, REML, HKSJ   RR 0.4894 [0.3301, 0.7257]
+  fixed effect         RR 0.6503 [0.6007, 0.7040]
+The result names the method used. Choosing it is the reviewer's decision.
+
+4. What it refuses or leaves out
+0/50 versus 0/48 -> excluded: no_events_in_either_arm
+One study -> pooled = null
+124 events among 123 people -> HTTP 422 invalid_meta_analysis_request
+Risk ratios plus an odds ratio -> HTTP 422 mixed_effect_measures
+Every result repeats that pooling needs comparable studies.
