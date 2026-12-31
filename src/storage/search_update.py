@@ -87,6 +87,7 @@ _IGNORED_TYPE_PREFIX = "research support"
 MAX_NOTICES = 20_000
 # Per paper and kind. One is enough for the warning; the rest are counted, not listed.
 MAX_NOTICES_PER_PAPER = 20
+MAX_MARKDOWN_MENTIONS = 50_000
 NOTES = (
     "This comparison is read-only: no draft, paper, collection or screening decision was "
     "written. To add the new records, import the same files into the same collection revision "
@@ -368,18 +369,18 @@ _TEAM_STATUS: dict[str, PaperStatus] = {
 }
 
 
-def _recorded_notices(paper: _Stored) -> set[NoticeKind]:
-    """Notice kinds the stored paper already carries from its own import or connector."""
+def _recorded_notices(paper: _Stored, imported_here: bool) -> set[NoticeKind]:
+    """Notice kinds a reviewer of this collection could already know.
+
+    The title and type are part of the paper. A comment field is trusted only if this
+    collection's own import stored the paper; another collection may have seen it first.
+    """
     signals = [notice_of_title(paper.title)]
     signals += map(notice_of_type, split_types(paper.metadata.get("publication_type", "")))
     found = {signal[0] for signal in signals if signal is not None and signal[1] != "other_record"}
-    stored = split_types(paper.metadata.get("import_notices", ""))
-    found.update(kind for kind in _NOTICE_NAMES if kind in stored)
-    if any(
-        paper.metadata.get(name, "").strip().casefold() in {"true", "1", "yes"}
-        for name in ("is_retracted", "retracted")
-    ):
-        found.add("retraction")
+    if imported_here:
+        stored = split_types(paper.metadata.get("import_notices", ""))
+        found.update(kind for kind in _NOTICE_NAMES if kind in stored)
     return found
 
 
@@ -509,7 +510,9 @@ class _Linker:
         self._owners: dict[Hashable, list[str]] = {}
         self._titles: dict[str, list[str]] = {}
         self._words: list[tuple[str, str]] = []
-        self.notices = {name for name, paper in stored.items() if paper.is_notice}
+        self.notices = {
+            name for name, paper in stored.items() if paper.notice_mark == "other_record"
+        }
         self._exact, self._loose = _Groups(), _Groups()
         for member in members:
             identifiers = _identifiers(member.doi, member.pmid)
@@ -526,7 +529,7 @@ class _Linker:
                 if words.count(" ") >= 3:
                     self._words.append((f" {words} ", member.document_id))
         for item in evidence:
-            if not item.record.is_notice:
+            if item.record.notice_mark != "other_record":
                 identifiers = _identifiers(item.record.doi, item.record.pmid)
                 self._exact.join(identifiers)
                 self._loose.join([*identifiers, *_title_node(item.record.title)])
@@ -535,7 +538,7 @@ class _Linker:
         self._positions: dict[Hashable, list[Position]] = {}
         for item in evidence:
             nodes = self._nodes(item.record)
-            if nodes and not item.record.is_notice:
+            if nodes and item.record.notice_mark != "other_record":
                 self._positions.setdefault(self._loose.root(nodes[0]), []).append(item.position)
 
     def _by_root(self, groups: _Groups) -> dict[Hashable, list[str]]:
@@ -570,7 +573,7 @@ class _Linker:
         possible: set[str] = set()
         for node in nodes:
             group = self._exact_members.get(self._exact.root(node), [])
-            own = [name for name in self._owners.get(node, ()) if name not in self.notices]
+            own = self._owners.get(node, [])
             certain.update(own or (group if len(group) == 1 else ()))
             possible.update(group, self._loose_members.get(self._loose.root(node), ()))
         return certain, possible
@@ -589,7 +592,7 @@ class _Linker:
                 if possible == {matched} and not self._conflicts(matched, record):
                     certain.add(matched)
             return certain, possible - certain
-        certain, possible = self._named(_identifiers(notice.of_doi, notice.of_pmid))
+        certain, possible = self._named(notice.of)
         own = self.owners(record)
         if notice.about == "unclear":
             certain |= own
@@ -663,17 +666,19 @@ def _match(
     linker: _Linker,
     stored: Mapping[str, _Stored],
     statuses: Mapping[str, _Status],
+    imported_here: frozenset[str],
 ) -> _Compared:
     """Group records by the import's own match, then link every notice to papers."""
     result = _Compared({name: _Matches() for name in stored}, {}, {}, [])
-    recorded = {name: _recorded_notices(paper) for name, paper in stored.items()}
+    recorded = {
+        name: _recorded_notices(paper, name in imported_here) for name, paper in stored.items()
+    }
     new_by_identifier: dict[Hashable, dict[int, _Matches]] = {}
     for item, candidate in zip(prepared, candidates, strict=True):
         position, record = _position(item), item.record
         if candidate.matched_document_id is not None:
             name = candidate.matched_document_id
-            is_other = any(notice.about == "other_record" for notice in record.notices)
-            if is_other and name not in linker.notices:
+            if record.notice_mark == "other_record" and name not in linker.notices:
                 continue  # A notice that shares the paper's DOI is not the paper.
             matches = result.members[name]
             matches.primary.append((item, parsed[item.file_index - 1].format))
@@ -689,9 +694,9 @@ def _match(
     for source in evidence:
         unsure: dict[str, None] = {}
         listed: list[UpdateNotice] = []
-        links: dict[tuple[str, str, str], tuple[set[str], set[str]]] = {}
+        links: dict[Hashable, tuple[set[str], set[str]]] = {}
         for notice in source.record.notices:
-            key = (notice.about, notice.of_doi, notice.of_pmid)
+            key = (notice.about, notice.of)
             if key not in links:
                 links[key] = linker.link(source, notice)
             certain, possible = links[key]
@@ -736,7 +741,7 @@ def _new_targets(
     if notice.about == "unclear":
         return []
     if notice.about == "other_record":
-        nodes = _identifiers(notice.of_doi, notice.of_pmid)
+        nodes: Sequence[Hashable] = notice.of
     else:
         nodes = _identifiers(source.record.doi, source.record.pmid)
     found: dict[int, _Matches] = {}
@@ -827,7 +832,12 @@ def compare_search_update(
             413,
         )
     linker = _Linker(members, known, evidence)
-    compared = _match(prepared, plan.candidates, evidence, parsed, linker, known, statuses or {})
+    imported_here = frozenset(
+        paper.document_id for record in history for paper in record.papers if paper.created
+    )
+    compared = _match(
+        prepared, plan.candidates, evidence, parsed, linker, known, statuses or {}, imported_here
+    )
     added_by: dict[str, tuple[str, str]] = {}
     for record in history:
         names = {file.file_index: file.file_name for file in record.files}
@@ -872,7 +882,7 @@ def compare_search_update(
     possible_papers: dict[Position, tuple[str, ...]] = {}
     for prepared_item in prepared:
         exported = prepared_item.record
-        similar = set() if exported.is_notice else linker.possible(exported)
+        similar = set() if exported.notice_mark == "other_record" else linker.possible(exported)
         possible_papers[_position(prepared_item)] = tuple(name for name in known if name in similar)
     new_records = tuple(
         NewRecord(
@@ -1005,9 +1015,13 @@ def _records_text(records: Sequence[Position]) -> str:
     return ", ".join(f"{file}:{record}" for file, record in records)
 
 
+# Cells hold bounded values, so this only guards the layout and never hides a notice.
+_MAX_CELL = 1_000_000
+
+
 def _table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
-    lines += ["| " + " | ".join(_md(cell, 1_200) or "-" for cell in row) + " |" for row in rows]
+    lines += ["| " + " | ".join(_md(cell, _MAX_CELL) or "-" for cell in row) + " |" for row in rows]
     return "\n".join(lines) + "\n"
 
 
@@ -1023,10 +1037,19 @@ def _markdown(report: SearchUpdateReport) -> str:
         key=lambda paper: not _maybe_included(paper),
     )
     by_id = {paper.document_id: paper for paper in report.papers}
+    mentions = sum(len(item.notices) * len(item.candidates) for item in report.check_by_hand)
+    mentions += sum(len(item.possible_papers) for item in report.new_records)
+    if mentions > MAX_MARKDOWN_MENTIONS:
+        raise CollectionError(
+            "search_update_markdown_too_large",
+            f"The Markdown report would name possible papers {mentions} times (at most "
+            f"{MAX_MARKDOWN_MENTIONS}). Use output=json or csv; nothing was left out silently.",
+            413,
+        )
 
     def named(identifiers: Iterable[str]) -> str:
         return "; ".join(
-            f"{by_id[name].title} [{_status_text(by_id[name])}]" for name in identifiers
+            f"{by_id[name].title[:300]} [{_status_text(by_id[name])}]" for name in identifiers
         )
 
     sections = [
@@ -1046,6 +1069,11 @@ def _markdown(report: SearchUpdateReport) -> str:
                 (paper.title, _status_text(paper), _notice_text(notice))
                 for paper in alerted
                 for notice in _new_notices(paper)
+            ]
+            + [
+                (paper.title, _status_text(paper), f"{paper.notices_omitted} more notices")
+                for paper in alerted
+                if paper.notices_omitted
             ],
             "None that clearly names a paper in the collection.",
         ),
@@ -1056,11 +1084,40 @@ def _markdown(report: SearchUpdateReport) -> str:
                 (
                     _records_text([item.record]),
                     item.title,
-                    "; ".join(map(_notice_text, item.notices)),
+                    _notice_text(notice),
                     named(item.candidates) or "no paper in the collection found",
                 )
                 for item in report.check_by_hand
-                if not _recorded_everywhere(item)
+                for notice in item.notices
+                if not notice.already_recorded
+            ],
+            "None.",
+        ),
+        _section(
+            "Retractions and concerns on new records",
+            ("Record", "Title", "What the export says"),
+            [
+                (_records_text([item.record]), item.title, _notice_text(notice))
+                for item in report.new_records
+                for notice in item.notices
+            ],
+            "None.",
+        ),
+        _section(
+            "Notices already recorded at import",
+            ("Paper", "Screening", "What the export says"),
+            [
+                (paper.title, _status_text(paper), _notice_text(notice))
+                for paper in report.papers
+                for notice in paper.notices
+                if notice.already_recorded
+            ]
+            + [
+                (by_id[name].title, _status_text(by_id[name]), _notice_text(notice))
+                for item in report.check_by_hand
+                for notice in item.notices
+                if notice.already_recorded
+                for name in item.candidates
             ],
             "None.",
         ),
@@ -1074,7 +1131,7 @@ def _markdown(report: SearchUpdateReport) -> str:
         ),
         _section(
             "New records",
-            ("Record", "Title", "Year", "DOI", "PMID", "Notices", "May repeat"),
+            ("Record", "Title", "Year", "DOI", "PMID", "May repeat"),
             [
                 (
                     _records_text([item.record]),
@@ -1082,7 +1139,6 @@ def _markdown(report: SearchUpdateReport) -> str:
                     item.year,
                     item.doi,
                     item.pmid,
-                    "; ".join(map(_notice_text, item.notices)),
                     named(item.possible_papers),
                 )
                 for item in report.new_records

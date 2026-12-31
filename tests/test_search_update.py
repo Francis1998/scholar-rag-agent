@@ -938,3 +938,137 @@ def test_no_retraction_of_a_stored_paper_is_lost_in_random_exports(api: Explorer
             elif not any(retracted for _, retracted in own):
                 assert item.notices == (), (case, item.title)
     assert warned > RANDOM_CASES
+
+
+def test_an_explicit_pmid_wins_over_an_accession_number_of_another_database(
+    api: ExplorerAPI,
+) -> None:
+    collection = collect(api, ("Another paper", {"pmid": "12345678"}))
+    record = {
+        "TI": "A study from Embase",
+        "DB": "Embase and MEDLINE",
+        "AN": "12345678",
+        "N1": "PMID: 23456789",
+        "UR": "https://pubmed.ncbi.nlm.nih.gov/23456789/",
+    }
+    report = compare(api, collection, ris(record), suffix="ris")
+    assert [item.pmid for item in report.new_records] == ["23456789"]
+
+
+@pytest.mark.parametrize("gap", ["  ", "\t", "\u00a0"])
+def test_spacing_never_turns_the_notice_into_the_paper(api: ExplorerAPI, gap: str) -> None:
+    note = f"Retraction{gap}in: Journal. PMID: 901"
+    parsed = parse_reference_file(
+        ris({"TI": "Ordinary study", "N1": note, "AN": "PMID: 11"}, {"TI": "Other", "N1": note}),
+        file_name="a.ris",
+    )
+    assert [item.pmid for item in parsed.records] == ["11", ""]
+    assert [[n.kind for n in item.notices] for item in parsed.records] == [["retraction"]] * 2
+
+
+@pytest.mark.parametrize("notice_first", [True, False])
+@pytest.mark.parametrize("mark", ["Retraction Notice", "Expression of Concern"])
+def test_a_notice_with_the_same_content_never_replaces_its_article(
+    api: ExplorerAPI, notice_first: bool, mark: str
+) -> None:
+    article_only = {"TI": CAFFEINE, "PY": "2021"}
+    records = [{**article_only, "M3": mark}, article_only]
+    content = ris(*(records if notice_first else reversed(records)))
+    preview = service(api).preview([UploadedFile("a.ris", content)], new("Both"))
+    assert [item.status for item in preview.candidates] == ["new", "new"]
+    result = service(api).commit(preview.draft_id)
+    assert len(result.collection.document_ids) == 2
+    again = service(api).preview([UploadedFile("a.ris", content)], into(result.collection))
+    assert [item.status for item in again.candidates] == ["duplicate_in_collection"] * 2
+
+
+def test_an_article_about_retraction_still_matches_on_title_and_year(api: ExplorerAPI) -> None:
+    record = {"TI": "Retraction: how journals withdraw papers", "PY": "2021"}
+    collection = imported(api, ris(record), name="a.ris")
+    preview = service(api).preview(
+        [UploadedFile("b.ris", ris({**record, "AB": "Now with an abstract."}))], into(collection)
+    )
+    assert [item.match_reason for item in preview.candidates] == ["title_year"]
+
+
+def test_csl_references_are_read_like_a_note(api: ExplorerAPI) -> None:
+    item = {
+        "title": CAFFEINE,
+        "DOI": "10.5555/caffeine",
+        "references": "Retraction in: J Synth. 2026. PMID: 901",
+    }
+    report = compare(api, imported(api), json.dumps([item]).encode(), suffix="json")
+    assert notices(paper(report, CAFFEINE)) == [("retraction", "references", False, False)]
+
+
+@pytest.mark.parametrize(
+    ("header", "value"),
+    [
+        ("Document Type", "Retracted"),
+        ("DT", "Retracted Publication"),
+        ("Notes", "Retraction in: J"),
+    ],
+)
+def test_every_type_and_note_column_is_searched(api: ExplorerAPI, header: str, value: str) -> None:
+    table = f"Title,DOI,Type,{header}\n{CAFFEINE},10.5555/caffeine,,{value}\n".encode()
+    report = compare(api, imported(api), table, suffix="csv")
+    assert [item.kind for item in paper(report, CAFFEINE).notices] == ["retraction"]
+
+
+def test_a_notice_seen_only_by_another_collection_still_warns(api: ExplorerAPI) -> None:
+    retracted = nbib(article("11", CAFFEINE, ("RIN", "J. 2026")))
+    imported(api, retracted)
+    preview = service(api).preview(
+        [UploadedFile("old.nbib", nbib(article("11", CAFFEINE)))], new("Second review")
+    )
+    second = service(api).commit(preview.draft_id)
+    assert second.record.papers[0].created is False
+    decide(api, second.collection, "include")
+    report = compare(api, second.collection, retracted)
+    assert notices(report.papers[0]) == [("retraction", "RIN", False, False)]
+    assert report.totals.included_papers_with_new_notices == 1
+
+
+def test_a_notice_about_several_papers_reaches_all_of_them(api: ExplorerAPI) -> None:
+    collection = collect(
+        api,
+        ("First affected paper", {"pmid": "11"}),
+        ("Second affected paper", {"pmid": "12"}),
+        ("Third affected paper", {"doi": "10.5555/c"}),
+        ("Fourth affected paper", {"doi": "10.5555/d"}),
+        ("Fifth affected paper", {"pmid": "15"}),
+        ("Unaffected paper", {"pmid": "16"}),
+    )
+    note = (
+        "Retraction of: J A. PMID: 11. J B. PMID: 12, 15. "
+        "J C. doi: 10.5555/c;10.5555/d. Comment in: J D. PMID: 16"
+    )
+    report = compare(api, collection, ris({"TI": "Notice", "N1": note}), suffix="ris")
+    assert [len(item.notices) for item in report.papers] == [1, 1, 1, 1, 1, 0]
+
+
+def test_markdown_never_hides_a_kind_of_notice_or_a_candidate(api: ExplorerAPI) -> None:
+    same = [(CAFFEINE, {"year": str(1950 + number)}) for number in range(40)]
+    collection = collect(api, *same)
+    long_note = "Retraction in: " + "x" * 600
+    record = {
+        "TI": f"RETRACTED: {CAFFEINE}",
+        "N1": f"{long_note} Retracted in: {'y' * 600} Expression of concern in: J. 2026",
+    }
+    text = export_search_update(
+        compare(api, collection, ris(record), suffix="ris"), "markdown"
+    ).content.decode()
+    by_hand = text.split("## Notices to check by hand")[1].split("\n## ")[0]
+    rows_by_hand = [line for line in by_hand.splitlines() if line.startswith("| 1\\:1")]
+    assert len(rows_by_hand) == 4
+    assert "expression of concern" in by_hand
+    assert all(row.count("Caffeine timing") >= 40 for row in rows_by_hand)
+    new_records = text.split("## Retractions and concerns on new records")[1].split("\n## ")[0]
+    assert "expression of concern" in new_records
+
+
+def test_markdown_lists_notices_that_an_import_already_recorded(api: ExplorerAPI) -> None:
+    content = nbib(article("11", CAFFEINE, ("RIN", "J. 2026")))
+    text = export_search_update(compare(api, imported(api, content), content), "markdown")
+    recorded = text.content.decode().split("## Notices already recorded at import")[1]
+    assert "Caffeine timing" in recorded.split("\n## ")[0]

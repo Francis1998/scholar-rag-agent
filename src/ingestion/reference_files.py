@@ -69,6 +69,7 @@ _CELL_QUOTE = re.compile(r'(?<![^\t\r\n])"')
 # Whom a signal is about. "unclear": PubMed gives the type "Expression of Concern" to the
 # notice, other databases also to the paper it warns about.
 NoticeAbout = Literal["this_record", "other_record", "unclear"]
+_NOTICE_MARKS: tuple[NoticeAbout, ...] = ("other_record", "unclear")
 # Compared after casefolding and collapsing spaces. NLM renamed "Retraction of Publication".
 _NOTICE_TYPES: dict[str, tuple[NoticeKind, NoticeAbout]] = {
     "retracted publication": ("retraction", "this_record"),
@@ -96,11 +97,18 @@ _NOTICE_TITLES: tuple[tuple[re.Pattern[str], NoticeKind, NoticeAbout], ...] = (
 )
 # "Comment in: ..." and similar phrases in a note introduce another publication.
 _RELATION = re.compile(
-    r"\b(?:(retraction|retracted|expression of concern)|comment|erratum|corrected|correction"
-    r"|republished|update|updated|original report|summary) (in|of|for|on|from) ?:",
+    r"\b(?:(retraction|retracted|expression\s+of\s+concern)|comment|erratum|corrected|correction"
+    r"|republished|update|updated|original\s+report|summary)\s+(in|of|for|on|from)\s*:",
     re.IGNORECASE,
 )
-_DOI_IN_TEXT = re.compile(r"\b10\.[0-9]{4,9}/\S+")
+# A DOI ends at a space or where a comma or semicolon introduces the next one.
+_DOI_IN_TEXT = re.compile(
+    r"\b10\.[0-9]{4,9}/\S+?(?=[,;]\s*(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?10\.[0-9]{4,9}/|\s|$)",
+    re.IGNORECASE,
+)
+_PMID_LIST = re.compile(
+    r"\bPMIDs?\s*[:\-]?\s*([0-9]{1,9}\b(?:\s*(?:,|;|&|and)\s*[0-9]{1,9}\b)*)", re.IGNORECASE
+)
 
 
 class ReferenceFileError(ValueError):
@@ -116,15 +124,14 @@ class ReferenceFileError(ValueError):
 class RecordNotice:
     """One retraction or expression-of-concern signal, quoted from the file.
 
-    ``of_pmid``/``of_doi`` name the paper a published notice is about, when the file says so.
+    ``of`` holds every DOI and PMID that a published notice gives for the papers it is about.
     """
 
     kind: NoticeKind
     field: str
     text: str
     about: NoticeAbout = "this_record"
-    of_pmid: str = ""
-    of_doi: str = ""
+    of: tuple[tuple[Literal["doi", "pmid"], str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -151,9 +158,10 @@ class ReferenceRecord:
     notices: tuple[RecordNotice, ...] = ()
 
     @property
-    def is_notice(self) -> bool:
-        """The record is, or may be, a published notice about another paper."""
-        return any(notice.about != "this_record" for notice in self.notices)
+    def notice_mark(self) -> NoticeAbout | None:
+        """What a type or comment field, not merely the title, says about being a notice."""
+        marks = {notice.about for notice in self.notices if notice.field != "title"}
+        return next((mark for mark in _NOTICE_MARKS if mark in marks), None)
 
 
 @dataclass(frozen=True)
@@ -284,12 +292,8 @@ def _relations(text: str) -> tuple[str, list[tuple[str, str, str]]]:
     return text[: matches[0].start()] if matches else text, relations
 
 
-def _doi_in_text(text: str) -> str:
-    """The first DOI in a citation, without the citation's own closing brackets or commas."""
-    match = _DOI_IN_TEXT.search(text)
-    if match is None:
-        return ""
-    doi = match.group(0)
+def _cited_doi(doi: str) -> str:
+    """A DOI from running text without the citation's own closing brackets or commas."""
     while doi:
         last = doi[-1]
         opening = {")": "(", "]": "[", "}": "{", ">": "<"}.get(last)
@@ -299,16 +303,23 @@ def _doi_in_text(text: str) -> str:
     return normalize_doi(doi)
 
 
+def _cited(text: str) -> tuple[tuple[Literal["doi", "pmid"], str], ...]:
+    """Every DOI and PMID in a citation, which may name several papers."""
+    found: list[tuple[Literal["doi", "pmid"], str]] = [
+        ("doi", _cited_doi(match.group(0))) for match in _DOI_IN_TEXT.finditer(text)
+    ]
+    found += [
+        ("pmid", normalize_pmid(number))
+        for match in _PMID_LIST.finditer(text)
+        for number in re.findall(r"[0-9]+", match.group(1))
+    ]
+    found += [("pmid", normalize_pmid(match.group(1))) for match in _PUBMED_URL.finditer(text)]
+    return tuple(dict.fromkeys(item for item in found if item[1]))
+
+
 def _related_notice(kind: NoticeKind, name: str, text: str, about: NoticeAbout) -> RecordNotice:
-    pmid = _PMID_IN_TEXT.search(text) if about == "other_record" else None
-    return RecordNotice(
-        kind,
-        name,
-        text[:MAX_FIELD_CHARACTERS],
-        about,
-        normalize_pmid(pmid.group(1)) if pmid else "",
-        _doi_in_text(text) if about == "other_record" else "",
-    )
+    cited = _cited(text) if about == "other_record" else ()
+    return RecordNotice(kind, name, text[:MAX_FIELD_CHARACTERS], about, cited)
 
 
 def _notices(raw: _Raw, title: str, types: Sequence[str]) -> tuple[RecordNotice, ...]:
@@ -561,7 +572,7 @@ _NOTICE_TAGS: dict[str, tuple[NoticeKind, NoticeAbout]] = {
     "ROF": ("retraction", "other_record"),
     "ECF": ("expression_of_concern", "other_record"),
 }
-_NOTE_FIELDS = frozenset({"N1", "note"})
+_NOTE_FIELDS = frozenset({"N1", "note", "references", "annote"})
 
 
 def _map_tags(raw: _Raw, tags: dict[str, list[str]], mapping: _Mapping) -> None:
@@ -580,24 +591,23 @@ def _ris_record(index: int, line: int, tags: dict[str, list[str]]) -> _Raw:
     for tag in ("ID", "AN", "DO", "DI"):
         raw.ids.extend((tag, value) for value in tags.get(tag, []) if value)
     database = " ".join(tags.get("DB", []) + tags.get("DP", [])).lower()
-    accessions = tags.get("AN", [])
-    # The record's own fields first. A note may cite other papers, so only its text before the
-    # first "Retraction in:", "Comment in:" or similar phrase can hold the record's own PMID.
-    candidates = [match.group(1) for value in accessions for match in _PMID_IN_TEXT.finditer(value)]
-    if any(name in database for name in ("pubmed", "medline", "nlm")):
-        candidates += [value for value in accessions if value.strip().isdecimal()]
+    # A note may cite other papers. Only its text before the first "Retraction in:", "Comment
+    # in:" or similar phrase can hold the record's own PMID.
+    candidates = [
+        match.group(1)
+        for tag in ("AN", "N1", "M1", "M2")
+        for value in tags.get(tag, [])
+        for match in _PMID_IN_TEXT.finditer(value if tag == "AN" else _relations(value)[0])
+    ]
     candidates += [
         match.group(1)
         for value in tags.get("UR", [])
         for match in [_PUBMED_URL.search(value)]
         if match
     ]
-    candidates += [
-        match.group(1)
-        for tag in ("M1", "M2", "N1")
-        for value in tags.get(tag, [])
-        for match in _PMID_IN_TEXT.finditer(_relations(value)[0])
-    ]
+    # An accession number may belong to another database, so an explicit PMID goes first.
+    if any(name in database for name in ("pubmed", "medline", "nlm")):
+        candidates += [value for value in tags.get("AN", []) if value.strip().isdecimal()]
     for candidate in candidates:
         raw.add("pmid", candidate)
     for tag in ("M3", "N1"):
@@ -757,7 +767,9 @@ def _csl_record(index: int, item: object) -> _Raw:
     ):
         raw.add(name, _csl_text(item.get(key)))
     raw.add("year", _csl_year(item.get("issued")))
-    raw.notice_values.extend((key, _csl_text(item.get(key))) for key in ("status", "note"))
+    raw.notice_values.extend(
+        (key, _csl_text(item.get(key))) for key in ("status", "note", "references", "annote")
+    )
     for person in _csl_people(item.get("author")):
         raw.add("authors", person)
     keywords = _csl_text(item.get("keyword"))
@@ -851,6 +863,18 @@ LABEL_COLUMNS = (
 _INCLUDED = frozenset({"1", "1.0", "true", "yes", "y", "included", "include", "relevant"})
 _EXCLUDED = frozenset({"0", "0.0", "false", "no", "n", "excluded", "exclude", "irrelevant"})
 _SPLIT = {"authors": ";", "keywords": ";"}
+# Further columns searched for notices only, with the field name reported for them.
+_NOTICE_COLUMNS = {
+    **dict.fromkeys(_COLUMNS["type"], "publication type"),
+    "publication type": "publication type",
+    "publication types": "publication type",
+    "dt": "DT",
+    "status": "status",
+    "publication status": "status",
+    "note": "note",
+    "notes": "note",
+    "extra": "note",
+}
 
 
 def _table(delimiter: str | None) -> Callable[[str], Iterator[_Raw]]:
@@ -974,7 +998,11 @@ def _rows(
                 if any(alias in header for alias in aliases)
             }
             label = next((header.index(name) for name in LABEL_COLUMNS if name in header), None)
-            document_type = header.index("dt") if "dt" in header else None
+            notice_columns = [
+                (_NOTICE_COLUMNS[name], index)
+                for index, name in enumerate(header)
+                if name in _NOTICE_COLUMNS and index != columns.get("type")
+            ]
             continue
         index += 1
         raw = _Raw(index, start)
@@ -1006,8 +1034,7 @@ def _rows(
             separator = _SPLIT.get(name)
             for value in row[column].split(separator) if separator else [row[column]]:
                 raw.add(name, value)
-        if document_type is not None:
-            raw.notice_values.append(("DT", row[document_type]))
+        raw.notice_values.extend((name, row[column]) for name, column in notice_columns)
         if label is not None:
             value = row[label].strip().lower()
             raw.label = (

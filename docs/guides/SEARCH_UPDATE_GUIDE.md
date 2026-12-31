@@ -149,9 +149,9 @@ decision count is withheld.
 | Where | About the paper itself | About another paper (the record is the notice) |
 | --- | --- | --- |
 | PubMed/NBIB comment fields | `RIN` "Retraction in", `ECI` "Expression of concern in" | `ROF` "Retraction of", `ECF` "Expression of concern for" |
-| Type: PubMed `PT`, RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Publication with Expression of Concern` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
+| Type: PubMed `PT`, RIS `M3`, every type or status column of a CSV/TSV file, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Publication with Expression of Concern` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
 | CSL-JSON `status` | `retracted` | |
-| Notes: RIS `N1`, CSL-JSON `note` | `Retraction in:`, `Expression of concern in:` | `Retraction of:`, `Expression of concern for:` |
+| Notes: RIS `N1`; CSL-JSON `note`, `references`, `annote`; CSV/TSV columns `note`, `notes`, `extra` | `Retraction in:`, `Expression of concern in:` | `Retraction of:`, `Expression of concern for:` |
 | Start of the title | `RETRACTED:`, `RETRACTED ARTICLE:`, `[Retracted]` | `Retraction:`, `Retraction notice`, `Retraction note` |
 
 The type or title `Expression of Concern` alone leaves open which of the two it is: PubMed
@@ -162,9 +162,11 @@ Otherwise it is listed to check by hand.
 - A record that the import must skip, for example because it has more than 100 authors, still
   gives its identifiers and notices to the comparison. The exception is a table row whose
   columns do not line up: nothing in it can be trusted, so it is only listed as unreadable.
-- `already_recorded` is true when the stored paper carried the same kind of notice at import.
-  Those are listed but not counted as new. Papers imported before this feature have a record
-  of their type and title only, so a notice in another field counts as new.
+- A separate notice may name several papers. Every DOI and PMID in it is followed.
+- `already_recorded` is true when the stored paper's title or type already shows the same kind
+  of notice, or when this collection's own import stored the paper with it. Those notices are
+  listed in a section of their own and not counted as new. A notice that only another
+  collection's import has seen counts as new here.
 - The stored paper is not changed, so a new retraction is reported again at every later
   update.
 - A new record that is already retracted is flagged too.
@@ -253,6 +255,7 @@ if report.can_apply:
 | 409 `collection_revision_conflict` | The collection changed. Read its current revision and compare again |
 | 413 `reference_file_too_large`, `reference_file_too_many_records` | Over the import's limits; split the export |
 | 413 `search_update_history_too_large` | More than 1,000 saved imports in one collection |
+| 413 `search_update_markdown_too_large` | The Markdown report would name possible papers more than 50,000 times; use `output=json` or `csv` |
 | 413 `search_update_too_many_notices` | More than 20,000 retraction or concern notes in one request; split the export |
 | 422 `invalid_search_update` | `output` is unknown, or the request names a new collection |
 | 422 `invalid_reference_import` | The body is not valid; the message says what to send |
@@ -270,6 +273,11 @@ if report.can_apply:
   [collection editor](NATIVE_COLLECTION_EDITOR_GUIDE.md) after importing.
 - A paper whose DOI, PMID and title all changed looks like one missing paper and one new record.
 - No retraction database is queried.
+- Some notices are retracted themselves, for example when a journal withdraws an expression of
+  concern (PMID 35567464 and 35503674). The report flags such a notice as retracted, but does
+  not conclude that the paper it was about is cleared. Read both notices.
+- A notice that is stored in the collection as a paper can itself be listed as possibly
+  affected when nothing but its title marks it as a notice.
 - Markup in a title, such as `<i>`, counts as words and can show up as a title change.
 
 ## How other tools handle updates
