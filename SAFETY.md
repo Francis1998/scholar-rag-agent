@@ -488,6 +488,18 @@ Have a statistician review an analysis before it informs care. Submitted numbers
 neither saved nor logged, and errors do not repeat them. See the
 [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md).
 
+### GRADE summary of findings
+
+The certainty in a Summary of Findings table is the sum of judgements typed in by a reviewer, and
+every table says so. The software cannot tell whether a judgement or its reason is sound.
+Observations from the data never change a rating, and a disagreement is displayed, not resolved.
+A certainty cannot be supplied, and a level cannot be moved without a reason. A meta-analysis
+result is refused if its pooled numbers do not follow from the studies in it, but its study data
+cannot be verified, so everything taken from it is marked as supplied. A study at critical risk of
+bias is named in a caution, but stays in the effect until the studies are pooled without it.
+Effects per 1000 depend on the baseline risk, whose uncertainty is not part of their intervals. Have the ratings reviewed by a second person before they inform
+care. See the [GRADE guide](docs/guides/GRADE_SUMMARY_OF_FINDINGS_GUIDE.md).
+
 ## Read-only collection browser
 
 `/explore/collections` and `/explore/collection` expose existing metadata, not
