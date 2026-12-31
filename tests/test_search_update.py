@@ -11,7 +11,7 @@ from contextlib import closing
 import pytest
 
 from ingestion.reference_files import parse_reference_file
-from ingestion.reference_import import ImportTarget, UploadedFile
+from ingestion.reference_import import ImportTarget, UploadedFile, _old_notice_id
 from retrieval.models import Document
 from storage.paper_collections import CollectionEdit, CollectionError, PaperCollection
 from storage.paper_screening import Decision, ScreeningSubmission
@@ -23,7 +23,7 @@ from storage.search_update import (
 )
 from tests.test_corpus_explorer import ExplorerAPI, ExplorerDOM
 from tests.test_corpus_explorer import api as api
-from tests.test_reference_import import ORIGIN, into, new, ris, rows, seed, service
+from tests.test_reference_import import ORIGIN, into, new, ris, rows, seed, service, statuses
 
 CAFFEINE = "Caffeine timing and sleep onset in adolescents"
 NAPPING = "Napping and memory consolidation in older adults"
@@ -1072,3 +1072,81 @@ def test_markdown_lists_notices_that_an_import_already_recorded(api: ExplorerAPI
     text = export_search_update(compare(api, imported(api, content), content), "markdown")
     recorded = text.content.decode().split("## Notices already recorded at import")[1]
     assert "Caffeine timing" in recorded.split("\n## ")[0]
+
+
+@pytest.mark.parametrize("title", [f"Retraction of: {CAFFEINE}", f"Retraction to: {CAFFEINE}"])
+def test_a_notice_known_only_by_its_title_is_checked_by_hand(api: ExplorerAPI, title: str) -> None:
+    report = compare(api, imported(api), ris({"TI": title, "PY": "2026"}), suffix="ris")
+    assert checks(report) == [((1, 1), ["title"], [CAFFEINE])]
+
+
+def test_a_huge_bracketed_citation_is_read_quickly(api: ExplorerAPI) -> None:
+    note = "Retraction of: J. doi: 10.5555/" + "x)" * 400_000 + " PMID: 11"
+    report = compare(api, imported(api), ris({"TI": "Notice", "N1": note}), suffix="ris")
+    assert [item.field for item in paper(report, CAFFEINE).notices] == ["N1"]
+
+
+def test_a_notice_imported_before_notices_had_their_own_id_still_matches(api: ExplorerAPI) -> None:
+    table = f"title,year,type\n{CAFFEINE},2021,Retraction Notice\n".encode()
+    files = [UploadedFile("old.csv", table)]
+    (record,) = parse_reference_file(table, file_name="old.csv").records
+    metadata = {"year": "2021", "publication_type": "Retraction Notice"}
+    seed(api, _old_notice_id(record)[1], CAFFEINE, **metadata)
+    collection = api.container.paper_collections.create(
+        name="Old", document_ids=[_old_notice_id(record)[1]]
+    )
+    preview = service(api).preview(files, into(collection))
+    assert statuses(preview) == [(1, 1, "duplicate_in_collection", "document_id")]
+
+
+def test_a_paper_with_its_own_concern_note_still_matches_on_title_and_year(
+    api: ExplorerAPI,
+) -> None:
+    def table(abstract: str) -> bytes:
+        note = "Expression of concern in: J. 2026"
+        header = "title,year,abstract,type,notes"
+        return f"{header}\n{CAFFEINE},2021,{abstract},Expression of Concern,{note}\n".encode()
+
+    collection = imported(api, table("Old"), name="a.csv")
+    preview = service(api).preview([UploadedFile("b.csv", table("New"))], into(collection))
+    assert statuses(preview) == [(1, 1, "duplicate_in_collection", "title_year")]
+
+
+def test_an_unclear_concern_follows_identifiers_of_other_records(api: ExplorerAPI) -> None:
+    collection = collect(api, ("Stored with a DOI only", {"doi": "10.5555/a"}))
+    concern = [*article("11", "Differently worded")[:-1], ("PT", "Expression of Concern")]
+    files = [
+        UploadedFile("a.csv", b"title,doi,pmid\nAny,10.5555/a,11\n"),
+        UploadedFile("b.nbib", nbib(concern)),
+    ]
+    report = compare_search_update(api.container.paper_screening, files, into(collection))
+    assert checks(report) == [((2, 1), ["publication type"], ["Stored with a DOI only"])]
+
+
+def test_unreadable_metadata_and_too_many_candidates_are_refused(
+    api: ExplorerAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    large = collect(api, ("Large metadata", {"doi": "10.5555/a", "note": "x" * 70_000}))
+    with pytest.raises(CollectionError) as refused:
+        compare(api, large, FIRST_SEARCH)
+    assert refused.value.code == "search_update_metadata_too_large"
+    monkeypatch.setattr("storage.search_update.MAX_MENTIONS", 0)
+    content = ris({"TI": f"RETRACTED: {CAFFEINE}", "PY": "2021"})
+    with pytest.raises(CollectionError) as many:
+        compare(api, imported(api), content, suffix="ris")
+    assert many.value.code == "search_update_too_many_candidates"
+
+
+def test_csv_separates_new_from_recorded_notices_and_counts_omissions(api: ExplorerAPI) -> None:
+    titles = {"year": "2021", "publication_type": "Retracted Publication"}
+    collection = collect(api, (CAFFEINE, titles))
+    notes = " ".join(f"Expression of concern in: J {number}." for number in range(25))
+    record = {"TI": f"RETRACTED: {CAFFEINE}", "PY": "2026", "N1": notes}
+    report = compare(api, collection, ris(record), suffix="ris")
+    table = list(csv.DictReader(io.StringIO(export_search_update(report, "csv").content.decode())))
+    added, by_hand = table[0], table[1]
+    assert added["notices_omitted"] == "'5"
+    assert "expression of concern" in by_hand["new_notices"]
+    assert "retraction (" not in by_hand["new_notices"]
+    assert "retraction (" in by_hand["recorded_notices"]
+    assert "5 more notices" in export_search_update(report, "markdown").content.decode()

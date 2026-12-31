@@ -290,25 +290,32 @@ def _source(record: ReferenceRecord) -> str:
     return source if len(source) <= MAX_SOURCE_CHARACTERS else SOURCE_TYPE
 
 
+def _content_id(parts: list[object]) -> str:
+    identity = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return stable_id(identity, "doc-ref-v1")
+
+
+_STORED_MARKS: dict[str | None, str] = {
+    "other_record": "true",
+    "unclear": "unclear",
+    None: "false",
+}
+
+
 def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> Document:
     """Map a record to a corpus document; the ID depends on content, never on provenance."""
     bibliographic = _bibliographic(record)
     source = _source(record)
-    # A notice can repeat its article's title and year; without an ID it would be the same paper.
     mark = record.notice_mark
-    identity = json.dumps(
-        [
-            "reference-import-v1",
-            record.title,
-            record.abstract,
-            source,
-            bibliographic,
-            *(["published-notice"] if mark else []),
-        ],
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    parts: list[object] = [
+        "reference-import-v1",
+        record.title,
+        record.abstract,
+        source,
+        bibliographic,
+    ]
+    # A notice can repeat its article's title and year; without an ID it would be the same paper.
+    document_id = _content_id([*parts, "published-notice"] if mark else parts)
     metadata = {
         **bibliographic,
         "import_file": parsed.file_name,
@@ -324,10 +331,10 @@ def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> 
     notices = sorted({item.kind for item in record.notices if item.about != "other_record"})
     if notices:
         metadata["import_notices"] = "; ".join(notices)
-    if mark:
-        metadata["import_is_notice"] = "true" if mark == "other_record" else "unclear"
+    if record.notices:
+        metadata["import_is_notice"] = _STORED_MARKS[mark]
     return Document(
-        document_id=stable_id(identity, "doc-ref-v1"),
+        document_id=document_id,
         title=record.title,
         text=record.abstract,
         source=source,
@@ -343,6 +350,8 @@ class _Member:
     doi: str
     pmid: str
     title_year: tuple[str, str] | None
+    # The ID a notice had before notices got their own, so that older imports still match.
+    old_notice_id: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -365,8 +374,14 @@ def _keys(member: _Member) -> tuple[tuple[MatchReason, object], ...]:
         ("doi", member.doi or None),
         ("pmid", member.pmid or None),
         ("document_id", member.document_id),
+        ("document_id", member.old_notice_id),
         ("title_year", member.title_year),
     )
+
+
+def _old_notice_id(record: ReferenceRecord) -> tuple[str, str]:
+    parts = ["reference-import-v1", record.title, record.abstract]
+    return "notice", _content_id([*parts, _source(record), _bibliographic(record)])
 
 
 def _signals(item: _Prepared) -> _Member:
@@ -378,6 +393,7 @@ def _signals(item: _Prepared) -> _Member:
         record.pmid,
         # A notice often repeats the title and year of the paper it is about.
         (key, record.year) if key and record.year and not record.notice_mark else None,
+        _old_notice_id(record) if record.notice_mark else None,
     )
 
 
@@ -562,11 +578,11 @@ class _Stored:
     @property
     def notice_mark(self) -> str | None:
         """``ReferenceRecord.notice_mark`` as stored, or from the type of an older import."""
-        stored = {"true": "other_record", "unclear": "unclear"}.get(
-            self.metadata.get("import_is_notice", "")
-        )
+        if "import_is_notice" in self.metadata:
+            stored = self.metadata["import_is_notice"]
+            return next((mark for mark, value in _STORED_MARKS.items() if value == stored), None)
         signals = map(notice_of_type, split_types(self.metadata.get("publication_type", "")))
-        marks = {signal[1] for signal in signals if signal is not None} | {stored}
+        marks = {signal[1] for signal in signals if signal is not None}
         return next((mark for mark in ("other_record", "unclear") if mark in marks), None)
 
 
@@ -600,6 +616,9 @@ def _members(stored: dict[str, _Stored], document_ids: Sequence[str]) -> list[_M
                 normalize_doi(doi),
                 normalize_pmid(metadata.get("pmid", "")),
                 (key, year) if key and year and not paper.notice_mark else None,
+                ("notice", document_id)
+                if paper.notice_mark and "import_is_notice" not in metadata
+                else None,
             )
         )
     return members

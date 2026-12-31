@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import sqlite3
 from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -88,6 +89,8 @@ MAX_NOTICES = 20_000
 # Per paper and kind. One is enough for the warning; the rest are counted, not listed.
 MAX_NOTICES_PER_PAPER = 20
 MAX_MARKDOWN_MENTIONS = 50_000
+MAX_MENTIONS = 200_000
+_MAX_STORED_METADATA = 65_536
 NOTES = (
     "This comparison is read-only: no draft, paper, collection or screening decision was "
     "written. To add the new records, import the same files into the same collection revision "
@@ -596,6 +599,7 @@ class _Linker:
         own = self.owners(record)
         if notice.about == "unclear":
             certain |= own
+            possible |= self.possible(record)
         possible |= {name for name in own if name not in self.notices}
         title = f" {title_words(record.title)} "
         possible.update(name for words, name in self._words if words in title)
@@ -802,6 +806,22 @@ def _earlier_files(
     return tuple(result)
 
 
+def _require_readable(connection: sqlite3.Connection, collection: PaperCollection) -> None:
+    """Refuse papers whose metadata is not read in full; their identifiers would be missing."""
+    row = connection.execute(
+        "SELECT COUNT(*) FROM documents WHERE document_id IN (SELECT value FROM json_each(?)) "
+        "AND typeof(metadata) = 'text' AND length(metadata) > ?",
+        (json.dumps(collection.document_ids), _MAX_STORED_METADATA),
+    ).fetchone()
+    if row[0]:
+        raise CollectionError(
+            "search_update_metadata_too_large",
+            f"{row[0]} papers in the collection have more than {_MAX_STORED_METADATA} characters "
+            "of metadata, so a notice about them could be missed. Nothing was compared.",
+            409,
+        )
+
+
 def compare_search_update(
     screening: SQLitePaperScreening, files: Sequence[UploadedFile], target: ImportTarget
 ) -> SearchUpdateReport:
@@ -817,6 +837,7 @@ def compare_search_update(
     with screening.collections.resolved_collection(
         target.collection_id, expected_revision=target.collection_revision
     ) as (connection, collection):
+        _require_readable(connection, collection)
         stored = _stored(connection, collection.document_ids)
         history = _history(connection, collection)
         mode, statuses = _screening(screening, connection, collection)
@@ -903,6 +924,15 @@ def compare_search_update(
         for item in plan.candidates
         if item.status == "new"
     )
+    mentions = sum(len(item.candidates) for item in compared.by_hand)
+    mentions += sum(len(item.possible_papers) for item in new_records)
+    if mentions > MAX_MENTIONS:
+        raise CollectionError(
+            "search_update_too_many_candidates",
+            f"The report would name possible papers {mentions} times (at most {MAX_MENTIONS}). "
+            "Split the export; nothing was left out silently.",
+            413,
+        )
     outcomes = [paper.outcome for paper in papers]
     alerted = [paper for paper in papers if _new_notices(paper)]
     to_check = [item for item in compared.by_hand if not _recorded_everywhere(item)]
@@ -1100,6 +1130,11 @@ def _markdown(report: SearchUpdateReport) -> str:
                 (_records_text([item.record]), item.title, _notice_text(notice))
                 for item in report.new_records
                 for notice in item.notices
+            ]
+            + [
+                (_records_text([item.record]), item.title, f"{item.notices_omitted} more notices")
+                for item in report.new_records
+                if item.notices_omitted
             ],
             "None.",
         ),
@@ -1283,11 +1318,24 @@ CSV_FIELDS = (
     "possible_papers",
     "new_notices",
     "recorded_notices",
+    "notices_omitted",
     "changes",
     "earlier_import_id",
     "earlier_import_file",
     "skipped_reason",
 )
+
+
+def _notice_columns(notices: Sequence[UpdateNotice], omitted: int) -> dict[str, str | None]:
+    return {
+        "new_notices": "; ".join(
+            _notice_text(item) for item in notices if not item.already_recorded
+        ),
+        "recorded_notices": "; ".join(
+            _notice_text(item) for item in notices if item.already_recorded
+        ),
+        "notices_omitted": str(omitted) if omitted else None,
+    }
 
 
 def _csv(report: SearchUpdateReport) -> str:
@@ -1304,18 +1352,17 @@ def _csv(report: SearchUpdateReport) -> str:
                 "doi": item.doi,
                 "pmid": item.pmid,
                 "possible_papers": "; ".join(item.possible_papers),
-                "new_notices": "; ".join(map(_notice_text, item.notices)),
+                **_notice_columns(item.notices, item.notices_omitted),
             }
         )
     for check in report.check_by_hand:
-        kind = "recorded_notices" if _recorded_everywhere(check) else "new_notices"
         rows.append(
             {
                 "category": "check_by_hand",
                 "records": _records_text([check.record]),
                 "title": check.title,
                 "possible_papers": "; ".join(check.candidates),
-                kind: "; ".join(map(_notice_text, check.notices)),
+                **_notice_columns(check.notices, 0),
             }
         )
     for paper in report.papers:
@@ -1332,10 +1379,7 @@ def _csv(report: SearchUpdateReport) -> str:
                 "last_decision": paper.last_decision,
                 "recorded_decisions": "; ".join(map(_decision_text, paper.recorded_decisions)),
                 "match_reason": paper.match_reason,
-                "new_notices": "; ".join(map(_notice_text, _new_notices(paper))),
-                "recorded_notices": "; ".join(
-                    _notice_text(notice) for notice in paper.notices if notice.already_recorded
-                ),
+                **_notice_columns(paper.notices, paper.notices_omitted),
                 "changes": "; ".join(map(_change_text, paper.changes)),
                 "earlier_import_id": paper.import_id,
                 "earlier_import_file": paper.import_file,

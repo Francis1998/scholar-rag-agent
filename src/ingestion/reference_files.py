@@ -85,7 +85,9 @@ _RETRACTED_TITLE = re.compile(r"\W*retracted(?: (?:article|paper|publication))?\
 _NOTICE_TITLES: tuple[tuple[re.Pattern[str], NoticeKind, NoticeAbout], ...] = (
     (_RETRACTED_TITLE, "retraction", "this_record"),
     (
-        re.compile(r"\W*retraction(?: (?:notice|note)\b|\s*[:\u2013\u2014]|\s*--)"),
+        re.compile(
+            r"\W*retraction(?: (?:notice|note)\b|(?: (?:of|to|for))?\s*[:\u2013\u2014]|\s*--)"
+        ),
         "retraction",
         "other_record",
     ),
@@ -294,6 +296,8 @@ def _relations(text: str) -> tuple[str, list[tuple[str, str, str]]]:
 
 def _cited_doi(doi: str) -> str:
     """A DOI from running text without the citation's own closing brackets or commas."""
+    if len(doi) > MAX_FIELD_CHARACTERS:
+        return ""
     while doi:
         last = doi[-1]
         opening = {")": "(", "]": "[", "}": "{", ">": "<"}.get(last)

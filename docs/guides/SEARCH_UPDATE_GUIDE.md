@@ -152,7 +152,7 @@ decision count is withheld.
 | Type: PubMed `PT`, RIS `M3`, every type or status column of a CSV/TSV file, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Publication with Expression of Concern` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
 | CSL-JSON `status` | `retracted` | |
 | Notes: RIS `N1`; CSL-JSON `note`, `references`, `annote`; CSV/TSV columns `note`, `notes`, `extra` | `Retraction in:`, `Expression of concern in:` | `Retraction of:`, `Expression of concern for:` |
-| Start of the title | `RETRACTED:`, `RETRACTED ARTICLE:`, `[Retracted]` | `Retraction:`, `Retraction notice`, `Retraction note` |
+| Start of the title | `RETRACTED:`, `RETRACTED ARTICLE:`, `[Retracted]` | `Retraction:`, `Retraction of:`, `Retraction notice`, `Retraction note` |
 
 The type or title `Expression of Concern` alone leaves open which of the two it is: PubMed
 gives this type to the notice. It counts for a paper stored with the record's own DOI or PMID.
@@ -255,6 +255,8 @@ if report.can_apply:
 | 409 `collection_revision_conflict` | The collection changed. Read its current revision and compare again |
 | 413 `reference_file_too_large`, `reference_file_too_many_records` | Over the import's limits; split the export |
 | 413 `search_update_history_too_large` | More than 1,000 saved imports in one collection |
+| 409 `search_update_metadata_too_large` | A paper in the collection has more than 65,536 characters of metadata, which the import does not read in full |
+| 413 `search_update_too_many_candidates` | The report would name possible papers more than 200,000 times; split the export |
 | 413 `search_update_markdown_too_large` | The Markdown report would name possible papers more than 50,000 times; use `output=json` or `csv` |
 | 413 `search_update_too_many_notices` | More than 20,000 retraction or concern notes in one request; split the export |
 | 422 `invalid_search_update` | `output` is unknown, or the request names a new collection |
@@ -273,6 +275,8 @@ if report.can_apply:
   [collection editor](NATIVE_COLLECTION_EDITOR_GUIDE.md) after importing.
 - A paper whose DOI, PMID and title all changed looks like one missing paper and one new record.
 - No retraction database is queried.
+- Changes of the type in RIS `M3` or Web of Science `DT` are not reported. These fields are
+  searched for notices only.
 - Some notices are retracted themselves, for example when a journal withdraws an expression of
   concern (PMID 35567464 and 35503674). The report flags such a notice as retracted, but does
   not conclude that the paper it was about is cleared. Read both notices.
