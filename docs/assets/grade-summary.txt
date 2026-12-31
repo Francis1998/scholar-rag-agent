@@ -1,0 +1,30 @@
+1. Two rows of Cochrane Handbook Figure 14.1.a
+$ scholar-rag-grade request.json --format html > table.html
+Symptomless DVT, RR 0.10 (0.04 to 0.26), baseline 10 per 1000
+  this run  1 per 1000 (0 to 3), high
+  Handbook  1 per 1000 (0 to 3), high
+Superficial vein thrombosis, RR 0.45 (0.18 to 1.13), baseline 13 per 1000
+  this run  6 per 1000 (2 to 15), moderate
+  Handbook  6 per 1000 (2 to 15), moderate
+
+2. The Handbook's worked examples for absolute effects
+Section 15.4.4.2: risk ratio 0.92, baseline 300 per 1000
+  this run  24 fewer per 1000     Handbook  24 fewer per 1000
+Section 15.4.4.3: odds ratio 0.73, baseline 300 per 1000
+  this run  62 fewer per 1000     Handbook  62 fewer per 1000
+Unrounded values are in the JSON and CSV output.
+
+3. BCG trials: the data disagree, the reviewer decides
+The reviewer's (illustrative) judgements: no concern in any domain.
+  I2 = 92.1% over 13 studies.
+  95% prediction interval includes no effect: RR 0.49 (0.14 to 1.76).
+  Both differ from the judgement for inconsistency.
+Certainty stays high: the tool shows this and changes nothing.
+Median baseline risk 16 per 1000 -> 8 fewer per 1000 with BCG
+
+4. What it refuses
+Imprecision -1 without a reason -> HTTP 422 invalid_grade_request
+"certainty": "high" typed in -> HTTP 422 invalid_grade_request
+Pooled interval edited by hand -> HTTP 422 meta_analysis_mismatch
+Risk ratio 2.5 at a baseline of 500 per 1000 -> no absolute effect, with a note
+Every table states that the ratings are not an automatic GRADE assessment.

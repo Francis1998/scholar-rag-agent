@@ -88,6 +88,7 @@ and a CSV evidence table.
 | Report the PRISMA 2020 flow of your review | Draw identification, duplicates, screening, exclusion reasons and inclusion from saved imports and resolved decisions as SVG, Mermaid, Markdown, JSON or the PRISMA2020 CSV, with provenance per count, labelled user-supplied full-text counts and arithmetic checks | [PRISMA 2020 flow diagram: browser/API/Python guide, example SVG and executed GIF](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
 | Appraise study risk of bias (Cochrane RoB 2 & ROBINS-I) | Record quote-verified domain judgments for RCTs (RoB 2) and non-randomized studies (ROBINS-I), compute dual-reviewer Cohen's kappa and named consensus, and export `robvis`-style traffic-light SVGs, formula-safe CSV, Markdown, or JSON | [Cochrane Risk-of-Bias guide (RoB 2 & ROBINS-I) and executed GIF](docs/guides/RISK_OF_BIAS_GUIDE.md) |
 | Pool study results in a meta-analysis with a forest plot | Compute risk ratios, odds ratios, risk or mean differences from raw numbers or extracted values with their quotes; pool them with fixed or random effects and see heterogeneity, a prediction interval and every exclusion with its reason, as JSON, SVG or CSV | [Meta-analysis guide, formulas, reference checks and executed GIF](docs/guides/META_ANALYSIS_GUIDE.md) |
+| Rate the certainty of evidence and write a GRADE Summary of Findings table | Give your judgement and reason for each GRADE domain; get the certainty, effects per 1000 people from a pooled risk ratio or odds ratio, and observations from the data beside each judgement, as Markdown, HTML, CSV or JSON. It supports a human judgement and does not rate by itself | [GRADE Summary of Findings guide, Handbook checks and executed GIF](docs/guides/GRADE_SUMMARY_OF_FINDINGS_GUIDE.md) |
 | See how fragile a pooled result is | Repeat the meta-analysis without each study and see which one changes the conclusion, draw a funnel plot as SVG, and get Egger's test with the Cochrane Handbook's restrictions; the numbers match metafor's printed output | [Sensitivity guide and executed GIF](docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md) |
 | Restrict a query to selected ingested papers | Pass `document_ids` through hybrid and graph retrieval; preserve scope in the saved evidence | [Document scope](docs/guides/DOCUMENT_SCOPE_GUIDE.md) |
 | Inspect evidence before generating | `POST /retrieve` returns the actual prepared chunks and plan without any live/fake LLM call or agent-event writes | [Retrieval preview](docs/guides/RETRIEVAL_PREVIEW_GUIDE.md) |
@@ -337,6 +338,24 @@ statsmodels; the guide prints two examples next to metafor's numbers. Studies th
 contribute are listed with the reason, and nothing is pooled from a single study. Whether the
 studies are comparable enough to pool remains your decision. See the [meta-analysis
 guide](docs/guides/META_ANALYSIS_GUIDE.md).
+
+## Rate the certainty of evidence with GRADE
+
+![Summary of Findings table and measured demo output](docs/assets/grade-summary.gif)
+
+```bash
+scholar-rag-grade request.json --format html > table.html
+```
+
+This command and `POST /grade/summary-of-findings` turn your judgements into a Summary of
+Findings table. You judge the five reasons to lower and the three to raise the certainty of each
+outcome, with a written reason for every level; the certainty is the sum. A pooled risk ratio or
+odds ratio and a baseline risk give the risk and the difference per 1000 people, tested against
+examples printed in the Cochrane Handbook. I², the prediction interval, decision thresholds and
+the weight of high-risk studies appear beside your judgement, also when they disagree with it. A
+pooled study at critical risk of bias is named, with the advice to pool again without it. The
+table supports a human judgement; it is not an automatic GRADE rating. See the [GRADE
+guide](docs/guides/GRADE_SUMMARY_OF_FINDINGS_GUIDE.md).
 
 ![Funnel plot of 16 magnesium trials, with the one that changes the conclusion marked](docs/assets/meta-sensitivity.gif)
 
