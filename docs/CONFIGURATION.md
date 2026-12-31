@@ -210,7 +210,7 @@ calls or current-corpus enrichment. Its fixed source/read limits and exact
 | --- | --- | --- |
 | `SCHOLAR_RAG_OPENAI_MODEL` | `openai_model` | `gpt-6.3-astra` |
 | `SCHOLAR_RAG_ANTHROPIC_MODEL` | `anthropic_model` | `claude-sonnet-5-6` |
-| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini_model` | `gemini-3.8-flash` |
+| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini_model` | `gemini-helium` |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi_model` | `kimi-k3.1-pro` |
 
 Settings precedence is explicit `Settings(...)` arguments, process environment,
@@ -250,12 +250,12 @@ and model-specific limitations.
 OpenAI's `gpt-6.3-astra` (verified 2026-12-13) replaces `gpt-6.2-astra` (and `gpt-6-astra`) as the default; `SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-astra` restores the previous, still-available model.
 Google's current lineup includes `gemini-4-carbon`, `gemini-4-neon` (paid tier only)
 and [`gemini-helium`](guides/PROVIDER_MODELS_GUIDE.md#gemini-helium), which succeeds
-`gemini-4-hydrogen`; the selected SPEED-route default remains `gemini-3.8-flash`. Google
+`gemini-4-hydrogen` and is the SPEED-route default since 2026-12-31 (before: `gemini-3.8-flash`). Google
 deprecated `gemini-4-argon` on 2026-12-01 and serves it with `gemini-4-carbon` from
 2026-12-15; an explicit Argon override stays accepted, but no default uses it (see the
 [Argon deprecation notes](guides/PROVIDER_MODELS_GUIDE.md#gemini-4-argon-deprecation)). OpenAI
 GPT-6.2 Sol (superseding 6.1 Sol), 6.1 Terra, Anthropic Haiku 5.5 and Fable 5.2, Gemini 4
-Neon and Gemini Helium are catalog alternatives, not live adapter-compatibility claims.
+Neon and Gemini 3.8 Flash are catalog alternatives, not live adapter-compatibility claims.
 OpenAI documents Chat Completions without tools for
 [GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) and
 [6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra); tool use
@@ -263,12 +263,12 @@ requires Responses, which this adapter does not implement. GPT-6.2 also rejects
 reasoning effort `none`; this adapter sends no effort, sampling, or logprob field.
 Terra's supported reasoning efforts are provider capabilities, not new configuration controls.
 Selecting Terra adds no vision, computer use, or reasoning-state replay.
-The December OpenAI and Anthropic updates leave `gemini-3.8-flash` and
-`kimi-k3.1-pro`, endpoints, routing, and budgets unchanged.
+The December OpenAI, Anthropic and Google updates leave `kimi-k3.1-pro`, endpoints,
+routing, and budgets unchanged.
 
 Selecting Gemini Helium or a Gemini 4 model (Carbon, Neon, or Hydrogen, or the
 deprecated Argon ID) does not implement its long-decode loop or background execution.
-Helium requests `low` thinking for SPEED tasks; the others send no thinking level.
+Helium requests `low` thinking for SPEED tasks and `medium` for all others; the other models send no thinking level.
 Google recommends longer client timeouts for that workload; this repository
 keeps 60-second HTTPX network-operation timeouts and a 60-second reasoning-phase
 deadline by default, including retries and waits. A slow or unfinished response

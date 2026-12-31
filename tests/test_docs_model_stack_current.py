@@ -244,7 +244,7 @@ LINEUP_FACTS = {
         "$0.30 / $1.20",
     ),
     "gemini-helium": (
-        "**Verified 2026-12-24.**",
+        "**Verified 2026-12-31.**",
         "succeeds `gemini-4-hydrogen`",
         "`high` (default)",
         "$1.50 / $7.50",

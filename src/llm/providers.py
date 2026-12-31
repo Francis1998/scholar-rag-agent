@@ -410,9 +410,12 @@ class GeminiAdapter(HTTPProviderAdapter):
                 {"parts": [{"text": f"Context:\n{request.context}\n\nQuestion:\n{request.prompt}"}]}
             ]
         }
-        if self._model == "gemini-helium" and request.task_type == TaskType.SPEED:
-            # Helium defaults to high thinking, which defeats a latency-first route.
-            payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "LOW"}}
+        if self._model == "gemini-helium":
+            # Helium defaults to high thinking. That defeats the latency-first route, and on
+            # the others it can outlast the 60-second timeouts; MEDIUM is what the previous
+            # default, Gemini 3.8 Flash, used when a request named no level.
+            level = "LOW" if request.task_type == TaskType.SPEED else "MEDIUM"
+            payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": level}}
         return payload
 
     def parse_response(self, data: Mapping[str, object], request: LLMRequest) -> LLMResponse:
