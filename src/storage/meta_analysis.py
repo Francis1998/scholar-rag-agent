@@ -38,12 +38,15 @@ from storage.data_extraction import (
 )
 from storage.document_catalog import Identity
 from storage.meta_statistics import (
+    ROUNDING,
     TAU2_ESTIMATORS,
     Effect,
     Heterogeneity,
     IntervalMethod,
     Pooled,
     Tau2Method,
+    WorkLimit,
+    WorkLimitError,
     egger_regression,
     hedges_g,
     heterogeneity,
@@ -53,8 +56,8 @@ from storage.meta_statistics import (
     normal_quantile,
     pool,
     prediction_interval,
-    reml_samples,
     risk_difference,
+    tau2_reml,
 )
 from storage.paper_collections import CollectionError, CollectionId, CollectionName, Revision
 from storage.prisma_render import display_text
@@ -71,9 +74,9 @@ MIN_PREDICTION_STUDIES = 3
 FEW_STUDIES = 5
 MIN_SENSITIVITY_STUDIES = 3
 MIN_ASYMMETRY_STUDIES = 10
-# Re-fits times studies times tau-squared samples. 200 ordinary studies need about 4 million; the
-# most extreme accepted numbers would need 40 million and block a worker for over ten seconds.
-MAX_REFIT_WORK = 10_000_000
+# REML steps (one study at one value of tau-squared) for all leave-one-out fits together. 200
+# ordinary studies need 5 to 12 million; at about 4 million a second the limit is some 5 seconds.
+MAX_REFIT_WORK = 20_000_000
 
 EffectMeasure = Literal[
     "risk_ratio",
@@ -798,10 +801,16 @@ class _Fit:
     tau2: float
 
 
-def _fit(options: SynthesisOptions, effects: Sequence[Effect]) -> _Fit:
+def _fit(
+    options: SynthesisOptions, effects: Sequence[Effect], work: WorkLimit | None = None
+) -> _Fit:
     """Pool two or more effects with the requested model, estimator and interval method."""
-    random = options.model == "random"
-    tau2 = TAU2_ESTIMATORS[options.tau2_method](effects) if random else 0.0
+    if options.model == "fixed":
+        tau2 = 0.0
+    elif options.tau2_method == "REML":
+        tau2 = tau2_reml(effects, work)
+    else:
+        tau2 = TAU2_ESTIMATORS[options.tau2_method](effects)
     try:
         pooled = pool(effects, tau2, interval=options.interval_method)
     except ZeroDivisionError as exc:
@@ -842,28 +851,59 @@ def _heterogeneity_result(options: SynthesisOptions, fit: _Fit) -> Heterogeneity
     )
 
 
-def _includes_no_effect(pooled: Pooled) -> bool:
-    return pooled.low <= 0.0 <= pooled.high
+def _size(measure: EffectMeasure, item: _Estimated) -> float:
+    """The size of the numbers an effect was calculated from, which bounds its rounding error."""
+    effect, data = abs(item.effect.estimate), item.candidate.data
+    if data.continuous is not None:
+        first, second = data.continuous.mean_treatment, data.continuous.mean_control
+        # A small difference of two large means keeps the rounding error of the means.
+        return effect * (abs(first) + abs(second)) / abs(first - second) if effect else 0.0
+    # Risks are at most 1, and a ratio near 1 has a logarithm near 0 but is rounded like 1.
+    return effect + (1.0 if data.counts is not None or measure in RATIO_MEASURES else 0.0)
 
 
-def _direction(pooled: Pooled) -> int:
-    """-1 or 1 for the side of no effect; 0 for an estimate that differs only by rounding."""
-    if abs(pooled.estimate) <= 1e-9 * pooled.standard_error:
-        return 0
-    return 1 if pooled.estimate > 0.0 else -1
+@dataclass(frozen=True)
+class _Sides:
+    """The side of no effect, -1 or 1, of an estimate and its limits; 0 when they reach it.
+
+    A distance from no effect that floating-point rounding alone can produce counts as none.
+    """
+
+    low: int
+    estimate: int
+    high: int
+
+    @property
+    def include_no_effect(self) -> bool:
+        return self.low <= 0 <= self.high
+
+
+def _sides(pooled: Pooled, sizes: Sequence[float]) -> _Sides:
+    size = math.fsum(w * s for w, s in zip(pooled.weights, sizes, strict=True)) / 100.0
+    reach = size + (pooled.high - pooled.low) / 2
+
+    def side(value: float, scale: float) -> int:
+        return 0 if abs(value) <= ROUNDING * scale else 1 if value > 0.0 else -1
+
+    return _Sides(side(pooled.low, reach), side(pooled.estimate, size), side(pooled.high, reach))
 
 
 def _leave_one_out(
     options: SynthesisOptions, estimated: Sequence[_Estimated], main: Pooled
 ) -> tuple[LeaveOneOut, ...]:
+    """Every re-fit, or ``WorkLimitError`` when REML would need too long for all of them."""
     effects = [item.effect for item in estimated]
+    sizes = [_size(options.measure, item) for item in estimated]
+    before, work = _sides(main, sizes), WorkLimit(MAX_REFIT_WORK)
     rows = []
     for index, item in enumerate(estimated):
-        fit, note = None, None
+        fit = after = note = None
         try:
-            fit = _fit(options, [*effects[:index], *effects[index + 1 :]])
+            fit = _fit(options, [*effects[:index], *effects[index + 1 :]], work)
         except CollectionError as exc:
             note = f"Not calculated without this study. {exc}"
+        else:
+            after = _sides(fit.pooled, [*sizes[:index], *sizes[index + 1 :]])
         evidence = item.candidate.evidence
         rows.append(
             LeaveOneOut(
@@ -873,11 +913,9 @@ def _leave_one_out(
                 pooled=None if fit is None else _pooled_result(options.measure, fit.pooled),
                 heterogeneity=None if fit is None else _heterogeneity_result(options, fit),
                 changes_interval_conclusion=None
-                if fit is None
-                else _includes_no_effect(fit.pooled) != _includes_no_effect(main),
-                changes_direction=None
-                if fit is None
-                else _direction(fit.pooled) * _direction(main) < 0,
+                if after is None
+                else after.include_no_effect != before.include_no_effect,
+                changes_direction=None if after is None else after.estimate * before.estimate < 0,
                 note=note,
             )
         )
@@ -907,17 +945,16 @@ def _sensitivity(
             methods=(),
             cautions=(),
         )
-    samples = 0
-    if options.model == "random" and options.tau2_method == "REML":
-        samples = reml_samples(effects)
-    if k * k * samples > MAX_REFIT_WORK:
+    try:
+        rows = _leave_one_out(options, estimated, main)
+    except WorkLimitError:
         rows_note = (
-            "Leave-one-out was not calculated: the smallest standard error is so small beside the "
-            "differences between the estimates that REML would take too long for this many "
-            "studies. Check the unit of that standard error, or use tau2_method DL or PM."
+            "Leave-one-out was not calculated: with these numbers REML would take too long for "
+            "this many studies. That happens when standard errors differ enormously, or one is "
+            "tiny beside the differences between the estimates. Check their unit, or use "
+            "tau2_method DL or PM."
         )
     else:
-        rows = _leave_one_out(options, estimated, main)
         methods.append(
             "Leave-one-out: the analysis repeated without each study in turn, with the same "
             "model, tau\u00b2 estimator and interval method. A change is flagged when the 95% "
@@ -929,7 +966,7 @@ def _sensitivity(
             "exclude a study, and it does not show two studies that are influential together."
         )
     try:
-        fit = egger_regression(effects)
+        fit = egger_regression(effects, [_size(options.measure, item) for item in estimated])
     except ArithmeticError as exc:
         egger_note = f"Egger's test was not calculated. {exc}"
     else:

@@ -19,6 +19,8 @@ from xml.etree import ElementTree
 import pytest
 from fastapi.testclient import TestClient
 
+import storage.meta_analysis as meta_analysis
+import storage.meta_statistics as meta_statistics
 from api.application import create_app
 from config import Settings
 from storage.meta_analysis import (
@@ -30,7 +32,7 @@ from storage.meta_analysis import (
     analyze_studies,
 )
 from storage.meta_render import export_meta_analysis, render_csv, render_funnel_svg, render_svg
-from storage.meta_statistics import Effect, egger_regression, normal_quantile, reml_samples
+from storage.meta_statistics import Effect, egger_regression, normal_quantile
 from storage.paper_collections import CollectionError
 
 SVG = "{http://www.w3.org/2000/svg}"
@@ -188,6 +190,10 @@ def _t_two_sided(t: float, df: int) -> float:
         [Effect(-0.8, 0.3), Effect(0.2, 0.02), Effect(-0.4, 0.1), Effect(0.1, 0.4), Effect(1, 1)],
         # One study a billion times more precise than the others.
         [Effect(5.0, 1e-18), Effect(7.0, 1.0), Effect(3.0, 1.1), Effect(6.0, 2.0), Effect(4, 3)],
+        # Almost, but not exactly, on the line 2 * SE.
+        [Effect(0.2, 0.1**2), Effect(0.4, 0.2**2), Effect(0.6000001, 0.3**2)],
+        # Differences that are small beside the standard errors but large beside rounding.
+        [Effect(0.0, 1.0), Effect(1e-7, 4.0), Effect(0.0, 9.0)],
         # Large, nearly equal estimates whose standard errors differ in the fifth digit.
         [Effect(1e6 + d, (1 + e) ** 2) for d, e in ((0.1, 0.0), (0.5, 1e-5), (0.2, 3e-5))],
     ],
@@ -215,9 +221,15 @@ def test_egger_regression_refuses_what_it_cannot_calculate() -> None:
     same = [Effect(value, error**2) for value, error in ((0, 0.3), (1, 0.1 * 3), (5, 0.3))]
     with pytest.raises(ZeroDivisionError, match="practically equal"):
         egger_regression(same)
-    line = [Effect(1 + 2 * error, error**2) for error in (0.1, 0.2, 0.4)]
-    with pytest.raises(ZeroDivisionError, match="exactly on the regression line"):
-        egger_regression(line)
+    # Exact lines: only rounding separates the estimates from them, however small the errors are.
+    for line in (
+        [Effect(1 + 2 * error, error**2) for error in (0.1, 0.2, 0.4)],
+        [Effect(100.0 * n, (n * 2.0**-29) ** 2) for n in range(1, 11)],
+        [Effect(-7e9 + n / 3, (n / 7) ** 2) for n in range(1, 40)],
+        [Effect(0.3, error**2) for error in (0.1, 0.2, 0.4)],
+    ):
+        with pytest.raises(ZeroDivisionError, match="on the regression line"):
+            egger_regression(line)
 
 
 @pytest.mark.parametrize(
@@ -278,6 +290,36 @@ def test_the_two_changes_are_flagged_separately_and_in_both_directions() -> None
     assert flags(1.0, -1.0, 0.0) == [(False, False)] * 3
 
 
+def test_flags_ignore_rounding_and_nothing_else() -> None:
+    def flags(studies: list[dict[str, Any]], **options: object) -> list[tuple[Any, Any]]:
+        result = analyze(studies, model="fixed", **options)
+        assert result.sensitivity is not None and result.sensitivity.leave_one_out is not None
+        return [
+            (row.changes_interval_conclusion, row.changes_direction)
+            for row in result.sensitivity.leave_one_out
+        ]
+
+    ratio = {"measure": "risk_ratio"}
+    # Without the third study the upper limit is exactly 1, and p is 0.05: it includes no effect.
+    error = 0.044646246464556796
+    touching = effects((0.94, error), (0.94, error), (1.0, error), **ratio)
+    assert flags(touching, **ratio)[2] == (False, False)
+    # 0.8 and 1.25 average to exactly 1, which has no side, however precise they are.
+    balanced = effects((0.8, 1e-9), (1.25, 1e-9), (0.95, 1e-9), **ratio)
+    assert flags(balanced, **ratio)[2] == (True, False)
+    # 0.1 + 0.2 - 0.3 is not 0 in binary; neither is 100.1 - 100 - 0.1.
+    assert flags(effects((0.1, 1), (0.2, 1), (-0.3, 1), (5, 1)))[3] == (True, False)
+    arm = {"sd_treatment": 1.0, "total_treatment": 50, "sd_control": 1.0, "total_control": 50}
+    means = [
+        {"label": "M", "continuous": {"mean_treatment": a, "mean_control": b, **arm}}
+        for a, b in ((100.1, 100.0), (0.0, 0.1), (3.0, 0.0))
+    ]
+    assert flags(means)[2] == (True, False)
+    # A tiny or very uncertain estimate that is not rounding does have a side.
+    assert flags(effects((3, 1e12), (-1, 1e12), (-1, 1e12)))[0] == (False, True)
+    assert flags(effects((1, 1), (-1e-10, 1), (-1e-10, 1)))[0] == (False, True)
+
+
 def test_fewer_than_three_estimable_studies_get_a_reason_instead_of_numbers() -> None:
     none = {"measure": "risk_ratio", "model": "fixed"}
     for studies in (
@@ -310,17 +352,40 @@ def test_a_refit_that_is_undefined_is_reported_without_losing_the_others() -> No
         assert "alculated without" in text and "Study 2" in text
 
 
-def test_refits_are_skipped_only_when_they_would_block_a_worker() -> None:
-    # The widest accepted range beside the smallest accepted standard error, 200 times.
-    extreme = effects((0.0, 1e-9), *(((-1) ** n * 1e12, 1.0) for n in range(199)))
-    refused = analyze(extreme).sensitivity
-    assert refused is not None and refused.leave_one_out is None and refused.egger_test is not None
-    assert "tau2_method DL or PM" in (refused.leave_one_out_note or "")
-    assert not any("Leave-one-out" in text for text in (*refused.methods, *refused.cautions))
-    allowed = analyze(extreme, tau2_method="DL").sensitivity
+def test_refits_stop_at_a_shared_limit_of_actual_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    steps = 0
+
+    def counted(sample: list[Effect], tau2: float, limit: object = None) -> float:
+        nonlocal steps
+        slope = original(sample, tau2, limit)
+        steps += len(sample)
+        return slope
+
+    original = meta_statistics._restricted_slope
+    monkeypatch.setattr(meta_statistics, "_restricted_slope", counted)
+    ordinary = effects(*((math.sin(n), 0.07 + (n % 7) / 10) for n in range(200)))
+    complete = analyze(ordinary).sensitivity
+    assert complete is not None and len(complete.leave_one_out or ()) == 200
+    assert 0 < steps < MAX_REFIT_WORK / 2
+    # The real limit is ten times higher, which would only make this test slower.
+    monkeypatch.setattr(meta_analysis, "MAX_REFIT_WORK", MAX_REFIT_WORK // 10)
+    # The widest accepted range beside the smallest standard error, and a likelihood so flat that
+    # the search for its maxima looks everywhere.
+    wide = effects((0.0, 1e-9), *(((-1) ** n * 1e12, 1.0) for n in range(199)))
+    flat = effects((0.0, 1e-3), *[(1.0, 1e10)] * 199)
+    for studies in (wide, flat):
+        steps = 0
+        analyze(studies, sensitivity=False)
+        alone, steps = steps, 0
+        refused = analyze(studies).sensitivity
+        assert steps - alone <= MAX_REFIT_WORK // 10
+        assert refused is not None and refused.leave_one_out is None
+        # The 199 equal studies and the other one are two points, which are always on a line.
+        assert (refused.egger_test is None) == (studies is flat)
+        assert "tau2_method DL or PM" in (refused.leave_one_out_note or "")
+        assert not any("Leave-one-out" in text for text in (*refused.methods, *refused.cautions))
+    allowed = analyze(wide, tau2_method="DL").sensitivity
     assert allowed is not None and len(allowed.leave_one_out or ()) == 200
-    ordinary = [Effect(math.sin(n), 0.005 + (n % 7) / 10) for n in range(200)]
-    assert 200 * 200 * reml_samples(ordinary) < MAX_REFIT_WORK / 2
 
 
 @pytest.mark.parametrize(
@@ -415,6 +480,34 @@ def test_a_study_that_changes_the_conclusion_has_its_own_mark() -> None:
         assert ("Its removal changes the conclusion" in texts) == sensitivity
         assert ("Egger's test for funnel plot asymmetry: intercept" in texts) == sensitivity
         assert "10 studies, the shape" not in texts
+
+
+def test_studies_with_the_same_label_can_be_told_apart_everywhere() -> None:
+    studies = magnesium()
+    for study in studies[13:]:
+        study["label"] = "Same name"
+    result = analyze(studies, measure="odds_ratio", model="fixed")
+    root = _root(render_funnel_svg(result))
+    description = root.find(f"{SVG}desc").text or ""  # type: ignore[union-attr]
+    titles = [
+        item.find(f"{SVG}title").text or ""  # type: ignore[union-attr]
+        for item in root.iter(f"{SVG}g")
+        if item.get("class") == "study"
+    ]
+    assert titles[13].startswith("Study 14 of 16, Same name: OR 0.74")
+    assert titles[15].startswith("Study 16 of 16, Same name: OR 1.059")
+    assert [n for n, title in enumerate(titles) if "removal changes" in title] == [15]
+    assert all(title in description for title in titles)
+    for picture in (description, _root(render_svg(result)).find(f"{SVG}desc").text or ""):  # type: ignore[union-attr]
+        assert (
+            "(without Same name (study 16))" in picture
+            and "(without Same name (study 14))" in picture
+        )
+        assert "includes no effect: Same name (study 16)." in picture
+        assert "Trial 1 (study" not in picture
+    rows = list(csv.DictReader(io.StringIO(render_csv(result))))
+    notes = [row["note"] for row in rows if row["row_type"] == "'leave_one_out"]
+    assert "(study 14 of 16)" in notes[13] and "(study 16 of 16)" in notes[15]
 
 
 def test_funnel_axes_stay_readable_at_the_extremes() -> None:

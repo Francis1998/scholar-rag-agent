@@ -296,6 +296,15 @@ def _interval_svg(axis: _Axis, low: float, high: float, y: float, color: str) ->
     return parts
 
 
+def _names(result: MetaAnalysisResult) -> list[str]:
+    """Study labels, with the study's place in the list where the same label appears twice."""
+    labels = [study.label for study in result.studies]
+    return [
+        f"{label} (study {number})" if labels.count(label) > 1 else label
+        for number, label in enumerate(labels, start=1)
+    ]
+
+
 def _egger_line(result: MetaAnalysisResult) -> str:
     sensitivity = result.sensitivity
     if sensitivity is None or sensitivity.egger_test is None:
@@ -314,7 +323,8 @@ def _leave_one_out_lines(result: MetaAnalysisResult) -> list[str]:
     if sensitivity is None or sensitivity.leave_one_out is None:
         return [] if sensitivity is None else [sensitivity.leave_one_out_note or ""]
     measure = result.options.measure
-    done = [(row.pooled, row.label) for row in sensitivity.leave_one_out if row.pooled is not None]
+    named = list(zip(sensitivity.leave_one_out, _names(result), strict=True))
+    done = [(row.pooled, name) for row, name in named if row.pooled is not None]
     lines = []
     if done:
         low, high = min(done, key=_estimate_of), max(done, key=_estimate_of)
@@ -328,12 +338,12 @@ def _leave_one_out_lines(result: MetaAnalysisResult) -> list[str]:
             ("moves the estimate to the other side of no effect", "changes_direction"),
         )
         for text, flag in flags:
-            names = [row.label for row in sensitivity.leave_one_out if getattr(row, flag)]
+            names = [name for row, name in named if getattr(row, flag)]
             if names:
                 lines.append(f"Removing one of these studies {text}: {'; '.join(names)}.")
             else:
                 lines.append(f"None of the {len(done)} re-fits {text}.")
-    failed = [row.label for row in sensitivity.leave_one_out if row.pooled is None]
+    failed = [name for row, name in named if row.pooled is None]
     if failed:
         lines.append(f"Leave-one-out not calculated without: {'; '.join(failed)}.")
     return [" ".join(lines)]
@@ -381,7 +391,10 @@ def _description(result: MetaAnalysisResult) -> str:
     measure = options.measure
     short = MEASURE_LABELS[measure][1]
     parts = []
-    for study in result.studies:
+    names = [study.label for study in result.studies]
+    if result.sensitivity is not None:
+        names = _names(result)
+    for name, study in zip(names, result.studies, strict=True):
         weight = "" if study.weight_percent is None else f", weight {study.weight_percent:.1f}%"
         shown = format_interval(study.estimate, study.ci_low, study.ci_high, measure)
         arms = "supplied effect"
@@ -389,7 +402,7 @@ def _description(result: MetaAnalysisResult) -> str:
             treatment, control = _arms(study.data)
             arms = f"{options.treatment_label} {treatment}, {options.control_label} {control}"
         notes = "".join(f" {note}" for note in study.notes)
-        parts.append(f"{study.label}: {arms}; {short} {shown}{weight}.{notes}")
+        parts.append(f"{name}: {arms}; {short} {shown}{weight}.{notes}")
     if result.pooled is not None:
         pooled = result.pooled
         shown = format_interval(pooled.estimate, pooled.ci_low, pooled.ci_high, measure)
@@ -692,7 +705,12 @@ def render_funnel_svg(result: MetaAnalysisResult) -> str:
     spoken = []
     for index, study in enumerate(result.studies):
         shown = format_interval(study.estimate, study.ci_low, study.ci_high, options.measure)
-        text = f"{study.label}: {short} {shown}, standard error {_plain(study.standard_error, 3)}"
+        text = (
+            f"Study {index + 1} of {len(result.studies)}, {study.label}: {short} {shown}, "
+            f"standard error {_plain(study.standard_error, 3)}"
+        )
+        if index in influential:
+            text += "; its removal changes the conclusion"
         spoken.append(f"{text}.")
         plot += [
             '<g class="study">',
@@ -848,7 +866,8 @@ def _sensitivity_rows(
             "note": item.note,
         }
         if item.pooled is not None and item.heterogeneity is not None:
-            notes = ["All studies except this one."]
+            place = f"study {item.study_index + 1} of {len(result.studies)}"
+            notes = [f"All studies except this one ({place})."]
             if item.changes_interval_conclusion:
                 notes.append("Changes whether the interval includes no effect.")
             if item.changes_direction:

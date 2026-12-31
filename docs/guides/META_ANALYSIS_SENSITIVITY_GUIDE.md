@@ -18,8 +18,9 @@ The first frame is the demo's own [SVG funnel plot](../assets/meta-sensitivity-f
 browser. The other frames show its [recorded transcript](../assets/meta-sensitivity.txt). The data
 are 16 published trials of intravenous magnesium after a heart attack
 ([`dat.egger2001`](https://wviechtb.github.io/metadat/reference/dat.egger2001.html)). With fixed
-effects the pooled odds ratio is 1.01 [0.96, 1.08], no effect. Without the largest trial, ISIS-4,
-it is 0.57 [0.46, 0.72], a clear benefit. That trial is the red diamond at the top.
+effects the pooled odds ratio is 1.01 and its 95% interval, 0.96 to 1.08, includes 1. Without the
+largest trial, ISIS-4, it is 0.57, and the interval, 0.46 to 0.72, lies entirely below 1. That trial
+is the red diamond at the top.
 
 ## Ask for it
 
@@ -91,8 +92,15 @@ The answer has one new object, `sensitivity`. All other fields keep their values
 | `leave_one_out_note`, `egger_note` | Why that part is `null` |
 | `methods`, `cautions` | What was calculated, and what to check before relying on it |
 
-An intercept near 0 means a symmetric funnel. A negative intercept means that less precise
-studies tend to lie further to the left than precise ones, a positive one further to the right.
+A negative intercept means that less precise studies tend to lie further to the left than precise
+ones, a positive one further to the right. An intercept near 0 means only that no linear relation
+between effect and standard error was seen. The funnel can still be asymmetric in another way, so
+look at the plot too.
+
+The two flags describe the interval and the estimate, nothing more. An interval that includes no
+effect does not show that there is none, and one that excludes it says nothing about importance. A
+difference from no effect that floating-point rounding alone can produce counts as none, so an
+interval that ends exactly at 1 includes it.
 
 **Leave-one-out is not a rule for excluding studies.** Dropping the study that disagrees is how a
 result becomes biased. If one study decides the conclusion, say so, and look for the reason in its
@@ -113,11 +121,13 @@ causes. It never names one, and it applies no significance threshold.
   them would lie between the lines. They do not include tau², so with real differences between
   studies more points lie outside.
 - Ratios use a logarithmic axis, so 0.5 and 2 are equally far from 1.
-- With `sensitivity`, a red diamond marks a study whose removal changes the conclusion.
+- With `sensitivity`, a red diamond marks a study whose removal "changes the conclusion": one of
+  the two flags is `true` for it.
 - The grey line is "no effect". It is left out, and the key says so, when showing it would shrink
   the funnel to less than half of the axis.
 - The SVG has no scripts or external fonts, and its description contains every study with its
-  effect and standard error for screen readers.
+  place in the list, effect and standard error for screen readers. Where two studies have the same
+  label, the notes add the place, for example "Smith 1986 (study 3)".
 
 The same lines about leave-one-out and Egger's test appear under the forest plot (`format=svg`)
 when `sensitivity` is on. The CSV gets one `leave_one_out` row per study and one `egger_test` row.
@@ -147,15 +157,16 @@ result repeats the ones that apply.
 | No study, or one study, with an effect | Both parts are `null` with a reason; `format=funnel` answers 422 `funnel_plot_unavailable` |
 | A study excluded from the main result | It has no row, because leaving it out changes nothing |
 | The remaining estimates are equal and `interval_method` is `hksj` | That row has a `note` and no numbers; the others are complete |
-| Estimates exactly on a line | Egger's test is refused, because its standard error would be 0 |
+| Estimates exactly on a line, apart from floating-point rounding | Egger's test is refused, because its standard error would be 0 |
 | Zero or infinite standard errors | Rejected with the whole request, as in the main analysis |
 
 Leave-one-out repeats the full calculation for every study. On an Apple laptop that was busy with
-other work, 200 ordinary studies (the most a request accepts) took 1.5 seconds with REML, 0.4 with
-PM and 0.02 with a fixed effect; 50 studies took 0.1 seconds with REML. REML gets slower when one
-standard error is extremely small beside the differences between the estimates. If studies × studies ×
-sampled tau² values exceeds 10 million, leave-one-out is skipped with a reason and Egger's test is
-still given. `tau2_method` `DL` or `PM` has no such limit.
+other work, 200 ordinary studies (the most a request accepts) took about 1.5 seconds with REML, 0.4
+with PM and 0.02 with a fixed effect; 50 studies took 0.1 seconds with REML. REML needs far more
+steps when the standard errors differ enormously or one is tiny beside the differences between the
+estimates. All re-fits of a request share a limit of 20 million steps, about 5 seconds. Beyond it,
+leave-one-out is skipped with a reason and Egger's test is still given. `tau2_method` `DL` or `PM`
+has no such limit.
 
 ## Methods and how they were checked
 
