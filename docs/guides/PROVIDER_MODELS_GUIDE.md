@@ -10,9 +10,9 @@ a resolved backend version. Today's defaults cannot identify a past run.
 the repository's OpenAI default since the 2026-12-13 update.
 [Claude Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)
 replaces Sonnet 5.5 for Anthropic. Its [request settings](#anthropic) differ
-even for text-only requests. [Gemini 4 Carbon and Neon](https://aistudio.google.com/docs/models)
-and [Gemini Helium](#gemini-helium), checked 2026-12-24, are alternatives to the
-selected Gemini 3.8 Flash.
+even for text-only requests. On **2026-12-31** [Gemini Helium](#gemini-helium)
+replaced Gemini 3.8 Flash for Google; [Gemini 4 Carbon and Neon](https://aistudio.google.com/docs/models)
+are alternatives to it.
 [Kimi K3.1 Pro](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart.md)
 remains the Moonshot default; [Kimi K3.2 Flash](#kimi-k32-flash), checked
 2026-12-29, is a cheaper opt-in for COST requests. See [selected defaults](#selected-defaults) and
@@ -77,7 +77,8 @@ endpoints, routing, budgets or the other selections (`claude-sonnet-5-5`,
 `gemini-3.8-flash` for the SPEED route, and `kimi-k3.1-pro`). The
 [defaults decision](#defaults-decision-for-the-2026-11-19-lineup) explains each role.
 The December 22 update changed only Anthropic's default and its
-[model-specific request settings](#anthropic).
+[model-specific request settings](#anthropic). The December 31 update changed
+only the Gemini default, to [Gemini Helium](#gemini-helium).
 Other catalog alternatives, including GPT-6.2 Sol and Gemini 4 Neon, are opt-in
 overrides; their offline payload pins are not live compatibility tests.
 In particular, Gemini 4 long-decode and latency recommendations
@@ -130,9 +131,9 @@ They are dated observations, not cost estimates for this repository's requests.
 | Anthropic | `claude-haiku-5-5` | High-volume, latency-sensitive tasks | from $0.10 / $0.50 |
 | [Google](https://aistudio.google.com/docs/models) | [`gemini-4-carbon`](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) | Strongest reasoning model; thinking `low`, `medium` (default), `high`. From 2026-12-15 it also serves every request for the deprecated `gemini-4-argon` | $4 / $20 (Standard since 2026-12-01; the $2 / $10 introductory price ended 2026-11-30) |
 | Google | [`gemini-4-neon`](https://aistudio.google.com/docs/whats-new-gemini-4-neon) | **New 2026-11-18.** Frontier-level intelligence with fast end-to-end task completion, between Hydrogen and Carbon; paid tier only; thinking `low`, `medium`, `high` (default), `xhigh` | $3 / $15 |
-| Google | [`gemini-helium`](https://aistudio.google.com/docs/whats-new-gemini-helium) | **Verified 2026-12-24.** Speed and efficiency for high-volume work; succeeds `gemini-4-hydrogen`; free and paid tiers; thinking `minimal`, `low`, `medium`, `high` (default), `xhigh`. [SPEED requests use `low`](#gemini-helium) | $1.50 / $7.50 |
+| Google | [`gemini-helium`](https://aistudio.google.com/docs/whats-new-gemini-helium) | **Verified 2026-12-31.** Speed and efficiency for high-volume work; succeeds `gemini-4-hydrogen`; free and paid tiers; thinking `minimal`, `low`, `medium`, `high` (default), `xhigh`. **repository SPEED default** [with `low` thinking](#gemini-helium) | $1.50 / $7.50 |
 | Google | [`gemini-4-hydrogen`](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) | Released 2026-11-12. Fast agentic workhorse; succeeded by `gemini-helium`, still available; thinking `low`, `medium`, `high` (default), `xhigh` | $1.50 / $7.50 |
-| Google | `gemini-3.8-flash` | Stable previous-generation Flash; **repository SPEED default** | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 |
+| Google | `gemini-3.8-flash` | Stable previous-generation Flash; repository SPEED default until 2026-12-31 | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 |
 | Google | `gemini-3.5-flash-lite` | Fastest, lowest-cost model | $0.30 / $2.50 |
 | Google | `gemini-4-argon` | **Deprecated 2026-12-01.** Formerly the efficient Gemini 4 frontier reasoning model. From **2026-12-15** it can no longer be selected in AI Studio, and API requests are routed to `gemini-4-carbon` at Carbon rates with the same API schema and rate limits. Never a repository default; explicit overrides stay accepted | $4 / $20 (Carbon rates) |
 | [Kimi](https://platform.kimi.ai/docs/models) | `kimi-k3.1-pro` | Flagship with a 1,048,576-token context; **repository default** | $2 / $10 |
@@ -178,14 +179,13 @@ See [selected defaults](#selected-defaults) for the current OpenAI and Anthropic
 | COST (Kimi) | `kimi-k3.1-pro` (kept) | Still Kimi's flagship; the K2 retirement does not affect it. |
 | DEFAULT and fallbacks (OpenAI unless configured) | `gpt-6.2-astra` (was `gpt-6-astra`) | The November flagship cost 20% less per token than its predecessor and retained Chat Completions with the same `model` + `messages` body. GPT-6.2 Sol stayed opt-in. GPT-6.3 Astra replaced this default on 2026-12-13. |
 
-The SPEED default was reviewed again on 2026-12-24 for
-[Gemini Helium](#gemini-helium), which succeeds Hydrogen, and kept.
+The SPEED default changed to [Gemini Helium](#gemini-helium) on 2026-12-31.
 To evaluate the new models now, set explicit overrides and restart. These
 commands set no credential and make no request:
 
 ```bash
 export SCHOLAR_RAG_OPENAI_MODEL=gpt-6.2-sol
-export SCHOLAR_RAG_GEMINI_MODEL=gemini-helium  # or gemini-4-neon, paid tier only
+export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-neon  # paid tier only
 export SCHOLAR_RAG_ANTHROPIC_MODEL=claude-fable-5-2
 ```
 
@@ -198,42 +198,46 @@ for bounded evaluation, saved provider/model evidence, and rollback.
 
 ### Gemini Helium
 
-**Checked 2026-12-24 America/Los_Angeles.** Google released
+**Checked 2026-12-31 America/Los_Angeles.** Google released
 [Gemini Helium](https://aistudio.google.com/docs/whats-new-gemini-helium)
 (`gemini-helium`) on 2026-12-18 as the successor to `gemini-4-hydrogen`, at the
 same $1.50 / $7.50 per 1M tokens. It is served by `generateContent`, the endpoint
-this adapter uses, on the free and paid tiers. To try it, set the model and restart:
+this adapter uses, on the free and paid tiers.
+
+**It is the default Gemini model since 2026-12-31.** The previous default,
+`gemini-3.8-flash`, was kept while it cost half as much. Google's
+[pricing page](https://aistudio.google.com/docs/pricing) ends that introductory
+price on 2026-12-31: from **2027-01-01** both models cost $1.50 / $7.50. Google
+describes Helium as its model for fast, high-volume work. We have not compared the
+two on this adapter for latency or answer quality. To keep the old model, set it and
+restart:
 
 ```bash
-export SCHOLAR_RAG_GEMINI_MODEL=gemini-helium
+export SCHOLAR_RAG_GEMINI_MODEL=gemini-3.8-flash
 ```
+
+The Gemini model is used only when `GEMINI_API_KEY` is set. `/query` always requests
+REASONING, which goes to Anthropic when that key is set, so this default matters for
+SPEED tasks and for setups where Gemini is the default or fallback provider.
 
 A thinking level controls how much the model reasons before it answers. Thinking
 tokens are billed as output and add waiting time. Helium uses `high` when a
 request names no level; Gemini 3.8 Flash uses `medium`. The adapter therefore
-sets a level for the route that is meant to be fast:
+always names a level for Helium:
 
 | Request | Level sent for `gemini-helium` | Why |
 | --- | --- | --- |
 | SPEED, for example extraction suggestions with `"task_type": "speed"` | `LOW` | Google recommends it for latency-sensitive work that still needs light reasoning |
-| REASONING, COST or DEFAULT, when Gemini is the fallback or default provider | None, so Helium's `high` applies | These tasks do not ask for the fastest answer |
+| REASONING, COST or DEFAULT, when Gemini is the fallback or default provider | `MEDIUM` | The level the previous default used, so the change of model does not also mean longer thinking inside the 60-second timeouts. Until 2026-12-31 no level was sent and Helium's `high` applied |
 
-`/query` always requests REASONING, so it is not affected. Other Gemini models
-receive no level, as before.
-
-**The SPEED default stays `gemini-3.8-flash`.** Flash costs $0.75 / $3.75 through
-2026-12-31, half of Helium's price. On **2027-01-01** Flash rises to $1.50 / $7.50
-and the [list prices](https://aistudio.google.com/docs/pricing) become equal, so
-price stops being a reason to prefer Flash. We have not compared their latency
-or answer quality on this adapter. Do that with your own questions before you
-switch, using the [selection and migration checklist](#selection-and-migration-checklist).
+Other Gemini models receive no level, as before.
 
 Limits that also apply to Helium:
 
 - The adapter sets no output limit, so Google's default of 65,536 tokens applies.
   Longer answers end in an error, not in a partial answer.
-- The 60-second HTTP timeouts and reasoning deadline are unchanged. Hard prompts at
-  `high` can exceed them.
+- The 60-second HTTP timeouts and reasoning deadline are unchanged. Hard prompts can
+  exceed them.
 - Do not add `temperature`, `top_p` or `top_k` in a custom adapter. Helium ignores
   the first two in their valid range, and Google asks callers to remove all three.
 - Saved runs record the requested model and task type, not the thinking level.
@@ -298,7 +302,7 @@ to `gemini-4-neon` for faster responses and lower per-turn spend.
 
 | Question | This repository |
 | --- | --- |
-| Does a default, route, fallback, or example select the deprecated Argon? | No. The SPEED route defaults to `gemini-3.8-flash` (see the [defaults decision](#defaults-decision-for-the-2026-11-19-lineup)), and neither `.env.example` nor any fallback names Argon. |
+| Does a default, route, fallback, or example select the deprecated Argon? | No. The SPEED route defaults to `gemini-helium` (see [Gemini Helium](#gemini-helium)), and neither `.env.example` nor any fallback names Argon. |
 | Is the deprecated `SCHOLAR_RAG_GEMINI_MODEL=gemini-4-argon` still accepted? | Yes. Settings accept custom IDs, and the ID keeps the same `contents`-only `generateContent` body, so requests keep working through Google's routing. |
 | What changes for such an override from 2026-12-15? | Carbon answers with its `medium` default thinking, because this adapter sends no `thinking_level`, output budget, or sampling field. As Carbon can think longer, these requests are more likely to hit the 60-second HTTPX timeouts and reasoning deadline, or to end in the rejected `CONTINUATION` hop. |
 | What does saved provenance record for the deprecated ID? | The requested `gemini-4-argon`, not the Carbon model that served it, as for the routed `gemini-2.5-pro` and `gemini-2.5-flash` IDs above. |
@@ -312,7 +316,7 @@ expose an older `.env` value. These commands set no credential and make no reque
 grep -n "gemini-4-argon" .env  # find a deprecated Argon override
 export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-carbon  # Google's direct replacement, same price
 export SCHOLAR_RAG_GEMINI_MODEL=gemini-4-neon    # or: faster, lower per-turn spend; paid tier only
-unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-flash SPEED default
+unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-helium SPEED default
 ```
 
 ## Selected Defaults
@@ -321,7 +325,7 @@ unset SCHOLAR_RAG_GEMINI_MODEL                   # or: back to the gemini-3.8-fl
 | --- | --- | --- |
 | OpenAI | `gpt-6.3-astra` | Flagship starting point in the [Using the latest model guide](https://developers.openai.com/api/docs/guides/latest-model); its [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra) supports text Chat Completions (verified 2026-12-13). Supersedes `gpt-6.2-astra` and `gpt-6-astra` (still available) at $8 / $40; see [GPT-6.2 Astra and Sol](#gpt-62-astra-and-sol). |
 | Anthropic | `claude-sonnet-5-6` | Latest Sonnet in the [catalog](https://platform.claude.com/docs/en/models/overview), at the same per-token price as 5.5. [Low effort](#anthropic) limits thinking within a shared 4,096-token budget but cannot guarantee a complete answer. |
-| Google | `gemini-3.8-flash` | Retained [Flash model](https://aistudio.google.com/docs/models) for the existing SPEED route, not Google's latest overall model. The newer `gemini-helium` and the paid-tier `gemini-4-neon` stay opt-in overrides (see the [2026-12-24 decision](#gemini-helium)). |
+| Google | `gemini-helium` | Google's [model for fast, high-volume work](https://aistudio.google.com/docs/models) on the SPEED route, not its strongest. The paid-tier `gemini-4-neon` stays an opt-in override (see the [2026-12-31 decision](#gemini-helium)). |
 | Moonshot | `kimi-k3.1-pro` | Latest flagship in the [current catalog](https://platform.kimi.ai/docs/models). The cheaper `kimi-k3.2-flash` stays an opt-in override (see the [2026-12-29 decision](#kimi-k32-flash)). The separately dated K3.1 contract check below covers both variants' K3 parameter constraints; this catalog review changes no payload. |
 
 The [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra)

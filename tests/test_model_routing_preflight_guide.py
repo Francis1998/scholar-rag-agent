@@ -113,7 +113,7 @@ def test_matrix_example_reports_every_real_route_and_requested_model(
     }
     models = {
         "anthropic": "claude-sonnet-5-6",
-        "gemini": "gemini-3.8-flash",
+        "gemini": "gemini-helium",
         "kimi": "kimi-k3.1-pro",
         "openai": "gpt-6.3-astra",
         "fake": None,
