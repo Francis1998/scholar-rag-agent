@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import random
 import re
 import sqlite3
 from contextlib import closing
@@ -820,3 +821,120 @@ def test_votes_from_different_revisions_never_become_a_team_verdict(api: Explore
     previous = report.prisma_updated_review.previous_version
     assert previous is not None and (previous.included, previous.unknown) == (0, 1)
     assert "reviewer-a: include" in export_search_update(report, "csv").content.decode()
+
+
+def test_a_citation_in_brackets_still_names_its_doi(api: ExplorerAPI) -> None:
+    collection = collect(
+        api,
+        ("Stored with a plain DOI", {"doi": "10.5555/caffeine"}),
+        ("Stored with brackets in its DOI", {"doi": "10.1016/s0140-6736(97)11096-0"}),
+    )
+    record = [("PMID", "600"), ("TI", "Retraction notice")]
+    record += [
+        ("ROF", "J Synth. 2021;1:1 (doi: 10.5555/caffeine)."),
+        ("ROF", "Lancet. 1998 (doi: 10.1016/S0140-6736(97)11096-0)."),
+    ]
+    report = compare(api, collection, nbib(record))
+    assert [len(item.notices) for item in report.papers] == [1, 1]
+
+
+def test_web_of_science_type_for_a_concern_marks_the_paper(api: ExplorerAPI) -> None:
+    table = (
+        f"PT\tTI\tDI\tDT\nJ\t{CAFFEINE}\t10.5555/caffeine\t"
+        "Article; Publication with Expression of Concern\n"
+    )
+    report = compare(api, imported(api), table.encode(), suffix="tsv")
+    assert notices(paper(report, CAFFEINE)) == [("expression_of_concern", "DT", False, False)]
+
+
+def test_a_copy_that_keeps_the_stored_types_means_no_change(api: ExplorerAPI) -> None:
+    retyped = article("11", CAFFEINE, ("PT", "Randomized Controlled Trial"))
+    both = compare(api, imported(api), nbib(retyped), nbib(article("11", CAFFEINE)))
+    assert paper(both, CAFFEINE).changes == ()
+
+
+def test_a_notice_reaches_a_new_record_through_its_duplicate(api: ExplorerAPI) -> None:
+    table = f"title,doi,pmid\n{MELATONIN},10.5555/m,\nCopy,10.5555/m,99\n".encode()
+    notice = nbib(article("601", "Retraction notice", ("ROF", "J. 2026. PMID: 99")))
+    files = [UploadedFile("a.csv", table), UploadedFile("b.nbib", notice)]
+    report = compare_search_update(api.container.paper_screening, files, into(imported(api)))
+    assert [item.field for item in report.new_records[0].notices] == ["ROF"]
+
+
+def test_many_notices_are_bounded_and_never_hide_the_other_kind(
+    api: ExplorerAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = [("RIN", f"Journal {number}") for number in range(30)] + [("ECI", "Journal")]
+    content = nbib(article("11", CAFFEINE, *notes))
+    collection = imported(api)
+    found = paper(compare(api, collection, content), CAFFEINE)
+    assert [item.kind for item in found.notices].count("retraction") == 20
+    assert [item.kind for item in found.notices].count("expression_of_concern") == 1
+    assert found.notices_omitted == 10
+    monkeypatch.setattr("storage.search_update.MAX_NOTICES", 30)
+    with pytest.raises(CollectionError) as refused:
+        compare(api, collection, content)
+    assert (refused.value.code, refused.value.status_code) == (
+        "search_update_too_many_notices",
+        413,
+    )
+
+
+RANDOM_CASES = 40
+
+
+def test_no_retraction_of_a_stored_paper_is_lost_in_random_exports(api: ExplorerAPI) -> None:
+    """Whatever identifiers survive, a retraction reaches its paper or the by-hand list."""
+    rng = random.Random(20261231)  # noqa: S311
+    warned = 0
+    for case in range(RANDOM_CASES):
+        works = [
+            {"doi": f"10.5555/w{n}", "pmid": str(100 + n), "title": f"Synthetic sleep trial {n}"}
+            for n in range(8)
+        ]
+        stored = [(work, {k for k in ("doi", "pmid") if rng.random() < 0.5}) for work in works[:6]]
+        for number, (work, known) in enumerate(stored):
+            metadata = {name: work[name] for name in known} | {"year": "2020"}
+            seed(api, f"case-{case}-{number}", work["title"], **metadata)
+        collection = api.container.paper_collections.create(
+            name=f"Case {case}", document_ids=[f"case-{case}-{n}" for n in range(6)]
+        )
+        records: list[dict[str, str]] = []
+        facts: list[tuple[dict[str, str], set[str], bool]] = []
+        for _ in range(10):
+            work = rng.choice(works)
+            given = {name for name in ("doi", "pmid", "title") if rng.random() < 0.6}
+            retracted = rng.random() < 0.5
+            record = {"TI": work["title"] if "title" in given else f"Other {rng.random()}"}
+            record |= {"PY": rng.choice(["2020", "2021"])}
+            record |= {"DO": work["doi"]} if "doi" in given else {}
+            record |= {"AN": f"PMID: {work['pmid']}"} if "pmid" in given else {}
+            if retracted:
+                sign = rng.choice(["title", "M3", "in", "of"])
+                if sign == "title":
+                    record["TI"] = f"RETRACTED: {record['TI']}"
+                elif sign == "M3":
+                    record["M3"] = "Retracted Publication"
+                elif sign == "in":
+                    record["N1"] = "Retraction in: J. PMID: 999999"
+                else:
+                    record = {"TI": "Notice", "N1": f"Retraction of: J. PMID: {work['pmid']}"}
+                    given = {"pmid"}
+            if rng.random() < 0.2:
+                record["VL"] = "9" * 65  # Over a limit, so the import skips the record.
+            records.append(record)
+            facts.append((work, given, retracted))
+        report = compare(api, collection, ris(*records), suffix="ris")
+        by_hand = {name for item in report.check_by_hand for name in item.candidates}
+        for item, (work, known) in zip(report.papers, stored, strict=True):
+            own = [(given, retracted) for other, given, retracted in facts if other is work]
+            reachable = known | {"title"}
+            for _ in own:
+                for given, _ in own:
+                    reachable |= given if given & reachable else set()
+            if any(retracted and given & reachable for given, retracted in own):
+                assert item.notices or item.document_id in by_hand, (case, item.title)
+                warned += 1
+            elif not any(retracted for _, retracted in own):
+                assert item.notices == (), (case, item.title)
+    assert warned > RANDOM_CASES

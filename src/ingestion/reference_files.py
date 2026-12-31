@@ -77,6 +77,7 @@ _NOTICE_TYPES: dict[str, tuple[NoticeKind, NoticeAbout]] = {
     "retraction of publication": ("retraction", "other_record"),
     "retraction notice": ("retraction", "other_record"),
     "retraction": ("retraction", "other_record"),
+    "publication with expression of concern": ("expression_of_concern", "this_record"),
     "expression of concern": ("expression_of_concern", "unclear"),
 }
 _RETRACTED_TITLE = re.compile(r"\W*retracted(?: (?:article|paper|publication))?\s*[:\])]")
@@ -283,16 +284,30 @@ def _relations(text: str) -> tuple[str, list[tuple[str, str, str]]]:
     return text[: matches[0].start()] if matches else text, relations
 
 
+def _doi_in_text(text: str) -> str:
+    """The first DOI in a citation, without the citation's own closing brackets or commas."""
+    match = _DOI_IN_TEXT.search(text)
+    if match is None:
+        return ""
+    doi = match.group(0)
+    while doi:
+        last = doi[-1]
+        opening = {")": "(", "]": "[", "}": "{", ">": "<"}.get(last)
+        if last not in ".,;:'\"" and (opening is None or doi.count(opening) >= doi.count(last)):
+            break
+        doi = doi[:-1]
+    return normalize_doi(doi)
+
+
 def _related_notice(kind: NoticeKind, name: str, text: str, about: NoticeAbout) -> RecordNotice:
     pmid = _PMID_IN_TEXT.search(text) if about == "other_record" else None
-    doi = _DOI_IN_TEXT.search(text) if about == "other_record" else None
     return RecordNotice(
         kind,
         name,
         text[:MAX_FIELD_CHARACTERS],
         about,
         normalize_pmid(pmid.group(1)) if pmid else "",
-        normalize_doi(doi.group(0)) if doi else "",
+        _doi_in_text(text) if about == "other_record" else "",
     )
 
 

@@ -149,7 +149,7 @@ decision count is withheld.
 | Where | About the paper itself | About another paper (the record is the notice) |
 | --- | --- | --- |
 | PubMed/NBIB comment fields | `RIN` "Retraction in", `ECI` "Expression of concern in" | `ROF` "Retraction of", `ECF` "Expression of concern for" |
-| Type: PubMed `PT`, RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
+| Type: PubMed `PT`, RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Publication with Expression of Concern` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
 | CSL-JSON `status` | `retracted` | |
 | Notes: RIS `N1`, CSL-JSON `note` | `Retraction in:`, `Expression of concern in:` | `Retraction of:`, `Expression of concern for:` |
 | Start of the title | `RETRACTED:`, `RETRACTED ARTICLE:`, `[Retracted]` | `Retraction:`, `Retraction notice`, `Retraction note` |
@@ -168,6 +168,7 @@ Otherwise it is listed to check by hand.
 - The stored paper is not changed, so a new retraction is reported again at every later
   update.
 - A new record that is already retracted is flagged too.
+- At most 20 notices of each kind are listed for one paper. `notices_omitted` counts the rest.
 
 ### Notices to check by hand
 
@@ -252,6 +253,7 @@ if report.can_apply:
 | 409 `collection_revision_conflict` | The collection changed. Read its current revision and compare again |
 | 413 `reference_file_too_large`, `reference_file_too_many_records` | Over the import's limits; split the export |
 | 413 `search_update_history_too_large` | More than 1,000 saved imports in one collection |
+| 413 `search_update_too_many_notices` | More than 20,000 retraction or concern notes in one request; split the export |
 | 422 `invalid_search_update` | `output` is unknown, or the request names a new collection |
 | 422 `invalid_reference_import` | The body is not valid; the message says what to send |
 

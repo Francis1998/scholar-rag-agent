@@ -84,6 +84,9 @@ _NOTICE_NAMES: dict[NoticeKind, str] = {
     "expression_of_concern": "expression of concern",
 }
 _IGNORED_TYPE_PREFIX = "research support"
+MAX_NOTICES = 20_000
+# Per paper and kind. One is enough for the warning; the rest are counted, not listed.
+MAX_NOTICES_PER_PAPER = 20
 NOTES = (
     "This comparison is read-only: no draft, paper, collection or screening decision was "
     "written. To add the new records, import the same files into the same collection revision "
@@ -164,6 +167,7 @@ class ComparedPaper(_Model):
     import_id: str | None
     import_file: str | None
     notices: tuple[UpdateNotice, ...]
+    notices_omitted: int
     changes: tuple[FieldChange, ...]
 
 
@@ -184,6 +188,7 @@ class NewRecord(_Model):
     duplicate_records: tuple[Position, ...]
     possible_papers: tuple[str, ...]
     notices: tuple[UpdateNotice, ...]
+    notices_omitted: int
 
 
 class EarlierFile(_Model):
@@ -282,6 +287,19 @@ class _Matches:
     primary: list[tuple[_Prepared, ReferenceFormat]] = field(default_factory=list)
     reason: MatchReason | None = None
     notices: dict[tuple[NoticeKind, str, str], UpdateNotice] = field(default_factory=dict)
+    kinds: dict[NoticeKind, int] = field(default_factory=dict)
+    omitted: int = 0
+
+    def add(self, notice: UpdateNotice) -> None:
+        key = (notice.kind, notice.field, notice.text)
+        if key in self.notices:
+            return
+        count = self.kinds.get(notice.kind, 0)
+        if count >= MAX_NOTICES_PER_PAPER:
+            self.omitted += 1
+            return
+        self.kinds[notice.kind] = count + 1
+        self.notices[key] = notice
 
 
 def _screening(
@@ -416,20 +434,21 @@ def _changes(paper: _Stored, member: _Member, matches: _Matches) -> tuple[FieldC
         if before_key and values and all(key != before_key for _, key, _ in values):
             after, _, position = values[0]
             changes.append(FieldChange(field=name, before=before, after=after, record=position))
-    same_format = [
-        item
-        for item, source_format in matches.primary
-        if source_format == paper.metadata.get("import_format") and item.record.publication_type
-    ]
     stored_types = _types([paper.metadata.get("publication_type", "")])
-    new_types = _types(item.record.publication_type for item in same_format)
-    if stored_types and new_types and stored_types.keys() != new_types.keys():
+    new_types = [
+        (_types([item.record.publication_type]), _position(item))
+        for item, source_format in matches.primary
+        if source_format == paper.metadata.get("import_format")
+    ]
+    new_types = [(types, position) for types, position in new_types if types]
+    if stored_types and new_types and all(t.keys() != stored_types.keys() for t, _ in new_types):
+        types, position = new_types[0]
         changes.append(
             FieldChange(
                 field="publication_type",
                 before="; ".join(stored_types.values()),
-                after="; ".join(new_types.values()),
-                record=_position(same_format[0]),
+                after="; ".join(types.values()),
+                record=position,
             )
         )
     return tuple(changes)
@@ -670,16 +689,17 @@ def _match(
     for source in evidence:
         unsure: dict[str, None] = {}
         listed: list[UpdateNotice] = []
+        links: dict[tuple[str, str, str], tuple[set[str], set[str]]] = {}
         for notice in source.record.notices:
-            certain, possible = linker.link(source, notice)
+            key = (notice.about, notice.of_doi, notice.of_pmid)
+            if key not in links:
+                links[key] = linker.link(source, notice)
+            certain, possible = links[key]
             targets = [(result.members[name], recorded[name]) for name in certain]
             new = _new_targets(source, notice, result.new, new_by_identifier)
             targets += [(matches, set()) for matches in new]
             for matches, known in targets:
-                matches.notices.setdefault(
-                    (notice.kind, notice.field, notice.text),
-                    _notice(notice, source.position, notice.kind in known),
-                )
+                matches.add(_notice(notice, source.position, notice.kind in known))
             if possible or not targets:
                 known_everywhere = bool(possible) and all(
                     notice.kind in recorded[name] for name in possible
@@ -799,6 +819,13 @@ def compare_search_update(
     plan = _plan(parsed, prepared, skipped, members, set(), history)
     known = {member.document_id: stored[member.document_id] for member in members}
     evidence = _evidence(prepared, plan.candidates, skipped)
+    if sum(len(item.record.notices) for item in evidence) > MAX_NOTICES:
+        raise CollectionError(
+            "search_update_too_many_notices",
+            f"The export has more than {MAX_NOTICES} retraction or concern notes; split it. "
+            "Nothing was compared.",
+            413,
+        )
     linker = _Linker(members, known, evidence)
     compared = _match(prepared, plan.candidates, evidence, parsed, linker, known, statuses or {})
     added_by: dict[str, tuple[str, str]] = {}
@@ -838,6 +865,7 @@ def compare_search_update(
                 import_id=source[0] if source else None,
                 import_file=source[1] if source else None,
                 notices=tuple(matches.notices.values()),
+                notices_omitted=matches.omitted,
                 changes=_changes(paper_stored, member, matches),
             )
         )
@@ -860,6 +888,7 @@ def compare_search_update(
             ),
             possible_papers=possible_papers[item.file_index, item.record_index],
             notices=tuple(compared.new[item.file_index, item.record_index].notices.values()),
+            notices_omitted=compared.new[item.file_index, item.record_index].omitted,
         )
         for item in plan.candidates
         if item.status == "new"
