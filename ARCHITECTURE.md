@@ -726,7 +726,10 @@ calls the import's own parse, prepare and plan functions, and reads members, imp
 and screening outcomes in one `resolved_collection` read transaction, so it stores no draft
 and writes nothing. The parsers keep retraction and expression-of-concern signals as
 `ReferenceRecord.notices`; they are outside the content-derived document ID, so stored papers
-keep their IDs. New records are added by the import itself: `ImportTarget.search_update` sets
+keep their IDs. `SkippedRecord.record` keeps what could be read of a record that is not
+importable, for its identifiers and notices only. A notice is attached to a paper through an
+identifier; links through titles, or through an identifier that leads to several papers, are
+listed in `check_by_hand`. New records are added by the import itself: `ImportTarget.search_update` sets
 the saved record's `kind`. `POST /collections/search-updates/preview` exposes the report. See
 the [search update guide](docs/guides/SEARCH_UPDATE_GUIDE.md).
 

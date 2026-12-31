@@ -17,7 +17,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from retrieval.duplicate_paper_cluster import _normalize_doi, _normalize_title
@@ -66,19 +66,38 @@ _QUOTED_FIELD = re.compile(rf"{_QUOTED}(?![^\t\r\n])")
 _CELL_QUOTE = re.compile(r'(?<![^\t\r\n])"')
 
 
-# Publication types that mark the paper itself, compared after casefolding and collapsing spaces.
-_NOTICE_TYPES: dict[str, NoticeKind] = {
-    "retracted publication": "retraction",
-    "retracted article": "retraction",
-    "retracted": "retraction",
-    "expression of concern": "expression_of_concern",
+# Whom a signal is about. "unclear": PubMed gives the type "Expression of Concern" to the
+# notice, other databases also to the paper it warns about.
+NoticeAbout = Literal["this_record", "other_record", "unclear"]
+# Compared after casefolding and collapsing spaces. NLM renamed "Retraction of Publication".
+_NOTICE_TYPES: dict[str, tuple[NoticeKind, NoticeAbout]] = {
+    "retracted publication": ("retraction", "this_record"),
+    "retracted article": ("retraction", "this_record"),
+    "retracted": ("retraction", "this_record"),
+    "retraction of publication": ("retraction", "other_record"),
+    "retraction notice": ("retraction", "other_record"),
+    "retraction": ("retraction", "other_record"),
+    "expression of concern": ("expression_of_concern", "unclear"),
 }
-# Types of the published notice itself; NLM renamed the first to the second.
-_PUBLISHED_NOTICE_TYPES = frozenset({"retraction of publication", "retraction notice"})
-_NOTICE_TITLE = re.compile(r"\W*(?:retracted(?: (?:article|paper|publication))?)\s*[:\])]")
-_NOTICE_PHRASES: tuple[tuple[re.Pattern[str], NoticeKind], ...] = (
-    (re.compile(r"\b(?:retraction|retracted) in ?:", re.IGNORECASE), "retraction"),
-    (re.compile(r"\bexpression of concern in ?:", re.IGNORECASE), "expression_of_concern"),
+_RETRACTED_TITLE = re.compile(r"\W*retracted(?: (?:article|paper|publication))?\s*[:\])]")
+_NOTICE_TITLES: tuple[tuple[re.Pattern[str], NoticeKind, NoticeAbout], ...] = (
+    (_RETRACTED_TITLE, "retraction", "this_record"),
+    (
+        re.compile(r"\W*retraction(?: (?:notice|note)\b|\s*[:\u2013\u2014]|\s*--)"),
+        "retraction",
+        "other_record",
+    ),
+    (
+        re.compile(r"\W*(?:editorial )?expression of concern\b"),
+        "expression_of_concern",
+        "unclear",
+    ),
+)
+# "Comment in: ..." and similar phrases in a note introduce another publication.
+_RELATION = re.compile(
+    r"\b(?:(retraction|retracted|expression of concern)|comment|erratum|corrected|correction"
+    r"|republished|update|updated|original report|summary) (in|of|for|on|from) ?:",
+    re.IGNORECASE,
 )
 _DOI_IN_TEXT = re.compile(r"\b10\.[0-9]{4,9}/\S+")
 
@@ -96,14 +115,13 @@ class ReferenceFileError(ValueError):
 class RecordNotice:
     """One retraction or expression-of-concern signal, quoted from the file.
 
-    ``of_pmid``/``of_doi`` are set only when the record is the published notice and names the
-    paper it is about; otherwise the signal is about the record itself.
+    ``of_pmid``/``of_doi`` name the paper a published notice is about, when the file says so.
     """
 
     kind: NoticeKind
     field: str
     text: str
-    is_notice_for: bool = False
+    about: NoticeAbout = "this_record"
     of_pmid: str = ""
     of_doi: str = ""
 
@@ -131,15 +149,25 @@ class ReferenceRecord:
     label: ImportedLabel | None = None
     notices: tuple[RecordNotice, ...] = ()
 
+    @property
+    def is_notice(self) -> bool:
+        """The record is, or may be, a published notice about another paper."""
+        return any(notice.about != "this_record" for notice in self.notices)
+
 
 @dataclass(frozen=True)
 class SkippedRecord:
-    """A reported, never imported record: 1-based index, first line and a stable reason."""
+    """A reported, never imported record: 1-based index, first line and a stable reason.
+
+    ``record`` keeps what could be read, so that a comparison still sees its identifiers and
+    notices. It may exceed the import limits and is never imported.
+    """
 
     record_index: int
     line: int | None
     reason: str
     message: str
+    record: ReferenceRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -225,61 +253,100 @@ def split_types(value: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in value.split(";") if part.strip())
 
 
-def notice_kind_of_type(value: str) -> NoticeKind | None:
+def base_title(title: str) -> str:
+    """``title_words`` without a leading ``RETRACTED:``, which publishers add later."""
+    folded = title.casefold()
+    match = _RETRACTED_TITLE.match(folded)
+    return title_words(folded[match.end() :] if match else folded)
+
+
+def notice_of_type(value: str) -> tuple[NoticeKind, NoticeAbout] | None:
     return _NOTICE_TYPES.get(_line(value).casefold())
 
 
-def notice_kind_of_title(title: str) -> NoticeKind | None:
-    """Publishers prefix a retracted paper's title, for example ``RETRACTED: ...``."""
-    return "retraction" if _NOTICE_TITLE.match(title.casefold()) else None
+def notice_of_title(title: str) -> tuple[NoticeKind, NoticeAbout] | None:
+    """For example ``RETRACTED: ...`` on a paper or ``Retraction notice to ...`` on a notice."""
+    folded = title.casefold()
+    return next(
+        ((kind, about) for shape, kind, about in _NOTICE_TITLES if shape.match(folded)), None
+    )
+
+
+def _relations(text: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """Split a note into its own text and ``(phrase, preposition, text)`` relations."""
+    matches = list(_RELATION.finditer(text))
+    ends = [match.start() for match in matches[1:]] + [len(text)]
+    relations = [
+        ((match.group(1) or "").casefold(), match.group(2).casefold(), text[match.start() : end])
+        for match, end in zip(matches, ends[: len(matches)], strict=True)
+    ]
+    return text[: matches[0].start()] if matches else text, relations
+
+
+def _related_notice(kind: NoticeKind, name: str, text: str, about: NoticeAbout) -> RecordNotice:
+    pmid = _PMID_IN_TEXT.search(text) if about == "other_record" else None
+    doi = _DOI_IN_TEXT.search(text) if about == "other_record" else None
+    return RecordNotice(
+        kind,
+        name,
+        text[:MAX_FIELD_CHARACTERS],
+        about,
+        normalize_pmid(pmid.group(1)) if pmid else "",
+        normalize_doi(doi.group(0)) if doi else "",
+    )
 
 
 def _notices(raw: _Raw, title: str, types: Sequence[str]) -> tuple[RecordNotice, ...]:
     """Signals from the title, types and comment fields; quoted text is cut at 512 characters."""
     found: list[RecordNotice] = []
-    for name, value in (("title", title), *(("publication type", value) for value in types)):
-        kind = notice_kind_of_title(value) if name == "title" else notice_kind_of_type(value)
-        if kind is not None:
-            found.append(RecordNotice(kind, name, value))
-    for name, value in raw.notice_values:
+    signal = notice_of_title(title)
+    if signal is not None:
+        found.append(RecordNotice(signal[0], "title", title[:MAX_FIELD_CHARACTERS], signal[1]))
+    values = [("publication type", value) for value in types]
+    for name, value in (*values, *raw.notice_values):
         text = _line(_CONTROL.sub(" ", value))
         if name in _NOTICE_TAGS:
-            kind, about_other = _NOTICE_TAGS[name]
-            pmid = _PMID_IN_TEXT.search(text) if about_other else None
-            doi = _DOI_IN_TEXT.search(text) if about_other else None
-            found.append(
-                RecordNotice(
-                    kind,
-                    name,
-                    text[:MAX_FIELD_CHARACTERS],
-                    about_other,
-                    normalize_pmid(pmid.group(1)) if pmid else "",
-                    normalize_doi(doi.group(0)) if doi else "",
-                )
-            )
-        elif name == "N1":
-            for phrase, kind in _NOTICE_PHRASES:
-                match = phrase.search(text)
-                if match is not None:
-                    quoted = text[match.start() : match.start() + MAX_FIELD_CHARACTERS]
-                    found.append(RecordNotice(kind, name, quoted))
+            kind, about = _NOTICE_TAGS[name]
+            found.append(_related_notice(kind, name, text, about))
+        elif name in _NOTE_FIELDS:
+            for phrase, preposition, quoted in _relations(text)[1]:
+                if phrase:
+                    kind = "expression_of_concern" if phrase.startswith("expr") else "retraction"
+                    about = "this_record" if preposition == "in" else "other_record"
+                    found.append(_related_notice(kind, name, quoted.strip(), about))
         else:
             for part in split_types(text):
-                kind = notice_kind_of_type(part)
-                if kind is not None:
-                    found.append(RecordNotice(kind, name, part))
-    if any(notice.is_notice_for for notice in found) or any(
-        value.casefold() in _PUBLISHED_NOTICE_TYPES for value in types
-    ):
-        # The record is the notice. PubMed types it "Expression of Concern", and some publishers
-        # title it "Retracted: ...", but both are about the other paper.
-        found = [
-            notice
-            for notice in found
-            if notice.field != "title"
-            and (notice.kind != "expression_of_concern" or notice.field != "publication type")
-        ]
-    return tuple(dict.fromkeys(found))
+                signal = notice_of_type(part)
+                if signal is not None:
+                    found.append(RecordNotice(signal[0], name, part, signal[1]))
+    return _consistent(found)
+
+
+def _consistent(found: Sequence[RecordNotice]) -> tuple[RecordNotice, ...]:
+    """Let an explicit relation decide what a type or title alone leaves open."""
+    explicit = {(notice.kind, notice.about) for notice in found if notice.about != "unclear"}
+    related = {
+        notice.kind
+        for notice in found
+        if notice.about == "other_record" and notice.field in (*_NOTICE_TAGS, *_NOTE_FIELDS)
+    }
+    is_notice = any(about == "other_record" for _, about in explicit)
+    result: list[RecordNotice] = []
+    for notice in found:
+        if notice.about == "unclear" and (notice.kind, "other_record") in explicit:
+            continue
+        if notice.about == "unclear" and (notice.kind, "this_record") in explicit:
+            notice = replace(notice, about="this_record")
+        if is_notice and notice.field == "title" and notice.about == "this_record":
+            continue  # Some publishers title the notice itself "Retracted: ...".
+        if (
+            notice.about == "other_record"
+            and notice.kind in related
+            and notice.field not in (*_NOTICE_TAGS, *_NOTE_FIELDS)
+        ):
+            continue
+        result.append(notice)
+    return tuple(dict.fromkeys(result))
 
 
 def _line(value: str) -> str:
@@ -293,10 +360,6 @@ def _paragraphs(value: str) -> str:
 
 def _unique(values: Iterable[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(value for value in values if value))
-
-
-def _skip(raw: _Raw, reason: str, message: str) -> SkippedRecord:
-    return SkippedRecord(raw.record_index, raw.line, reason, message)
 
 
 def publication_year(value: str) -> str:
@@ -359,23 +422,34 @@ def _limits(record: ReferenceRecord) -> tuple[str, str] | None:
 
 def _build(raw: _Raw) -> ReferenceRecord | SkippedRecord:
     """Validate one raw record; every rejection is explicit and nothing is clipped."""
-    if raw.problem is not None:
-        return _skip(raw, *raw.problem)
     texts = [value for values in raw.fields.values() for value in values]
     texts += [value for pair in raw.ids for value in pair]
-    if any(_UNSAFE.search(value) for value in texts):
-        return _skip(
-            raw,
+    unsafe = any(_UNSAFE.search(value) for value in texts)
+    if unsafe:
+        for name, values in raw.fields.items():
+            raw.fields[name] = [_UNSAFE.sub(" ", value) for value in values]
+        raw.ids = [(name, _UNSAFE.sub(" ", value)) for name, value in raw.ids]
+    record = _record(raw)
+    problem = raw.problem
+    if problem is None and unsafe:
+        problem = (
             "control_characters",
             "The record contains control characters or invalid Unicode; it was not imported.",
         )
+    if problem is None and not record.title:
+        problem = "missing_title", "The record has no title, so it cannot be screened."
+    problem = problem or _limits(record)
+    if problem is None:
+        return record
+    return SkippedRecord(raw.record_index, raw.line, *problem, record)
+
+
+def _record(raw: _Raw) -> ReferenceRecord:
     title = _line(raw.first("title"))
-    if not title:
-        return _skip(raw, "missing_title", "The record has no title, so it cannot be screened.")
     dois = raw.fields.get("doi", [])
     pmids = raw.fields.get("pmid", [])
     types = _unique(_line(value) for value in raw.fields.get("type", ()))
-    record = ReferenceRecord(
+    return ReferenceRecord(
         record_index=raw.record_index,
         line=raw.line,
         title=title,
@@ -395,8 +469,6 @@ def _build(raw: _Raw) -> ReferenceRecord | SkippedRecord:
         label=raw.label,
         notices=_notices(raw, title, [part for value in types for part in split_types(value)]),
     )
-    problem = _limits(record)
-    return record if problem is None else _skip(raw, *problem)
 
 
 def _decode(content: bytes) -> str:
@@ -467,13 +539,14 @@ _MEDLINE_MAP: _Mapping = (
 )
 
 
-# MEDLINE comment fields: (kind, whether the record is the notice about another paper)
-_NOTICE_TAGS: dict[str, tuple[NoticeKind, bool]] = {
-    "RIN": ("retraction", False),
-    "ECI": ("expression_of_concern", False),
-    "ROF": ("retraction", True),
-    "ECF": ("expression_of_concern", True),
+# MEDLINE comment fields: "Retraction in", "Expression of concern in", "... of" and "... for".
+_NOTICE_TAGS: dict[str, tuple[NoticeKind, NoticeAbout]] = {
+    "RIN": ("retraction", "this_record"),
+    "ECI": ("expression_of_concern", "this_record"),
+    "ROF": ("retraction", "other_record"),
+    "ECF": ("expression_of_concern", "other_record"),
 }
+_NOTE_FIELDS = frozenset({"N1", "note"})
 
 
 def _map_tags(raw: _Raw, tags: dict[str, list[str]], mapping: _Mapping) -> None:
@@ -492,20 +565,24 @@ def _ris_record(index: int, line: int, tags: dict[str, list[str]]) -> _Raw:
     for tag in ("ID", "AN", "DO", "DI"):
         raw.ids.extend((tag, value) for value in tags.get(tag, []) if value)
     database = " ".join(tags.get("DB", []) + tags.get("DP", [])).lower()
-    candidates = [
-        match.group(1)
-        for tag in ("AN", "N1", "M1", "M2")
-        for value in tags.get(tag, [])
-        for match in _PMID_IN_TEXT.finditer(value)
-    ]
+    accessions = tags.get("AN", [])
+    # The record's own fields first. A note may cite other papers, so only its text before the
+    # first "Retraction in:", "Comment in:" or similar phrase can hold the record's own PMID.
+    candidates = [match.group(1) for value in accessions for match in _PMID_IN_TEXT.finditer(value)]
+    if any(name in database for name in ("pubmed", "medline", "nlm")):
+        candidates += [value for value in accessions if value.strip().isdecimal()]
     candidates += [
         match.group(1)
         for value in tags.get("UR", [])
         for match in [_PUBMED_URL.search(value)]
         if match
     ]
-    if any(name in database for name in ("pubmed", "medline", "nlm")):
-        candidates += [value for value in tags.get("AN", []) if value.strip().isdecimal()]
+    candidates += [
+        match.group(1)
+        for tag in ("M1", "M2", "N1")
+        for value in tags.get(tag, [])
+        for match in _PMID_IN_TEXT.finditer(_relations(value)[0])
+    ]
     for candidate in candidates:
         raw.add("pmid", candidate)
     for tag in ("M3", "N1"):
@@ -536,7 +613,7 @@ def _ris(text: str) -> Iterator[_Raw]:
         if tag == "TY":
             if start is not None:
                 index += 1
-                yield _Raw(index, start, problem=("unterminated_record", _UNTERMINATED))
+                yield _unterminated(index, start, tags)
             start, tags, last = number, {"TY": [value]}, "TY"
         elif start is not None and tag == "ER":
             index += 1
@@ -547,7 +624,13 @@ def _ris(text: str) -> Iterator[_Raw]:
             last = tag
     if start is not None:
         index += 1
-        yield _Raw(index, start, problem=("unterminated_record", _UNTERMINATED))
+        yield _unterminated(index, start, tags)
+
+
+def _unterminated(index: int, line: int, tags: dict[str, list[str]]) -> _Raw:
+    raw = _ris_record(index, line, tags)
+    raw.problem = "unterminated_record", _UNTERMINATED
+    return raw
 
 
 _UNTERMINATED = "The RIS record has no ER line; it may be truncated and was not imported."
@@ -659,6 +742,7 @@ def _csl_record(index: int, item: object) -> _Raw:
     ):
         raw.add(name, _csl_text(item.get(key)))
     raw.add("year", _csl_year(item.get("issued")))
+    raw.notice_values.extend((key, _csl_text(item.get(key))) for key in ("status", "note"))
     for person in _csl_people(item.get("author")):
         raw.add("authors", person)
     keywords = _csl_text(item.get("keyword"))

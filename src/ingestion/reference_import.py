@@ -44,8 +44,10 @@ from ingestion.reference_files import (
     SkippedRecord,
     normalize_doi,
     normalize_pmid,
+    notice_of_type,
     parse_reference_file,
     publication_year,
+    split_types,
     title_key,
 )
 from retrieval.models import Document
@@ -310,9 +312,11 @@ def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> 
     }
     if record.line is not None:
         metadata["import_line"] = str(record.line)
-    notices = sorted({notice.kind for notice in record.notices if not notice.is_notice_for})
+    notices = sorted({item.kind for item in record.notices if item.about != "other_record"})
     if notices:
         metadata["import_notices"] = "; ".join(notices)
+    if record.is_notice:
+        metadata["import_is_notice"] = "true"
     return Document(
         document_id=stable_id(identity, "doc-ref-v1"),
         title=record.title,
@@ -363,7 +367,8 @@ def _signals(item: _Prepared) -> _Member:
         item.document.document_id,
         record.doi,
         record.pmid,
-        (key, record.year) if key and record.year else None,
+        # A notice often repeats the title and year of the paper it is about.
+        (key, record.year) if key and record.year and not record.is_notice else None,
     )
 
 
@@ -384,6 +389,7 @@ def _prepare(
                         record.line,
                         "metadata_too_large",
                         f"Stored metadata would exceed {MAX_METADATA_BYTES} bytes.",
+                        record,
                     )
                 )
             else:
@@ -544,6 +550,16 @@ class _Stored:
         names = (name for name in _YEAR_FIELDS if self.metadata.get(name, "").strip())
         return publication_year(self.metadata.get(next(names, ""), ""))
 
+    @property
+    def is_notice(self) -> bool:
+        """A published notice, from its import or, for older imports, from its type alone."""
+        return self.metadata.get("import_is_notice") == "true" or any(
+            signal is not None and signal[1] != "this_record"
+            for signal in map(
+                notice_of_type, split_types(self.metadata.get("publication_type", ""))
+            )
+        )
+
 
 def _stored(connection: sqlite3.Connection, document_ids: Sequence[str]) -> dict[str, _Stored]:
     return {
@@ -574,7 +590,7 @@ def _members(stored: dict[str, _Stored], document_ids: Sequence[str]) -> list[_M
                 document_id,
                 normalize_doi(doi),
                 normalize_pmid(metadata.get("pmid", "")),
-                (key, year) if key and year else None,
+                (key, year) if key and year and not paper.is_notice else None,
             )
         )
     return members

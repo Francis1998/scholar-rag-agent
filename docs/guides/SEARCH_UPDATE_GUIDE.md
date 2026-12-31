@@ -117,18 +117,20 @@ The Markdown report starts with what needs action. This is real output of the de
 
 | JSON field | Meaning |
 | --- | --- |
-| `totals` | All counts. `included_papers_with_new_notices` is the one to look at first |
-| `new_records[]` | Records the import would add. `duplicate_records` lists further copies in the export |
+| `totals` | All counts. Look at `included_papers_with_new_notices` and `included_papers_to_check_by_hand` first |
+| `check_by_hand[]` | Notices whose paper is not certain, with every paper they may concern ([below](#notices-to-check-by-hand)) |
+| `new_records[]` | Records the import would add. `duplicate_records` lists further copies in the export. `possible_papers` lists papers in the collection that the record may repeat |
 | `papers[]` | Every paper in the collection, in saved order |
-| `papers[].outcome` | `returned`; `not_returned` (an earlier import added it and the export lacks it); `not_from_an_import` (the export lacks it, but it never came from an import) |
-| `papers[].status`, `last_decision` | The status now, and the latest decision even when it is stale |
-| `papers[].notices[]`, `changes[]` | See the next two sections. `record` is `[file, record]` in the new export |
+| `papers[].outcome` | `returned`: the import matches a record to it. `possibly_returned`: a record shares an identifier or the title, but the import would not match it to this paper. `not_returned`: an earlier import added it and the export lacks it. `not_from_an_import`: the export lacks it, but it never came from an import |
+| `papers[].status`, `last_decision` | The status now, and the latest decision even when it is stale. `last_decision` is null when a team has no current outcome |
+| `papers[].recorded_decisions[]` | Each reviewer's latest saved decision and any resolution, with its collection revision and a stale mark |
+| `papers[].notices[]`, `changes[]` | See the next sections. `record` is `[file, record]` in the new export |
 | `earlier_files[]` | For each earlier file, how many of its papers came back |
 | `files[]` | The import's own summary for each new file, with every record it could not read |
 | `can_apply`, `blocking_reason` | `nothing_new`, or `capacity_exceeded` above 100 papers |
 
-The CSV has one row for each new record, each paper in the collection and each unreadable
-record. Every text cell starts with an apostrophe, so a spreadsheet never runs it as a formula.
+The CSV has one row for each new record, each notice to check by hand, each paper in the
+collection and each unreadable record. Every text cell starts with an apostrophe, so a spreadsheet never runs it as a formula.
 
 **Not returned is only information.** Databases correct their indexing, and a PubMed file
 cannot return a paper that only Embase holds. `earlier_files` makes that visible: if every
@@ -136,31 +138,51 @@ paper of `embase-2025.ris` is missing, you probably did not send the new Embase 
 record that could not be read also looks like a missing paper, so the report lists those too.
 
 **Named reviewers.** With [dual-reviewer screening](DUAL_REVIEWER_SCREENING_GUIDE.md) the
-status is the team's outcome. While blind mode is on, every status and decision count is
-withheld.
+status is the team's current outcome. Once the collection has changed, that outcome is stale.
+The report then shows the saved votes and resolutions with their revisions and does not work
+out a verdict from them. A paper with any saved include vote is still listed among the
+included papers that have a new notice. While blind mode is on, every status, vote and
+decision count is withheld.
 
 ## Retractions and expressions of concern
 
-| Where | What is recognised |
-| --- | --- |
-| PubMed/NBIB `PT` | `Retracted Publication`, `Expression of Concern` |
-| PubMed/NBIB `RIN`, `ECI` | "Retraction in" and "Expression of concern in": the paper has such a notice |
-| PubMed/NBIB `ROF`, `ECF` | "Retraction of" and "Expression of concern for": the record *is* the notice. The paper it names by PMID or DOI is flagged, even if the export lacks that paper |
-| RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Expression of Concern` |
-| RIS `N1` | A note with `Retraction in:`, `Retracted in:` or `Expression of concern in:` |
-| Any title | A title that starts with `RETRACTED:`, `RETRACTED ARTICLE:` or `[Retracted]`. Some publishers also give the notice such a title; outside PubMed files the two cannot be told apart |
+| Where | About the paper itself | About another paper (the record is the notice) |
+| --- | --- | --- |
+| PubMed/NBIB comment fields | `RIN` "Retraction in", `ECI` "Expression of concern in" | `ROF` "Retraction of", `ECF` "Expression of concern for" |
+| Type: PubMed `PT`, RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted` | `Retraction Notice`, `Retraction of Publication`, `Retraction` |
+| CSL-JSON `status` | `retracted` | |
+| Notes: RIS `N1`, CSL-JSON `note` | `Retraction in:`, `Expression of concern in:` | `Retraction of:`, `Expression of concern for:` |
+| Start of the title | `RETRACTED:`, `RETRACTED ARTICLE:`, `[Retracted]` | `Retraction:`, `Retraction notice`, `Retraction note` |
+
+The type or title `Expression of Concern` alone leaves open which of the two it is: PubMed
+gives this type to the notice. It counts for a paper stored with the record's own DOI or PMID.
+Otherwise it is listed to check by hand.
 
 - The report quotes the text it relied on, so you can check it.
+- A record that the import must skip, for example because it has more than 100 authors, still
+  gives its identifiers and notices to the comparison. The exception is a table row whose
+  columns do not line up: nothing in it can be trusted, so it is only listed as unreadable.
 - `already_recorded` is true when the stored paper carried the same kind of notice at import.
-  Those are listed but not counted as new. Papers imported before this feature have no record
-  of their `RIN`, `ECI`, `M3`, `DT` or `N1` fields, so such a notice counts as new.
+  Those are listed but not counted as new. Papers imported before this feature have a record
+  of their type and title only, so a notice in another field counts as new.
 - The stored paper is not changed, so a new retraction is reported again at every later
   update.
-- If several papers in the collection share a DOI or PMID, all of them are flagged. Changed
-  fields are compared for the first of them only, the one the import matches.
-- A separate notice that names no PMID or DOI, or a paper stored without them, cannot be
-  linked. It then appears as an ordinary new record.
 - A new record that is already retracted is flagged too.
+
+### Notices to check by hand
+
+A notice is attached to a paper only when an identifier says so: the paper has the DOI or PMID,
+or it is the only paper that other records in the export tie to that DOI or PMID. A matching
+title is enough only when the import matches the record to that paper, no other paper has the
+title, and no identifier contradicts it.
+
+Everything else goes to **Notices to check by hand**, with every paper it may concern and the
+included ones first. Expect some false alarms there, because a missed retraction is worse:
+
+- a `RETRACTED:` title without a shared DOI or PMID;
+- several papers in the collection with the same title, or tied to the same identifier;
+- a notice that names no paper, whose title contains the title of a paper;
+- a notice for which no paper in the collection was found.
 
 No flag does not mean that a paper is sound. RIS and CSV exports often leave retractions out.
 
@@ -168,7 +190,8 @@ No flag does not mean that a paper is sound. RIS and CSV exports often leave ret
 
 Records are matched to papers by the import's
 [duplicate rules](REFERENCE_IMPORT_GUIDE.md#duplicate-detection-rules): exact DOI, exact
-PMID, identical content, then the same title and year. For a matched paper:
+PMID, identical content, then the same title and year. One record matches at most one paper.
+For a matched paper:
 
 - A field changed only if both sides have a value and **no** matching record still gives the
   stored one. A second database that spells the title differently is not a change.
@@ -184,7 +207,7 @@ It keeps the studies of the previous version apart from the new search. The repo
 
 | Box | Field in `prisma_updated_review` |
 | --- | --- |
-| Studies included in previous version of review | `previous_version.included`, of which `included_stale` await confirmation |
+| Studies included in previous version of review | `previous_version.included`, of which `included_stale` await confirmation. `unknown` counts papers whose team outcome is stale; confirm those first |
 | Records identified | `records_identified` |
 | Duplicate records removed | `records_already_in_collection` + `duplicates_in_export` |
 | Records removed for other reasons | `records_removed_for_other_reasons` (could not be read) |
@@ -238,9 +261,13 @@ if report.can_apply:
   files, 2,097,152 bytes and 1,000 records per file, and 100 papers per collection.
 - The browser offers the report only as a Markdown download. There is no report page.
 - After an update, earlier decisions need confirmation at the new revision, as described above.
+- **The import may add a paper again** when only its title changed to `RETRACTED: ...`, or when
+  the new record shares no identifier with the stored paper. The import is deliberately
+  careful, because a false match would silently drop a study. The report lists such a record
+  under **New records** with the paper it may repeat. Remove the copy in the
+  [collection editor](NATIVE_COLLECTION_EDITOR_GUIDE.md) after importing.
 - A paper whose DOI, PMID and title all changed looks like one missing paper and one new record.
-- CSL-JSON has no retraction field, so only its title and type are checked. No retraction
-  database is queried.
+- No retraction database is queried.
 - Markup in a title, such as `<i>`, counts as words and can show up as a title change.
 
 ## How other tools handle updates

@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, get_args
@@ -19,11 +19,16 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict
 
 from ingestion.reference_files import (
+    MAX_TITLE_CHARACTERS,
     NoticeKind,
+    ParsedReferenceFile,
+    RecordNotice,
     ReferenceFormat,
     ReferenceRecord,
-    notice_kind_of_title,
-    notice_kind_of_type,
+    SkippedRecord,
+    base_title,
+    notice_of_title,
+    notice_of_type,
     split_types,
     title_words,
 )
@@ -36,20 +41,18 @@ from ingestion.reference_import import (
     ReferenceImportRecord,
     SQLiteReferenceImports,
     UploadedFile,
-    _keys,
     _Member,
     _members,
     _plan,
     _prepare,
     _Prepared,
-    _signals,
     _Stored,
     _stored,
     parse_uploads,
 )
 from retrieval.scope import MAX_DOCUMENT_IDS
 from storage.csv_export import csv_cell
-from storage.dual_screening import _basis, _read
+from storage.dual_screening import DEFAULT_REVIEWER, _read
 from storage.paper_collections import (
     CollectionError,
     CollectionId,
@@ -73,7 +76,7 @@ PaperStatus = Literal[
     "conflict",
     "withheld",
 ]
-Outcome = Literal["returned", "not_returned", "not_from_an_import"]
+Outcome = Literal["returned", "possibly_returned", "not_returned", "not_from_an_import"]
 ChangedField = Literal["title", "year", "doi", "publication_type"]
 Position = tuple[int, int]
 _NOTICE_NAMES: dict[NoticeKind, str] = {
@@ -90,8 +93,9 @@ NOTES = (
     "Not returned is information, not a reason to exclude. Databases correct their indexing, "
     "and a file from one database cannot return papers that only another database holds. It "
     "means something only when the complete search was run again.",
-    "A retraction or expression of concern is reported when the export carries it. The absence "
-    "of one is not a check that a paper is sound.",
+    "A retraction or expression of concern is reported when the export carries it. Where the "
+    "export does not say clearly which paper it concerns, it is listed to check by hand with "
+    "every paper it may concern. The absence of one is not a check that a paper is sound.",
     "Adding papers creates a new collection revision. Earlier decisions and their history are "
     "kept unchanged, but they show as stale until someone confirms them at the new revision.",
 )
@@ -112,6 +116,26 @@ class UpdateNotice(_Model):
     record: Position
 
 
+class NoticeToCheck(_Model):
+    """A notice whose paper is not certain. ``candidates`` are document IDs, included first."""
+
+    record: Position
+    title: str
+    notices: tuple[UpdateNotice, ...]
+    candidates: tuple[str, ...]
+
+
+class RecordedDecision(_Model):
+    """One saved decision exactly as recorded; stale means at an earlier collection revision."""
+
+    reviewer: str
+    is_resolution: bool
+    decision: Decision
+    decision_revision: int
+    collection_revision: int
+    stale: bool
+
+
 class FieldChange(_Model):
     field: ChangedField
     before: str
@@ -120,7 +144,11 @@ class FieldChange(_Model):
 
 
 class ComparedPaper(_Model):
-    """One current member, in collection order, and what the new export says about it."""
+    """One current member, in collection order, and what the new export says about it.
+
+    ``last_decision`` is null when a team has no current outcome: no verdict is worked out from
+    stale votes, and ``recorded_decisions`` lists them as they were saved.
+    """
 
     document_id: str
     title: str
@@ -130,6 +158,7 @@ class ComparedPaper(_Model):
     outcome: Outcome
     status: PaperStatus
     last_decision: Decision | None
+    recorded_decisions: tuple[RecordedDecision, ...]
     match_reason: MatchReason | None
     records: tuple[Position, ...]
     import_id: str | None
@@ -139,7 +168,11 @@ class ComparedPaper(_Model):
 
 
 class NewRecord(_Model):
-    """One record the import would add, with the export's own duplicates of it."""
+    """One record the import would add, with the export's own duplicates of it.
+
+    ``possible_papers`` are papers in the collection that it may repeat, although no import
+    rule matches them.
+    """
 
     record: Position
     line: int | None
@@ -149,6 +182,7 @@ class NewRecord(_Model):
     pmid: str
     document_id: str
     duplicate_records: tuple[Position, ...]
+    possible_papers: tuple[str, ...]
     notices: tuple[UpdateNotice, ...]
 
 
@@ -161,6 +195,7 @@ class EarlierFile(_Model):
     file_name: str
     papers: int
     returned: int
+    possibly_returned: int
     not_returned: int
 
 
@@ -172,21 +207,28 @@ class UpdateTotals(_Model):
     new_records: int
     papers_in_collection: int
     papers_returned: int
+    papers_possibly_returned: int
     papers_not_returned: int
     papers_not_from_an_import: int
     papers_changed: int
     papers_with_new_notices: int
     included_papers_with_new_notices: int | None
+    notices_to_check_by_hand: int
+    included_papers_to_check_by_hand: int | None
 
 
 class PreviousVersion(_Model):
-    """Latest recorded decisions on the papers the collection already holds."""
+    """Latest decisions on the papers the collection already holds.
+
+    ``unknown`` counts papers whose team decision is stale and must be confirmed first.
+    """
 
     papers: int
     included: int
     included_stale: int
     excluded: int
     undecided: int
+    unknown: int
 
 
 class PrismaUpdateCounts(_Model):
@@ -211,6 +253,7 @@ class SearchUpdateReport(_Model):
     blocking_reason: Literal["nothing_new", "capacity_exceeded"] | None
     totals: UpdateTotals
     prisma_updated_review: PrismaUpdateCounts
+    check_by_hand: tuple[NoticeToCheck, ...]
     new_records: tuple[NewRecord, ...]
     papers: tuple[ComparedPaper, ...]
     files: tuple[ImportFileSummary, ...]
@@ -222,6 +265,14 @@ class SearchUpdateReport(_Model):
 class _Status:
     status: PaperStatus
     last_decision: Decision | None = None
+    recorded: tuple[RecordedDecision, ...] = ()
+
+    @property
+    def maybe_included(self) -> bool:
+        """Included now or last time, or by any saved vote while there is no team outcome."""
+        if self.last_decision is not None:
+            return self.last_decision == "include"
+        return any(item.decision == "include" for item in self.recorded)
 
 
 @dataclass
@@ -244,39 +295,66 @@ def _screening(
             review = reviews.get(document_id)
             if review is None:
                 result[document_id] = _Status("unscreened")
-            elif review.collection_revision == collection.revision:
-                result[document_id] = _Status(review.decision, review.decision)
-            else:
-                result[document_id] = _Status("stale", review.decision)
+                continue
+            stale = review.collection_revision != collection.revision
+            recorded = RecordedDecision(
+                reviewer=DEFAULT_REVIEWER,
+                is_resolution=False,
+                decision=review.decision,
+                decision_revision=review.revision,
+                collection_revision=review.collection_revision,
+                stale=stale,
+            )
+            status: PaperStatus = "stale" if stale else review.decision
+            result[document_id] = _Status(status, review.decision, (recorded,))
         return "single_reviewer", result
     snapshot = _read(screening, connection, collection)
     if snapshot.protocol.blind:
         return "team", None
     for document_id in collection.document_ids:
         final = snapshot.final(document_id)
+        votes = [
+            RecordedDecision(
+                reviewer=entry.reviewer,
+                is_resolution=False,
+                decision=entry.decision,
+                decision_revision=entry.revision,
+                collection_revision=entry.collection_revision,
+                stale=not entry.current,
+            )
+            for entry in snapshot.decisions(document_id)
+        ]
+        if final.resolution is not None:
+            votes.append(
+                RecordedDecision(
+                    reviewer=final.resolution.resolver,
+                    is_resolution=True,
+                    decision=final.resolution.decision,
+                    decision_revision=final.resolution.revision,
+                    collection_revision=final.resolution.collection_revision,
+                    stale=final.resolution_status != "current",
+                )
+            )
         if final.decision is not None:
-            result[document_id] = _Status(final.decision, final.decision)
-        elif final.status == "stale":
-            decisions = snapshot.decisions(document_id)
-            last: Decision | None = None
-            if final.resolution is not None and final.resolution.basis == _basis(decisions):
-                last = final.resolution.decision
-            elif len(decisions) > 1 and len({entry.decision for entry in decisions}) == 1:
-                last = decisions[0].decision
-            result[document_id] = _Status("stale", last)
-        elif final.status == "conflict":
-            result[document_id] = _Status("conflict")
-        elif final.status == "single_review":
-            result[document_id] = _Status("single_review")
+            result[document_id] = _Status(final.decision, final.decision, tuple(votes))
         else:
-            result[document_id] = _Status("unscreened")
+            result[document_id] = _Status(_TEAM_STATUS[final.status], None, tuple(votes))
     return "team", result
+
+
+_TEAM_STATUS: dict[str, PaperStatus] = {
+    "stale": "stale",
+    "conflict": "conflict",
+    "single_review": "single_review",
+    "unscreened": "unscreened",
+}
 
 
 def _recorded_notices(paper: _Stored) -> set[NoticeKind]:
     """Notice kinds the stored paper already carries from its own import or connector."""
-    found = {notice_kind_of_title(paper.title)}
-    found.update(map(notice_kind_of_type, split_types(paper.metadata.get("publication_type", ""))))
+    signals = [notice_of_title(paper.title)]
+    signals += map(notice_of_type, split_types(paper.metadata.get("publication_type", "")))
+    found = {signal[0] for signal in signals if signal is not None and signal[1] != "other_record"}
     stored = split_types(paper.metadata.get("import_notices", ""))
     found.update(kind for kind in _NOTICE_NAMES if kind in stored)
     if any(
@@ -284,7 +362,7 @@ def _recorded_notices(paper: _Stored) -> set[NoticeKind]:
         for name in ("is_retracted", "retracted")
     ):
         found.add("retraction")
-    return {kind for kind in found if kind is not None}
+    return found
 
 
 def _types(values: Iterable[str]) -> dict[str, str]:
@@ -357,32 +435,167 @@ def _changes(paper: _Stored, member: _Member, matches: _Matches) -> tuple[FieldC
     return tuple(changes)
 
 
-def _add_notices(
-    record: ReferenceRecord,
-    position: Position,
-    targets: Iterable[tuple[_Matches, set[NoticeKind]]],
-    *,
-    about_other: tuple[str, str] | None = None,
-) -> None:
-    """Attach a record's own signals, or those of a published notice about ``about_other``."""
-    pairs = list(targets)
-    for notice in record.notices:
-        if notice.is_notice_for != (about_other is not None) or (
-            about_other is not None and about_other != (notice.of_pmid, notice.of_doi)
-        ):
-            continue
-        for matches, recorded in pairs:
-            matches.notices.setdefault(
-                (notice.kind, notice.field, notice.text),
-                UpdateNotice(
-                    kind=notice.kind,
-                    already_recorded=notice.kind in recorded,
-                    from_notice_record=notice.is_notice_for,
-                    field=notice.field,
-                    text=notice.text,
-                    record=position,
-                ),
-            )
+@dataclass(frozen=True)
+class _Evidence:
+    """One record of the export, importable or not, and what the import does with it."""
+
+    position: Position
+    record: ReferenceRecord
+    candidate: ImportCandidate | None
+
+
+class _Groups:
+    """Union-find over papers, identifiers and titles that belong together."""
+
+    def __init__(self) -> None:
+        self._parent: dict[Hashable, Hashable] = {}
+
+    def root(self, node: Hashable) -> Hashable:
+        parent = self._parent.setdefault(node, node)
+        while parent != node:
+            self._parent[node] = self._parent[parent]
+            node, parent = parent, self._parent[parent]
+        return node
+
+    def join(self, nodes: Sequence[Hashable]) -> None:
+        for node in nodes[1:]:
+            self._parent[self.root(node)] = self.root(nodes[0])
+
+
+def _identifiers(doi: str, pmid: str) -> list[Hashable]:
+    return [(name, value) for name, value in (("doi", doi), ("pmid", pmid)) if value]
+
+
+def _title_node(title: str) -> list[Hashable]:
+    """The import's rule for titles, at least four words, but without the year."""
+    words = base_title(title)
+    return [("title", words)] if words.count(" ") >= 3 else []
+
+
+class _Linker:
+    """Which papers a notice concerns, and which it may concern.
+
+    A paper is certain when it has the identifier itself, or when it is the only paper that the
+    export's records tie to that identifier. Everything reached through a title, or through an
+    identifier that leads to several papers, is only possible.
+    """
+
+    def __init__(
+        self,
+        members: Sequence[_Member],
+        stored: Mapping[str, _Stored],
+        evidence: Sequence[_Evidence],
+    ) -> None:
+        self._order = [member.document_id for member in members]
+        self._owners: dict[Hashable, list[str]] = {}
+        self._titles: dict[str, list[str]] = {}
+        self._words: list[tuple[str, str]] = []
+        self.notices = {name for name, paper in stored.items() if paper.is_notice}
+        self._exact, self._loose = _Groups(), _Groups()
+        for member in members:
+            identifiers = _identifiers(member.doi, member.pmid)
+            title = stored[member.document_id].title
+            for node in identifiers:
+                self._owners.setdefault(node, []).append(member.document_id)
+            if member.document_id in self.notices:
+                continue
+            self._exact.join([member.document_id, *identifiers])
+            self._loose.join([member.document_id, *identifiers, *_title_node(title)])
+            words = base_title(title)
+            if words:
+                self._titles.setdefault(words, []).append(member.document_id)
+                if words.count(" ") >= 3:
+                    self._words.append((f" {words} ", member.document_id))
+        for item in evidence:
+            if not item.record.is_notice:
+                identifiers = _identifiers(item.record.doi, item.record.pmid)
+                self._exact.join(identifiers)
+                self._loose.join([*identifiers, *_title_node(item.record.title)])
+        self._exact_members = self._by_root(self._exact)
+        self._loose_members = self._by_root(self._loose)
+        self._positions: dict[Hashable, list[Position]] = {}
+        for item in evidence:
+            nodes = self._nodes(item.record)
+            if nodes and not item.record.is_notice:
+                self._positions.setdefault(self._loose.root(nodes[0]), []).append(item.position)
+
+    def _by_root(self, groups: _Groups) -> dict[Hashable, list[str]]:
+        result: dict[Hashable, list[str]] = {}
+        for name in self._order:
+            if name not in self.notices:
+                result.setdefault(groups.root(name), []).append(name)
+        return result
+
+    @staticmethod
+    def _nodes(record: ReferenceRecord) -> list[Hashable]:
+        return [*_identifiers(record.doi, record.pmid), *_title_node(record.title)]
+
+    def owners(self, record: ReferenceRecord) -> set[str]:
+        """Papers stored with one of the record's own identifiers."""
+        nodes = _identifiers(record.doi, record.pmid)
+        return {name for node in nodes for name in self._owners.get(node, ())}
+
+    def possible(self, record: ReferenceRecord) -> set[str]:
+        """Papers a record may repeat, through identifiers of other records or its title."""
+        return {
+            name
+            for node in self._nodes(record)
+            for name in self._loose_members.get(self._loose.root(node), ())
+        }
+
+    def positions(self, document_id: str) -> tuple[Position, ...]:
+        return tuple(self._positions.get(self._loose.root(document_id), ()))
+
+    def _named(self, nodes: Sequence[Hashable]) -> tuple[set[str], set[str]]:
+        certain: set[str] = set()
+        possible: set[str] = set()
+        for node in nodes:
+            group = self._exact_members.get(self._exact.root(node), [])
+            own = [name for name in self._owners.get(node, ()) if name not in self.notices]
+            certain.update(own or (group if len(group) == 1 else ()))
+            possible.update(group, self._loose_members.get(self._loose.root(node), ()))
+        return certain, possible
+
+    def link(self, item: _Evidence, notice: RecordNotice) -> tuple[set[str], set[str]]:
+        """Certain and other possible papers for one notice of one record."""
+        record = item.record
+        matched = item.candidate.matched_document_id if item.candidate is not None else None
+        if notice.about == "this_record":
+            certain, possible = self._named(_identifiers(record.doi, record.pmid))
+            certain |= self.owners(record)
+            possible |= self.possible(record)
+            possible.update(self._titles.get(base_title(record.title), ()))
+            if matched is not None:
+                possible.add(matched)
+                if possible == {matched} and not self._conflicts(matched, record):
+                    certain.add(matched)
+            return certain, possible - certain
+        certain, possible = self._named(_identifiers(notice.of_doi, notice.of_pmid))
+        own = self.owners(record)
+        if notice.about == "unclear":
+            certain |= own
+        possible |= {name for name in own if name not in self.notices}
+        title = f" {title_words(record.title)} "
+        possible.update(name for words, name in self._words if words in title)
+        return certain, possible - certain
+
+    def _conflicts(self, document_id: str, record: ReferenceRecord) -> bool:
+        """The paper is stored with another DOI or PMID than the record that repeats its title."""
+        kinds = {node[0] for node in self._owned(document_id)}
+        nodes = _identifiers(record.doi, record.pmid)
+        return any(
+            isinstance(node, tuple)
+            and node[0] in kinds
+            and document_id not in self._owners.get(node, ())
+            for node in nodes
+        )
+
+    def _owned(self, document_id: str) -> list[tuple[str, str]]:
+        return [
+            node
+            for node, names in self._owners.items()
+            if document_id in names and isinstance(node, tuple)
+        ]
 
 
 @dataclass(frozen=True)
@@ -390,58 +603,130 @@ class _Compared:
     members: dict[str, _Matches]
     new: dict[Position, _Matches]
     duplicates: dict[Position, list[Position]]
+    by_hand: list[NoticeToCheck]
+
+
+def _evidence(
+    prepared: Sequence[_Prepared],
+    candidates: Sequence[ImportCandidate],
+    skipped: Mapping[int, Sequence[SkippedRecord]],
+) -> list[_Evidence]:
+    """Every record in file order, with those the import skips because of a limit or an error."""
+    found = [
+        _Evidence(_position(item), item.record, candidate)
+        for item, candidate in zip(prepared, candidates, strict=True)
+    ]
+    found += [
+        _Evidence((file_index, item.record_index), item.record, None)
+        for file_index, items in skipped.items()
+        for item in items
+        if item.record is not None
+    ]
+    return sorted(found, key=lambda item: item.position)
+
+
+def _notice(notice: RecordNotice, position: Position, recorded: bool) -> UpdateNotice:
+    return UpdateNotice(
+        kind=notice.kind,
+        already_recorded=recorded,
+        from_notice_record=notice.about == "other_record",
+        field=notice.field,
+        text=notice.text,
+        record=position,
+    )
 
 
 def _match(
     prepared: Sequence[_Prepared],
     candidates: Sequence[ImportCandidate],
-    formats: Sequence[ReferenceFormat],
-    members: Sequence[_Member],
+    evidence: Sequence[_Evidence],
+    parsed: Sequence[ParsedReferenceFile],
+    linker: _Linker,
     stored: Mapping[str, _Stored],
+    statuses: Mapping[str, _Status],
 ) -> _Compared:
-    """Group records by the import's own match; notices also follow a shared DOI or PMID."""
-    result = _Compared({member.document_id: _Matches() for member in members}, {}, {})
+    """Group records by the import's own match, then link every notice to papers."""
+    result = _Compared({name: _Matches() for name in stored}, {}, {}, [])
     recorded = {name: _recorded_notices(paper) for name, paper in stored.items()}
-    shared: dict[tuple[str, str], list[tuple[_Matches, set[NoticeKind]]]] = {}
-    for member in members:
-        target = (result.members[member.document_id], recorded[member.document_id])
-        for name, value in (("doi", member.doi), ("pmid", member.pmid)):
-            if value:
-                shared.setdefault((name, value), []).append(target)
+    new_by_identifier: dict[Hashable, dict[int, _Matches]] = {}
     for item, candidate in zip(prepared, candidates, strict=True):
-        position = _position(item)
-        record = item.record
-        targets = [
-            target
-            for key in (("doi", record.doi), ("pmid", record.pmid))
-            for target in shared.get(key, ())
-        ]
+        position, record = _position(item), item.record
         if candidate.matched_document_id is not None:
-            matches = result.members[candidate.matched_document_id]
-            matches.primary.append((item, formats[item.file_index - 1]))
+            name = candidate.matched_document_id
+            is_other = any(notice.about == "other_record" for notice in record.notices)
+            if is_other and name not in linker.notices:
+                continue  # A notice that shares the paper's DOI is not the paper.
+            matches = result.members[name]
+            matches.primary.append((item, parsed[item.file_index - 1].format))
             matches.reason = matches.reason or candidate.match_reason
-            targets.append((matches, recorded[candidate.matched_document_id]))
-        else:
-            first = candidate.matched_record or position
-            matches = result.new.setdefault(first, _Matches())
-            if candidate.matched_record is not None:
-                result.duplicates.setdefault(first, []).append(position)
-            else:
-                for name, value in (("doi", record.doi), ("pmid", record.pmid)):
-                    if value:
-                        shared.setdefault((name, value), []).append((matches, set()))
-            targets.append((matches, set()))
-        _add_notices(record, position, targets)
-    for item in prepared:
-        for about in dict.fromkeys(
-            (notice.of_pmid, notice.of_doi)
-            for notice in item.record.notices
-            if notice.is_notice_for and (notice.of_pmid or notice.of_doi)
-        ):
-            pmid, doi = about
-            targets = [*shared.get(("doi", doi), ()), *shared.get(("pmid", pmid), ())]
-            _add_notices(item.record, _position(item), targets, about_other=about)
+            continue
+        first = candidate.matched_record or position
+        matches = result.new.setdefault(first, _Matches())
+        if candidate.matched_record is not None:
+            result.duplicates.setdefault(first, []).append(position)
+        for node in _identifiers(record.doi, record.pmid):
+            new_by_identifier.setdefault(node, {})[id(matches)] = matches
+    ranks = {name: rank for rank, name in enumerate(stored)}
+    for source in evidence:
+        unsure: dict[str, None] = {}
+        listed: list[UpdateNotice] = []
+        for notice in source.record.notices:
+            certain, possible = linker.link(source, notice)
+            targets = [(result.members[name], recorded[name]) for name in certain]
+            new = _new_targets(source, notice, result.new, new_by_identifier)
+            targets += [(matches, set()) for matches in new]
+            for matches, known in targets:
+                matches.notices.setdefault(
+                    (notice.kind, notice.field, notice.text),
+                    _notice(notice, source.position, notice.kind in known),
+                )
+            if possible or not targets:
+                known_everywhere = bool(possible) and all(
+                    notice.kind in recorded[name] for name in possible
+                )
+                listed.append(_notice(notice, source.position, known_everywhere))
+                unsure.update(dict.fromkeys(possible))
+        if listed:
+            result.by_hand.append(
+                NoticeToCheck(
+                    record=source.position,
+                    title=source.record.title[:MAX_TITLE_CHARACTERS],
+                    notices=tuple(listed),
+                    candidates=tuple(
+                        sorted(
+                            unsure,
+                            key=lambda name: (
+                                name not in statuses or not statuses[name].maybe_included,
+                                ranks[name],
+                            ),
+                        )
+                    ),
+                )
+            )
     return result
+
+
+def _new_targets(
+    source: _Evidence,
+    notice: RecordNotice,
+    new: Mapping[Position, _Matches],
+    by_identifier: Mapping[Hashable, Mapping[int, _Matches]],
+) -> list[_Matches]:
+    """New records that the notice marks or names."""
+    if notice.about == "unclear":
+        return []
+    if notice.about == "other_record":
+        nodes = _identifiers(notice.of_doi, notice.of_pmid)
+    else:
+        nodes = _identifiers(source.record.doi, source.record.pmid)
+    found: dict[int, _Matches] = {}
+    for node in nodes:
+        found.update(by_identifier.get(node, {}))
+    if notice.about == "this_record" and source.candidate is not None:
+        own = new.get(source.candidate.matched_record or source.position)
+        if own is not None:
+            found[id(own)] = own
+    return list(found.values())
 
 
 def _history(
@@ -476,7 +761,7 @@ def _earlier_files(
                 if paper.import_id == record.import_id and paper.document_id in added
             ]
             if current:
-                returned = sum(paper.outcome == "returned" for paper in current)
+                outcomes = [paper.outcome for paper in current]
                 result.append(
                     EarlierFile(
                         import_id=record.import_id,
@@ -484,8 +769,9 @@ def _earlier_files(
                         imported_at=record.created_at,
                         file_name=file.file_name,
                         papers=len(current),
-                        returned=returned,
-                        not_returned=len(current) - returned,
+                        returned=outcomes.count("returned"),
+                        possibly_returned=outcomes.count("possibly_returned"),
+                        not_returned=outcomes.count("not_returned"),
                     )
                 )
     return tuple(result)
@@ -511,12 +797,10 @@ def compare_search_update(
         mode, statuses = _screening(screening, connection, collection)
     members = _members(stored, collection.document_ids)
     plan = _plan(parsed, prepared, skipped, members, set(), history)
-    compared = _match(prepared, plan.candidates, [file.format for file in parsed], members, stored)
-    exported: dict[tuple[MatchReason, object], list[Position]] = {}
-    for item in prepared:
-        for key in _keys(_signals(item)):
-            if key[1] is not None:
-                exported.setdefault(key, []).append(_position(item))
+    known = {member.document_id: stored[member.document_id] for member in members}
+    evidence = _evidence(prepared, plan.candidates, skipped)
+    linker = _Linker(members, known, evidence)
+    compared = _match(prepared, plan.candidates, evidence, parsed, linker, known, statuses or {})
     added_by: dict[str, tuple[str, str]] = {}
     for record in history:
         names = {file.file_index: file.file_name for file in record.files}
@@ -528,9 +812,9 @@ def compare_search_update(
         paper_stored = stored[member.document_id]
         matches = compared.members[member.document_id]
         source = added_by.get(member.document_id)
-        # The import matches a record to one paper. A second copy of that paper is returned too.
-        found = next((key for key in _keys(member) if key in exported), None)
+        # The import matches a record to one paper; others it may repeat are only possible.
         records = tuple(_position(item) for item, _ in matches.primary)
+        possible = () if records else linker.positions(member.document_id)
         status = _Status("withheld") if statuses is None else statuses[member.document_id]
         papers.append(
             ComparedPaper(
@@ -540,20 +824,28 @@ def compare_search_update(
                 doi=member.doi,
                 pmid=member.pmid,
                 outcome="returned"
-                if found is not None
+                if records
+                else "possibly_returned"
+                if possible
                 else "not_returned"
                 if source is not None
                 else "not_from_an_import",
                 status=status.status,
                 last_decision=status.last_decision,
-                match_reason=matches.reason or (found[0] if found else None),
-                records=records or tuple(exported[found] if found else ()),
+                recorded_decisions=status.recorded,
+                match_reason=matches.reason,
+                records=records or possible,
                 import_id=source[0] if source else None,
                 import_file=source[1] if source else None,
                 notices=tuple(matches.notices.values()),
                 changes=_changes(paper_stored, member, matches),
             )
         )
+    possible_papers: dict[Position, tuple[str, ...]] = {}
+    for prepared_item in prepared:
+        exported = prepared_item.record
+        similar = set() if exported.is_notice else linker.possible(exported)
+        possible_papers[_position(prepared_item)] = tuple(name for name in known if name in similar)
     new_records = tuple(
         NewRecord(
             record=(item.file_index, item.record_index),
@@ -566,6 +858,7 @@ def compare_search_update(
             duplicate_records=tuple(
                 compared.duplicates.get((item.file_index, item.record_index), ())
             ),
+            possible_papers=possible_papers[item.file_index, item.record_index],
             notices=tuple(compared.new[item.file_index, item.record_index].notices.values()),
         )
         for item in plan.candidates
@@ -573,6 +866,8 @@ def compare_search_update(
     )
     outcomes = [paper.outcome for paper in papers]
     alerted = [paper for paper in papers if _new_notices(paper)]
+    to_check = [item for item in compared.by_hand if not _recorded_everywhere(item)]
+    unsure = {name for item in to_check for name in item.candidates}
     totals = UpdateTotals(
         records_read=plan.totals.records_read,
         records_skipped=plan.totals.records_skipped,
@@ -581,16 +876,22 @@ def compare_search_update(
         new_records=len(new_records),
         papers_in_collection=len(papers),
         papers_returned=outcomes.count("returned"),
+        papers_possibly_returned=outcomes.count("possibly_returned"),
         papers_not_returned=outcomes.count("not_returned"),
         papers_not_from_an_import=outcomes.count("not_from_an_import"),
         papers_changed=sum(bool(paper.changes) for paper in papers),
         papers_with_new_notices=len(alerted),
         included_papers_with_new_notices=None
         if statuses is None
-        else sum(paper.last_decision == "include" for paper in alerted),
+        else sum(statuses[paper.document_id].maybe_included for paper in alerted),
+        notices_to_check_by_hand=len(to_check),
+        included_papers_to_check_by_hand=None
+        if statuses is None
+        else sum(statuses[name].maybe_included for name in unsure),
     )
     included = [paper for paper in papers if paper.last_decision == "include"]
     excluded = sum(paper.last_decision == "exclude" for paper in papers)
+    unknown = sum(paper.status == "stale" and paper.last_decision is None for paper in papers)
     blocking: Literal["nothing_new", "capacity_exceeded"] | None = (
         "nothing_new"
         if not new_records
@@ -615,7 +916,8 @@ def compare_search_update(
                 included=len(included),
                 included_stale=sum(paper.status == "stale" for paper in included),
                 excluded=excluded,
-                undecided=len(papers) - len(included) - excluded,
+                undecided=len(papers) - len(included) - excluded - unknown,
+                unknown=unknown,
             ),
             records_identified=totals.records_read,
             records_already_in_collection=totals.records_already_in_collection,
@@ -623,6 +925,7 @@ def compare_search_update(
             records_removed_for_other_reasons=totals.records_skipped,
             records_to_screen=totals.new_records,
         ),
+        check_by_hand=tuple(compared.by_hand),
         new_records=new_records,
         papers=tuple(papers),
         files=plan.files,
@@ -634,10 +937,27 @@ def _new_notices(paper: ComparedPaper) -> list[UpdateNotice]:
     return [notice for notice in paper.notices if not notice.already_recorded]
 
 
+def _recorded_everywhere(item: NoticeToCheck) -> bool:
+    return all(notice.already_recorded for notice in item.notices)
+
+
+def _maybe_included(paper: ComparedPaper) -> bool:
+    return _Status(paper.status, paper.last_decision, paper.recorded_decisions).maybe_included
+
+
+def _decision_text(item: RecordedDecision) -> str:
+    who = f"{item.reviewer}'s resolution" if item.is_resolution else item.reviewer
+    stale = ", stale" if item.stale else ""
+    return f"{who}: {item.decision} (collection revision {item.collection_revision}{stale})"
+
+
 def _status_text(paper: ComparedPaper) -> str:
-    if paper.status == "stale":
-        return f"stale (last decision: {paper.last_decision or 'none agreed'})"
-    return paper.status.replace("_", " ")
+    status = paper.status.replace("_", " ")
+    if paper.status == "stale" and paper.last_decision is not None:
+        return f"stale (last decision: {paper.last_decision})"
+    if paper.last_decision is None and paper.recorded_decisions:
+        return f"{status}; " + "; ".join(map(_decision_text, paper.recorded_decisions))
+    return status
 
 
 def _notice_text(notice: UpdateNotice) -> str:
@@ -671,8 +991,15 @@ def _markdown(report: SearchUpdateReport) -> str:
     withheld = "withheld (blind mode)"
     alerted = sorted(
         (paper for paper in report.papers if _new_notices(paper)),
-        key=lambda paper: paper.last_decision != "include",
+        key=lambda paper: not _maybe_included(paper),
     )
+    by_id = {paper.document_id: paper for paper in report.papers}
+
+    def named(identifiers: Iterable[str]) -> str:
+        return "; ".join(
+            f"{by_id[name].title} [{_status_text(by_id[name])}]" for name in identifiers
+        )
+
     sections = [
         "# Search update report\n",
         f"Collection {_md(report.collection_name)}, revision {report.collection_revision} "
@@ -691,7 +1018,22 @@ def _markdown(report: SearchUpdateReport) -> str:
                 for paper in alerted
                 for notice in _new_notices(paper)
             ],
-            "None on papers already in the collection.",
+            "None that clearly names a paper in the collection.",
+        ),
+        _section(
+            "Notices to check by hand",
+            ("Record", "Title of the record", "What the export says", "Papers it may concern"),
+            [
+                (
+                    _records_text([item.record]),
+                    item.title,
+                    "; ".join(map(_notice_text, item.notices)),
+                    named(item.candidates) or "no paper in the collection found",
+                )
+                for item in report.check_by_hand
+                if not _recorded_everywhere(item)
+            ],
+            "None.",
         ),
         "## Summary\n\n"
         + _table(
@@ -703,7 +1045,7 @@ def _markdown(report: SearchUpdateReport) -> str:
         ),
         _section(
             "New records",
-            ("Record", "Title", "Year", "DOI", "PMID", "Notices"),
+            ("Record", "Title", "Year", "DOI", "PMID", "Notices", "May repeat"),
             [
                 (
                     _records_text([item.record]),
@@ -712,6 +1054,7 @@ def _markdown(report: SearchUpdateReport) -> str:
                     item.doi,
                     item.pmid,
                     "; ".join(map(_notice_text, item.notices)),
+                    named(item.possible_papers),
                 )
                 for item in report.new_records
             ],
@@ -735,15 +1078,36 @@ def _markdown(report: SearchUpdateReport) -> str:
                 for paper in report.papers
                 if paper.outcome == "not_returned"
             ],
-            "Every paper from an earlier import is in the new export.",
+            "None.",
+        ),
+        _section(
+            "Papers the new export may return",
+            ("Paper", "Screening", "Records"),
+            [
+                (paper.title, _status_text(paper), _records_text(paper.records))
+                for paper in report.papers
+                if paper.outcome == "possibly_returned"
+            ],
+            "None.",
         ),
     ]
     if report.earlier_files:
         sections.append(
             _table(
-                ("Earlier file", "Papers", "Returned", "Not returned"),
+                ("Earlier file", "Papers", "Returned", "Possibly returned", "Not returned"),
                 [
-                    (item.file_name, str(item.papers), str(item.returned), str(item.not_returned))
+                    (
+                        item.file_name,
+                        *map(
+                            str,
+                            (
+                                item.papers,
+                                item.returned,
+                                item.possibly_returned,
+                                item.not_returned,
+                            ),
+                        ),
+                    )
                     for item in report.earlier_files
                 ],
             )
@@ -775,6 +1139,11 @@ def _markdown(report: SearchUpdateReport) -> str:
                 *(
                     [("- of these, still to confirm (stale)", str(previous.included_stale))]
                     if previous and previous.included_stale
+                    else []
+                ),
+                *(
+                    [("- team decision unknown until confirmed (stale)", str(previous.unknown))]
+                    if previous and previous.unknown
                     else []
                 ),
                 ("Records identified from this export", str(prisma.records_identified)),
@@ -824,7 +1193,9 @@ CSV_FIELDS = (
     "pmid",
     "screening_status",
     "last_decision",
+    "recorded_decisions",
     "match_reason",
+    "possible_papers",
     "new_notices",
     "recorded_notices",
     "changes",
@@ -835,7 +1206,7 @@ CSV_FIELDS = (
 
 
 def _csv(report: SearchUpdateReport) -> str:
-    """One row per new record, per paper in the collection, and per unreadable record."""
+    """One row per new record, notice to check, paper in the collection and unreadable record."""
     rows: list[dict[str, str | None]] = []
     for item in report.new_records:
         rows.append(
@@ -847,7 +1218,19 @@ def _csv(report: SearchUpdateReport) -> str:
                 "year": item.year,
                 "doi": item.doi,
                 "pmid": item.pmid,
+                "possible_papers": "; ".join(item.possible_papers),
                 "new_notices": "; ".join(map(_notice_text, item.notices)),
+            }
+        )
+    for check in report.check_by_hand:
+        kind = "recorded_notices" if _recorded_everywhere(check) else "new_notices"
+        rows.append(
+            {
+                "category": "check_by_hand",
+                "records": _records_text([check.record]),
+                "title": check.title,
+                "possible_papers": "; ".join(check.candidates),
+                kind: "; ".join(map(_notice_text, check.notices)),
             }
         )
     for paper in report.papers:
@@ -862,6 +1245,7 @@ def _csv(report: SearchUpdateReport) -> str:
                 "pmid": paper.pmid,
                 "screening_status": paper.status,
                 "last_decision": paper.last_decision,
+                "recorded_decisions": "; ".join(map(_decision_text, paper.recorded_decisions)),
                 "match_reason": paper.match_reason,
                 "new_notices": "; ".join(map(_notice_text, _new_notices(paper))),
                 "recorded_notices": "; ".join(

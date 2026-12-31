@@ -136,7 +136,7 @@ endings and a UTF-8 BOM are handled. Header lines before the first `TY` are igno
 | Authors | `AU`, `A1` | Repeated tags keep their order; exact repeats are dropped |
 | Year | `PY`, `Y1`, `DA` | First standalone four-digit year (`2021/03/14/` gives 2021) |
 | DOI | `DO`, `DI` | Normalized (see [Duplicate detection rules](#duplicate-detection-rules)) |
-| PMID | `PMID: n` in `AN`, `N1`, `M1`, `M2`; a PubMed `UR`; or a numeric `AN` when `DB`/`DP` names PubMed, MEDLINE or NLM | |
+| PMID | `PMID: n` in `AN`; a numeric `AN` when `DB`/`DP` names PubMed, MEDLINE or NLM; a PubMed `UR`; `PMID: n` in `M1`, `M2`, `N1` | In a note, only the text before a phrase such as `Comment in:` or `Retraction in:` counts, because the PMID after it belongs to another paper |
 | Journal | `JO`, `JF`, `T2`, `JA`, `J2` | |
 | Volume, issue, pages | `VL`, `IS`, `SP`-`EP` | |
 | Keywords | `KW` | Repeated |
@@ -426,7 +426,9 @@ order). The first matching rule decides, in this order:
 4. **Title + year**: the same title after casefolding, removing accents and punctuation
    and collapsing spaces, **and** the same four-digit year. Titles shorter than four words
    never match on title alone, so generic titles such as "Editorial" or "Correction" are
-   not merged, and a record without a year never matches on title.
+   not merged, and a record without a year never matches on title. A published retraction
+   notice or expression of concern never matches on title and year either, because it often
+   repeats those of the paper it is about.
 
 This is deliberately conservative: a false duplicate would silently drop a study from your
 review, while a missed one is still visible. Near-duplicates with slightly different
@@ -472,7 +474,8 @@ Every imported paper is a normal corpus document:
   `publication_type`, and the provenance keys `import_file`, `import_format`,
   `import_record_index`, `import_line` (when known), `import_file_sha256`,
   `import_original_ids` (a JSON list of `[tag, original value]` pairs) and `import_notices`
-  (`retraction` and/or `expression_of_concern`, only when the record carried one).
+  (`retraction` and/or `expression_of_concern`, only when the record carried one) and
+  `import_is_notice` (`true`, only for a published notice about another paper).
 
 When an identical paper is already stored (for example imported into another
 collection), it is **reused without being rewritten**: its first provenance stays, and the
