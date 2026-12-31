@@ -68,6 +68,7 @@ DRAFT_LIFETIME = timedelta(hours=24)
 MAX_HISTORY = 100
 SOURCE_TYPE = "reference_import"
 CandidateStatus = Literal["new", "duplicate_in_import", "duplicate_in_collection"]
+ImportKind = Literal["import", "search_update"]
 MatchReason = Literal["doi", "pmid", "document_id", "title_year"]
 DraftId = Annotated[
     str, StringConstraints(strict=True, min_length=36, max_length=36, pattern=r"^imd_[0-9a-f]{32}$")
@@ -104,6 +105,7 @@ class ImportTarget(_Model):
     collection_id: CollectionId | None = None
     collection_revision: Revision | None = None
     new_collection_name: CollectionName | None = None
+    search_update: bool = False
 
     @model_validator(mode="after")
     def _one_target(self) -> Self:
@@ -114,6 +116,8 @@ class ImportTarget(_Model):
             raise ValueError(
                 "Choose collection_id with collection_revision, or new_collection_name."
             )
+        if self.search_update and not existing:
+            raise ValueError("A search update needs an existing collection.")
         return self
 
 
@@ -209,6 +213,7 @@ class ReferenceImportRecord(_Model):
     """Saved provenance: per-file counts and where every added paper came from."""
 
     schema_version: Literal["1.0"] = "1.0"
+    kind: ImportKind = "import"
     import_id: ImportId
     draft_id: DraftId
     collection_id: CollectionId
@@ -305,6 +310,9 @@ def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> 
     }
     if record.line is not None:
         metadata["import_line"] = str(record.line)
+    notices = sorted({notice.kind for notice in record.notices if not notice.is_notice_for})
+    if notices:
+        metadata["import_notices"] = "; ".join(notices)
     return Document(
         document_id=stable_id(identity, "doc-ref-v1"),
         title=record.title,
@@ -524,10 +532,22 @@ def _metadata(value: object) -> dict[str, str]:
     return {key: item for key, item in decoded.items() if isinstance(item, str)}
 
 
-def _members(connection: sqlite3.Connection, document_ids: Sequence[str]) -> list[_Member]:
-    """Read only titles and DOI/PMID/year metadata; unreadable metadata is no signal."""
-    rows = {
-        row["document_id"]: row
+@dataclass(frozen=True)
+class _Stored:
+    """What the corpus holds for one member; unreadable metadata is empty."""
+
+    title: str
+    metadata: dict[str, str]
+
+    @property
+    def year(self) -> str:
+        names = (name for name in _YEAR_FIELDS if self.metadata.get(name, "").strip())
+        return publication_year(self.metadata.get(next(names, ""), ""))
+
+
+def _stored(connection: sqlite3.Connection, document_ids: Sequence[str]) -> dict[str, _Stored]:
+    return {
+        row["document_id"]: _Stored(row["title"], _metadata(row["metadata"]))
         for row in connection.execute(
             "SELECT document_id, "
             "CASE WHEN typeof(title) = 'text' THEN substr(title, 1, 4096) ELSE '' END AS title, "
@@ -536,20 +556,19 @@ def _members(connection: sqlite3.Connection, document_ids: Sequence[str]) -> lis
             (json.dumps(list(document_ids)),),
         )
     }
+
+
+def _members(stored: dict[str, _Stored], document_ids: Sequence[str]) -> list[_Member]:
+    """Duplicate signals from titles and DOI/PMID/year metadata, in membership order."""
     members: list[_Member] = []
     for document_id in document_ids:
-        row = rows.get(document_id)
-        if row is None:
+        paper = stored.get(document_id)
+        if paper is None:
             continue
-        metadata = _metadata(row["metadata"])
+        metadata = paper.metadata
         doi = next((metadata[name] for name in DOI_FIELDS if metadata.get(name, "").strip()), "")
-        year = publication_year(
-            next(
-                (metadata[name] for name in _YEAR_FIELDS if metadata.get(name, "").strip()),
-                "",
-            )
-        )
-        key = title_key(row["title"])
+        year = paper.year
+        key = title_key(paper.title)
         members.append(
             _Member(
                 document_id,
@@ -662,7 +681,9 @@ class SQLiteReferenceImports:
                         409,
                     )
                 name = collection.name
-                members = _members(connection, collection.document_ids)
+                members = _members(
+                    _stored(connection, collection.document_ids), collection.document_ids
+                )
                 history = self._read_history(connection, collection.collection_id)
             else:
                 name = target.new_collection_name or ""
@@ -686,12 +707,12 @@ class SQLiteReferenceImports:
 
     @staticmethod
     def _read_history(
-        connection: sqlite3.Connection, collection_id: str
+        connection: sqlite3.Connection, collection_id: str, *, limit: int = MAX_HISTORY
     ) -> list[ReferenceImportRecord]:
         rows = connection.execute(
             "SELECT record FROM reference_imports WHERE collection_id = ? "
             "ORDER BY created_at DESC, import_id DESC LIMIT ?",
-            (collection_id, MAX_HISTORY),
+            (collection_id, limit),
         ).fetchall()
         try:
             return [ReferenceImportRecord.model_validate_json(row[0]) for row in rows]
@@ -879,6 +900,7 @@ class SQLiteReferenceImports:
 
             def record_import(connection: sqlite3.Connection, collection: PaperCollection) -> None:
                 record = ReferenceImportRecord(
+                    kind="search_update" if target.search_update else "import",
                     import_id=f"imp_{uuid4().hex}",
                     draft_id=draft_id,
                     collection_id=collection.collection_id,

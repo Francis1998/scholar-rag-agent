@@ -1,0 +1,524 @@
+"""Search updates: new, returned, missing and changed records, notices, and a safe apply."""
+
+import csv
+import io
+import json
+import sqlite3
+from contextlib import closing
+
+import pytest
+
+from ingestion.reference_import import ImportTarget, UploadedFile
+from retrieval.models import Document
+from storage.paper_collections import CollectionEdit, CollectionError, PaperCollection
+from storage.paper_screening import Decision, ScreeningSubmission
+from storage.search_update import (
+    ComparedPaper,
+    SearchUpdateReport,
+    compare_search_update,
+    export_search_update,
+)
+from tests.test_corpus_explorer import ExplorerAPI
+from tests.test_corpus_explorer import api as api
+from tests.test_reference_import import into, new, ris, rows, seed, service
+
+CAFFEINE = "Caffeine timing and sleep onset in adolescents"
+NAPPING = "Napping and memory consolidation in older adults"
+LIGHT = "Blue light exposure and melatonin in shift workers"
+MELATONIN = "Melatonin for jet lag in long haul travellers"
+
+
+def nbib(*records: list[tuple[str, str]]) -> bytes:
+    blocks = ["\n".join(f"{tag:<4}- {value}" for tag, value in record) for record in records]
+    return ("\n\n".join(blocks) + "\n").encode()
+
+
+def article(
+    pmid: str, title: str, *extra: tuple[str, str], year: str = "2021"
+) -> list[tuple[str, str]]:
+    return [("PMID", pmid), ("TI", title), ("DP", year), ("PT", "Journal Article"), *extra]
+
+
+FIRST_SEARCH = nbib(
+    article("11", CAFFEINE, ("LID", "10.5555/caffeine [doi]")),
+    article("12", NAPPING, year="2020"),
+    article("13", LIGHT, year="2019"),
+)
+
+
+def imported(
+    api: ExplorerAPI, content: bytes = FIRST_SEARCH, name: str = "2025.nbib"
+) -> PaperCollection:
+    preview = service(api).preview([UploadedFile(name, content)], new("Sleep review"))
+    return service(api).commit(preview.draft_id).collection
+
+
+def decide(api: ExplorerAPI, collection: PaperCollection, *decisions: Decision) -> None:
+    for document_id, decision in zip(collection.document_ids, decisions, strict=False):
+        api.container.paper_screening.submit(
+            collection.collection_id,
+            document_id,
+            ScreeningSubmission(
+                collection_revision=collection.revision,
+                expected_decision_revision=0,
+                decision=decision,
+                reason=f"Synthetic {decision}",
+            ),
+        )
+
+
+def compare(
+    api: ExplorerAPI, collection: PaperCollection, *contents: bytes, suffix: str = "nbib"
+) -> SearchUpdateReport:
+    files = [UploadedFile(f"new-{n}.{suffix}", content) for n, content in enumerate(contents, 1)]
+    return compare_search_update(api.container.paper_screening, files, into(collection))
+
+
+def paper(report: SearchUpdateReport, title: str) -> ComparedPaper:
+    (found,) = [item for item in report.papers if item.title == title]
+    return found
+
+
+def notices(item: ComparedPaper) -> list[tuple[str, str, bool, bool]]:
+    return [(n.kind, n.field, n.already_recorded, n.from_notice_record) for n in item.notices]
+
+
+def test_reports_new_known_and_missing_records_with_their_screening_status(
+    api: ExplorerAPI,
+) -> None:
+    collection = imported(api)
+    decide(api, collection, "include", "exclude")
+    report = compare(
+        api,
+        collection,
+        nbib(
+            article("99", MELATONIN, year="2026"),
+            article("11", CAFFEINE),
+            article("12", NAPPING, year="2020"),
+            [("PMID", "77"), ("AB", "A record without a title.")],
+        ),
+        ris({"TI": MELATONIN, "PY": "2026"}),
+    )
+    assert [(item.record, item.title) for item in report.new_records] == [((1, 1), MELATONIN)]
+    assert report.new_records[0].duplicate_records == ((2, 1),)
+    assert [(item.title, item.outcome, item.status) for item in report.papers] == [
+        (CAFFEINE, "returned", "include"),
+        (NAPPING, "returned", "exclude"),
+        (LIGHT, "not_returned", "unscreened"),
+    ]
+    assert [item.records for item in report.papers] == [((1, 2),), ((1, 3),), ()]
+    assert paper(report, LIGHT).import_file == "2025.nbib"
+    assert not any(item.changes or item.notices for item in report.papers)
+    (earlier,) = report.earlier_files
+    assert (earlier.papers, earlier.returned, earlier.not_returned) == (3, 2, 1)
+    counts = report.prisma_updated_review
+    assert counts.previous_version is not None
+    assert counts.previous_version.model_dump() == {
+        "papers": 3,
+        "included": 1,
+        "included_stale": 0,
+        "excluded": 1,
+        "undecided": 1,
+    }
+    assert (
+        counts.records_identified
+        == 5
+        == (
+            counts.records_already_in_collection
+            + counts.duplicates_in_export
+            + counts.records_removed_for_other_reasons
+            + counts.records_to_screen
+        )
+    )
+    assert (counts.records_to_screen, counts.duplicates_in_export) == (1, 1)
+
+
+def test_comparison_writes_nothing_and_apply_adds_only_the_new_records(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    decide(api, collection, "include", "exclude")
+    decisions = rows(api, "SELECT * FROM paper_screening_decisions ORDER BY document_id")
+    history = rows(api, "SELECT * FROM paper_screening_history ORDER BY document_id, revision")
+    before = api.path.read_bytes()
+    content = nbib(article("11", CAFFEINE), article("99", MELATONIN, year="2026"))
+    report = compare(api, collection, content)
+    assert api.path.read_bytes() == before
+    assert report.can_apply and report.blocking_reason is None
+
+    target = into(collection).model_copy(update={"search_update": True})
+    preview = service(api).preview([UploadedFile("new-1.nbib", content)], target)
+    assert [item.document_id for item in preview.candidates if item.status == "new"] == [
+        item.document_id for item in report.new_records
+    ]
+    result = service(api).commit(preview.draft_id)
+    assert result.record.kind == "search_update"
+    assert result.collection.document_ids == (
+        *collection.document_ids,
+        report.new_records[0].document_id,
+    )
+    assert rows(api, "SELECT * FROM paper_screening_decisions ORDER BY document_id") == decisions
+    assert (
+        rows(api, "SELECT * FROM paper_screening_history ORDER BY document_id, revision") == history
+    )
+    kinds = [record.kind for record in service(api).history(collection.collection_id).imports]
+    assert kinds == ["search_update", "import"]
+
+    again = compare(api, result.collection, content)
+    assert (again.can_apply, again.blocking_reason) == (False, "nothing_new")
+    assert [(item.status, item.last_decision) for item in again.papers] == [
+        ("stale", "include"),
+        ("stale", "exclude"),
+        ("unscreened", None),
+        ("unscreened", None),
+    ]
+    previous = again.prisma_updated_review.previous_version
+    assert previous is not None and (previous.included, previous.included_stale) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        (("PT", "Retracted Publication"), ("retraction", "publication type")),
+        (("RIN", "J Synth. 2026;1:2. PMID: 500"), ("retraction", "RIN")),
+        (("ECI", "J Synth. 2026;1:3. PMID: 501"), ("expression_of_concern", "ECI")),
+        (("PT", "Expression of Concern"), ("expression_of_concern", "publication type")),
+    ],
+)
+def test_a_new_notice_on_an_included_paper_is_reported_first(
+    api: ExplorerAPI, extra: tuple[str, str], expected: tuple[str, str]
+) -> None:
+    collection = imported(api)
+    decide(api, collection, "exclude", "include")
+    report = compare(
+        api,
+        collection,
+        nbib(
+            article("11", CAFFEINE, ("PT", "Retracted Publication")),
+            article("12", NAPPING, extra, year="2020"),
+        ),
+    )
+    assert notices(paper(report, NAPPING)) == [(*expected, False, False)]
+    assert report.totals.papers_with_new_notices == 2
+    assert report.totals.included_papers_with_new_notices == 1
+    text = export_search_update(report, "markdown").content.decode()
+    assert text.index("Napping and memory") < text.index("Caffeine timing")
+
+
+def test_a_notice_recorded_at_import_is_not_reported_as_new(api: ExplorerAPI) -> None:
+    first = nbib(
+        article("11", CAFFEINE, ("PT", "Retracted Publication")),
+        article("12", NAPPING, ("ECI", "J Synth. 2024;1:3. PMID: 501")),
+    )
+    collection = imported(api, first)
+    report = compare(api, collection, first)
+    assert notices(paper(report, CAFFEINE)) == [("retraction", "publication type", True, False)]
+    assert notices(paper(report, NAPPING)) == [("expression_of_concern", "ECI", True, False)]
+    assert report.totals.papers_with_new_notices == 0
+
+
+def test_a_separate_notice_reaches_the_paper_it_names_even_when_that_is_not_returned(
+    api: ExplorerAPI,
+) -> None:
+    collection = imported(api)
+    concern = article(
+        "601",
+        "Expression of concern on a synthetic light study",
+        ("PT", "Expression of Concern"),
+        ("ECF", "J Synth. 2019;1:9. doi: 10.5555/other. PMID: 13"),
+    )
+    retraction = article(
+        "600",
+        "Retraction of a synthetic caffeine study",
+        ("PT", "Retraction Notice"),
+        ("ROF", "J Synth. 2021;1:1. doi: 10.5555/caffeine."),
+    )
+    report = compare(api, collection, nbib(retraction, concern))
+    assert notices(paper(report, CAFFEINE)) == [("retraction", "ROF", False, True)]
+    assert notices(paper(report, LIGHT)) == [("expression_of_concern", "ECF", False, True)]
+    assert paper(report, CAFFEINE).outcome == "not_returned"
+    assert [item.notices for item in report.new_records] == [(), ()]
+
+
+def test_a_retraction_reaches_every_member_with_that_doi_and_every_copy_of_a_new_record(
+    api: ExplorerAPI,
+) -> None:
+    seed(api, "copy-a", "An excluded copy of one paper", doi="10.5555/twin")
+    seed(api, "copy-b", "The included copy of that paper", doi="https://doi.org/10.5555/TWIN")
+    collection = api.container.paper_collections.create(
+        name="Twins", document_ids=["copy-a", "copy-b"]
+    )
+    report = compare(
+        api,
+        collection,
+        ris(
+            {"TI": "Retracted: One paper", "DO": "10.5555/twin"},
+            {"TI": MELATONIN, "DO": "10.5555/melatonin"},
+        ),
+        nbib(article("9", MELATONIN, ("LID", "10.5555/melatonin [doi]"), ("RIN", "J. 2026"))),
+    )
+    assert [notices(item) for item in report.papers] == [
+        [("retraction", "title", False, False)],
+        [("retraction", "title", False, False)],
+    ]
+    assert [item.outcome for item in report.papers] == ["returned", "returned"]
+    (added,) = report.new_records
+    assert [(item.field, item.record) for item in added.notices] == [("RIN", (2, 1))]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "content", "field"),
+    [
+        ("ris", ris({"TI": CAFFEINE, "DO": "10.5555/caffeine", "M3": "Retracted Article"}), "M3"),
+        (
+            "ris",
+            ris({"TI": CAFFEINE, "DO": "10.5555/caffeine", "N1": "eng. Retraction in: J. 2026"}),
+            "N1",
+        ),
+        (
+            "csv",
+            f"Title,DOI,Document Type\n{CAFFEINE},10.5555/caffeine,Retracted\n".encode(),
+            "publication type",
+        ),
+        (
+            "tsv",
+            (
+                f"PT\tTI\tDI\tDT\nJ\t{CAFFEINE}\t10.5555/caffeine\tArticle; Retracted Publication\n"
+            ).encode(),
+            "DT",
+        ),
+    ],
+)
+def test_other_formats_carry_retractions_too(
+    api: ExplorerAPI, suffix: str, content: bytes, field: str
+) -> None:
+    report = compare(api, imported(api), content, suffix=suffix)
+    assert notices(paper(report, CAFFEINE)) == [("retraction", field, False, False)]
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Retracted articles in sleep research: a survey", "Retraction of consent in sleep trials"],
+)
+def test_papers_about_retraction_are_not_flagged(api: ExplorerAPI, title: str) -> None:
+    report = compare(api, imported(api), ris({"TI": title, "PY": "2026"}), suffix="ris")
+    assert report.new_records[0].notices == ()
+
+
+def test_only_real_field_changes_are_reported(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    report = compare(
+        api,
+        collection,
+        nbib(
+            article("11", CAFFEINE.upper() + ".", ("PT", "Research Support, N.I.H.")),
+            article(
+                "12",
+                "Napping and memory in older adults",
+                ("PT", "Randomized Controlled Trial"),
+                ("LID", "10.5555/napping [doi]"),
+            ),
+        ),
+    )
+    assert paper(report, CAFFEINE).changes == ()
+    assert [(c.field, c.before, c.after) for c in paper(report, NAPPING).changes] == [
+        ("title", NAPPING, "Napping and memory in older adults"),
+        ("year", "2020", "2021"),
+        ("publication_type", "Journal Article", "Journal Article; Randomized Controlled Trial"),
+    ]
+    # The same paper from a second database still gives the stored values, in another vocabulary.
+    second = ris({"TI": NAPPING, "PY": "2020", "AN": "PMID: 12", "DO": "10.5555/x"})
+    both = compare(api, collection, nbib(article("12", "Napping in older adults")), second)
+    assert paper(both, NAPPING).changes == ()
+
+
+def test_a_changed_doi_is_reported_when_title_and_year_still_match(api: ExplorerAPI) -> None:
+    report = compare(
+        api,
+        imported(api),
+        ris({"TI": CAFFEINE, "PY": "2021", "DO": "10.5555/published"}),
+        suffix="ris",
+    )
+    item = paper(report, CAFFEINE)
+    assert item.match_reason == "title_year"
+    assert [(c.field, c.before, c.after) for c in item.changes] == [
+        ("doi", "10.5555/caffeine", "10.5555/published")
+    ]
+
+
+def test_missing_records_are_reported_only_for_papers_that_an_import_added(
+    api: ExplorerAPI,
+) -> None:
+    collection = imported(api)
+    seed(api, "connector", "A paper that a connector added", doi="10.5555/connector")
+    collection = api.container.paper_collections.edit(
+        collection.collection_id,
+        changes=CollectionEdit(
+            name=collection.name,
+            expected_revision=collection.revision,
+            add_document_ids=("connector",),
+        ),
+    )
+    report = compare(api, collection, nbib(article("11", CAFFEINE)))
+    assert [item.outcome for item in report.papers] == [
+        "returned",
+        "not_returned",
+        "not_returned",
+        "not_from_an_import",
+    ]
+    assert report.totals.papers_not_returned == 2
+
+
+def test_capacity_and_targets_are_refused_like_the_import(api: ExplorerAPI) -> None:
+    seed_ids = [f"d{n}" for n in range(99)]
+    api.container.document_store.add_documents(
+        [Document(document_id=i, title=i, text="", source="s", metadata={}) for i in seed_ids], []
+    )
+    collection = api.container.paper_collections.create(name="Full", document_ids=seed_ids)
+    content = nbib(article("1", CAFFEINE), article("2", NAPPING))
+    report = compare(api, collection, content)
+    assert (report.can_apply, report.blocking_reason) == (False, "capacity_exceeded")
+    files = [UploadedFile("a.nbib", content)]
+    with pytest.raises(CollectionError, match="existing collection") as refused:
+        compare_search_update(api.container.paper_screening, files, new("Another"))
+    assert refused.value.code == "invalid_search_update"
+    stale = into(collection).model_copy(update={"collection_revision": 7})
+    with pytest.raises(CollectionError) as conflict:
+        compare_search_update(api.container.paper_screening, files, stale)
+    assert conflict.value.code == "collection_revision_conflict"
+    with pytest.raises(ValueError, match="existing collection"):
+        ImportTarget(new_collection_name="Another", search_update=True)
+
+
+def test_team_decisions_are_withheld_while_blind_and_final_afterwards(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    base = f"/collections/{collection.collection_id}"
+
+    def review(reviewer: str, document_id: str, decision: str) -> None:
+        response = api.client.put(
+            f"{base}/reviewer-screening/{document_id}",
+            json={
+                "reviewer": reviewer,
+                "collection_revision": collection.revision,
+                "expected_decision_revision": 0,
+                "decision": decision,
+                "reason": "Synthetic reason",
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    for reviewer in ("reviewer-a", "reviewer-b"):
+        review(reviewer, collection.document_ids[0], "include")
+    review("reviewer-a", collection.document_ids[1], "exclude")
+    content = nbib(article("11", CAFFEINE, ("PT", "Retracted Publication")))
+    blind = compare(api, collection, content)
+    assert blind.screening_withheld and blind.prisma_updated_review.previous_version is None
+    assert {(item.status, item.last_decision) for item in blind.papers} == {("withheld", None)}
+    assert blind.totals.included_papers_with_new_notices is None
+    for output, value in (
+        ("json", '"include"'),
+        ("markdown", "| include |"),
+        ("csv", "'include\""),
+    ):
+        assert value not in export_search_update(blind, output).content.decode()
+
+    unblinded = api.client.put(
+        f"{base}/screening-protocol",
+        json={
+            "blind": False,
+            "exclusion_reasons_must_match": False,
+            "expected_protocol_revision": 0,
+            "changed_by": "lead",
+        },
+    )
+    assert unblinded.status_code == 200, unblinded.text
+    final = compare(api, collection, content)
+    assert [(item.status, item.last_decision) for item in final.papers] == [
+        ("include", "include"),
+        ("single_review", None),
+        ("unscreened", None),
+    ]
+    for output, value in (
+        ("json", '"include"'),
+        ("markdown", "| include |"),
+        ("csv", "'include\""),
+    ):
+        assert value in export_search_update(final, output).content.decode()
+    renamed = api.container.paper_collections.edit(
+        collection.collection_id,
+        changes=CollectionEdit(name="Renamed", expected_revision=collection.revision),
+    )
+    later = compare(api, renamed, content)
+    assert [(item.status, item.last_decision) for item in later.papers][:2] == [
+        ("stale", "include"),
+        ("stale", None),
+    ]
+
+
+def test_http_outputs_are_deterministic_escaped_and_spreadsheet_safe(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    hostile = "=HYPERLINK(0) | <b>pipe</b> [link](javascript:x)"
+    content = ris({"TI": hostile, "PY": "2026"})
+    body = {
+        "files": {"files": ("update.ris", content)},
+        "data": {
+            "collection_id": collection.collection_id,
+            "collection_revision": str(collection.revision),
+        },
+    }
+    url = "/collections/search-updates/preview"
+    replies = {
+        output: api.client.post(url, params={"output": output}, **body)
+        for output in ("json", "markdown", "csv")
+    }
+    for output, reply in replies.items():
+        assert reply.status_code == 200, reply.text
+        assert reply.headers["cache-control"] == "no-store"
+        assert reply.content == api.client.post(url, params={"output": output}, **body).content
+    assert api.client.post(url, **body).content == replies["json"].content
+    assert replies["json"].json()["new_records"][0]["title"] == hostile
+    table = list(csv.DictReader(io.StringIO(replies["csv"].text)))
+    assert [row["category"] for row in table] == ["'new", *["'not_returned"] * 3]
+    assert table[0]["title"] == "'" + hostile
+    assert "<b>" not in replies["markdown"].text.replace("\\<b\\>", "")
+    assert "\\| \\<b\\>pipe" in replies["markdown"].text
+
+    for response, code in (
+        (api.client.post(url, params={"output": "xml"}, **body), "invalid_search_update"),
+        (
+            api.client.post(url, files=body["files"], data={"new_collection_name": "Other"}),
+            "invalid_search_update",
+        ),
+        (
+            api.client.post(url, json={"files": [], "collection_id": "x"}),
+            "invalid_reference_import",
+        ),
+    ):
+        assert (response.status_code, response.json()["detail"]["code"]) == (422, code)
+
+
+def test_http_apply_marks_the_saved_import_as_a_search_update(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    files = {"files": ("update.nbib", nbib(article("99", MELATONIN, year="2026")))}
+    target = {
+        "collection_id": collection.collection_id,
+        "collection_revision": str(collection.revision),
+    }
+    bad = api.client.post(
+        "/collections/imports/preview", files=files, data={**target, "search_update": "perhaps"}
+    )
+    assert (bad.status_code, bad.json()["detail"]["code"]) == (422, "invalid_reference_import")
+    preview = api.client.post(
+        "/collections/imports/preview", files=files, data={**target, "search_update": "true"}
+    ).json()
+    saved = api.client.post("/collections/imports", json={"draft_id": preview["draft_id"]}).json()
+    assert saved["record"]["kind"] == "search_update"
+
+
+def test_import_records_saved_before_this_feature_read_as_plain_imports(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    ((stored,),) = rows(api, "SELECT record FROM reference_imports")
+    record = json.loads(str(stored))
+    del record["kind"]
+    with closing(sqlite3.connect(api.path)) as connection, connection:
+        connection.execute("UPDATE reference_imports SET record = ?", (json.dumps(record),))
+    (read,) = service(api).history(collection.collection_id).imports
+    assert read.kind == "import"

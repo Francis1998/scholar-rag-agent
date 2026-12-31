@@ -25,6 +25,7 @@ from retrieval.duplicate_paper_cluster import _normalize_doi, _normalize_title
 ReferenceFormat = Literal["ris", "medline", "csl_json", "csv", "tsv"]
 FormatChoice = Literal["auto", "ris", "medline", "csl_json", "csv", "tsv"]
 ImportedLabel = Literal["included", "excluded"]
+NoticeKind = Literal["retraction", "expression_of_concern"]
 REFERENCE_FORMATS: tuple[ReferenceFormat, ...] = ("ris", "medline", "csl_json", "csv", "tsv")
 
 MAX_FILE_BYTES = 2_097_152
@@ -65,6 +66,21 @@ _QUOTED_FIELD = re.compile(rf"{_QUOTED}(?![^\t\r\n])")
 _CELL_QUOTE = re.compile(r'(?<![^\t\r\n])"')
 
 
+# Publication types that mark the paper itself, compared after casefolding and collapsing spaces.
+_NOTICE_TYPES: dict[str, NoticeKind] = {
+    "retracted publication": "retraction",
+    "retracted article": "retraction",
+    "retracted": "retraction",
+    "expression of concern": "expression_of_concern",
+}
+_NOTICE_TITLE = re.compile(r"\W*(?:retracted(?: (?:article|paper|publication))?)\s*[:\])]")
+_NOTICE_PHRASES: tuple[tuple[re.Pattern[str], NoticeKind], ...] = (
+    (re.compile(r"\b(?:retraction|retracted) in ?:", re.IGNORECASE), "retraction"),
+    (re.compile(r"\bexpression of concern in ?:", re.IGNORECASE), "expression_of_concern"),
+)
+_DOI_IN_TEXT = re.compile(r"\b10\.[0-9]{4,9}/\S+")
+
+
 class ReferenceFileError(ValueError):
     """A whole file cannot be read; carries a stable public code and HTTP status."""
 
@@ -72,6 +88,22 @@ class ReferenceFileError(ValueError):
         super().__init__(message)
         self.code = code
         self.status_code = status_code
+
+
+@dataclass(frozen=True)
+class RecordNotice:
+    """One retraction or expression-of-concern signal, quoted from the file.
+
+    ``of_pmid``/``of_doi`` are set only when the record is the published notice and names the
+    paper it is about; otherwise the signal is about the record itself.
+    """
+
+    kind: NoticeKind
+    field: str
+    text: str
+    is_notice_for: bool = False
+    of_pmid: str = ""
+    of_doi: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,6 +127,7 @@ class ReferenceRecord:
     publication_type: str = ""
     original_ids: tuple[tuple[str, str], ...] = ()
     label: ImportedLabel | None = None
+    notices: tuple[RecordNotice, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -130,6 +163,8 @@ class _Raw:
     ids: list[tuple[str, str]] = field(default_factory=list)
     label: ImportedLabel | None = None
     problem: tuple[str, str] | None = None
+    # (field, value) pairs that may carry a notice. They never decide whether a record imports.
+    notice_values: list[tuple[str, str]] = field(default_factory=list)
 
     def add(self, name: str, value: object) -> None:
         if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -166,15 +201,79 @@ def normalize_pmid(value: str) -> str:
     return ""
 
 
-def title_key(title: str) -> str:
-    """Conservative title identity: casefolded words without accents or punctuation.
-
-    Builds on the clusterer's title normalization. Titles shorter than four words return
-    "" so that generic titles such as "Editorial" never match on title alone.
-    """
+def title_words(title: str) -> str:
+    """Casefolded words without accents or punctuation, from the clusterer's normalization."""
     decomposed = unicodedata.normalize("NFKD", _normalize_title(title).casefold())
-    words = re.findall(r"\w+", "".join(c for c in decomposed if not unicodedata.combining(c)))
-    return " ".join(words) if len(words) >= 4 else ""
+    return " ".join(
+        re.findall(r"\w+", "".join(c for c in decomposed if not unicodedata.combining(c)))
+    )
+
+
+def title_key(title: str) -> str:
+    """Conservative title identity: ``title_words``, or "" for fewer than four words.
+
+    Generic titles such as "Editorial" therefore never match on title alone.
+    """
+    words = title_words(title)
+    return words if words.count(" ") >= 3 else ""
+
+
+def split_types(value: str) -> tuple[str, ...]:
+    """The ``; ``-joined publication types of one record, as written."""
+    return tuple(part.strip() for part in value.split(";") if part.strip())
+
+
+def notice_kind_of_type(value: str) -> NoticeKind | None:
+    return _NOTICE_TYPES.get(_line(value).casefold())
+
+
+def notice_kind_of_title(title: str) -> NoticeKind | None:
+    """Publishers prefix a retracted paper's title, for example ``RETRACTED: ...``."""
+    return "retraction" if _NOTICE_TITLE.match(title.casefold()) else None
+
+
+def _notices(raw: _Raw, title: str, types: Iterable[str]) -> tuple[RecordNotice, ...]:
+    """Signals from the title, types and comment fields; quoted text is cut at 512 characters."""
+    found: list[RecordNotice] = []
+    for name, value in (("title", title), *(("publication type", value) for value in types)):
+        kind = notice_kind_of_title(value) if name == "title" else notice_kind_of_type(value)
+        if kind is not None:
+            found.append(RecordNotice(kind, name, value))
+    for name, value in raw.notice_values:
+        text = _line(_CONTROL.sub(" ", value))
+        if name in _NOTICE_TAGS:
+            kind, about_other = _NOTICE_TAGS[name]
+            pmid = _PMID_IN_TEXT.search(text) if about_other else None
+            doi = _DOI_IN_TEXT.search(text) if about_other else None
+            found.append(
+                RecordNotice(
+                    kind,
+                    name,
+                    text[:MAX_FIELD_CHARACTERS],
+                    about_other,
+                    normalize_pmid(pmid.group(1)) if pmid else "",
+                    normalize_doi(doi.group(0)) if doi else "",
+                )
+            )
+        elif name == "N1":
+            for phrase, kind in _NOTICE_PHRASES:
+                match = phrase.search(text)
+                if match is not None:
+                    quoted = text[match.start() : match.start() + MAX_FIELD_CHARACTERS]
+                    found.append(RecordNotice(kind, name, quoted))
+        else:
+            for part in split_types(text):
+                kind = notice_kind_of_type(part)
+                if kind is not None:
+                    found.append(RecordNotice(kind, name, part))
+    if any(notice.is_notice_for for notice in found):
+        # PubMed gives the type "Expression of Concern" to the notice, not to the paper it is about.
+        found = [
+            notice
+            for notice in found
+            if notice.kind != "expression_of_concern" or notice.field != "publication type"
+        ]
+    return tuple(dict.fromkeys(found))
 
 
 def _line(value: str) -> str:
@@ -269,6 +368,7 @@ def _build(raw: _Raw) -> ReferenceRecord | SkippedRecord:
         return _skip(raw, "missing_title", "The record has no title, so it cannot be screened.")
     dois = raw.fields.get("doi", [])
     pmids = raw.fields.get("pmid", [])
+    types = _unique(_line(value) for value in raw.fields.get("type", ()))
     record = ReferenceRecord(
         record_index=raw.record_index,
         line=raw.line,
@@ -284,9 +384,10 @@ def _build(raw: _Raw) -> ReferenceRecord | SkippedRecord:
         pages=_pages(raw),
         keywords=_unique(_line(value) for value in raw.fields.get("keywords", ())),
         url=_url(raw),
-        publication_type="; ".join(_unique(_line(v) for v in raw.fields.get("type", ()))),
+        publication_type="; ".join(types),
         original_ids=tuple(dict.fromkeys((name, _line(value)) for name, value in raw.ids)),
         label=raw.label,
+        notices=_notices(raw, title, (part for value in types for part in split_types(value))),
     )
     problem = _limits(record)
     return record if problem is None else _skip(raw, *problem)
@@ -360,6 +461,15 @@ _MEDLINE_MAP: _Mapping = (
 )
 
 
+# MEDLINE comment fields: (kind, whether the record is the notice about another paper)
+_NOTICE_TAGS: dict[str, tuple[NoticeKind, bool]] = {
+    "RIN": ("retraction", False),
+    "ECI": ("expression_of_concern", False),
+    "ROF": ("retraction", True),
+    "ECF": ("expression_of_concern", True),
+}
+
+
 def _map_tags(raw: _Raw, tags: dict[str, list[str]], mapping: _Mapping) -> None:
     for name, sources, first_only in mapping:
         for tag in sources:
@@ -392,6 +502,8 @@ def _ris_record(index: int, line: int, tags: dict[str, list[str]]) -> _Raw:
         candidates += [value for value in tags.get("AN", []) if value.strip().isdecimal()]
     for candidate in candidates:
         raw.add("pmid", candidate)
+    for tag in ("M3", "N1"):
+        raw.notice_values.extend((tag, value) for value in tags.get(tag, []))
     notes = " ".join(tags.get("N1", []))
     if "ASReview_relevant" in notes:
         raw.label = "included"
@@ -445,6 +557,8 @@ def _medline_record(index: int, line: int, tags: dict[str, list[str]]) -> _Raw:
                 raw.add("doi", value[: -len("[doi]")])
     for tag in ("PMID", "PMC"):
         raw.ids.extend((tag, value) for value in tags.get(tag, []) if value)
+    for tag in _NOTICE_TAGS:
+        raw.notice_values.extend((tag, value) for value in tags.get(tag, []) if value)
     return raw
 
 
@@ -755,6 +869,7 @@ def _rows(
                 if any(alias in header for alias in aliases)
             }
             label = next((header.index(name) for name in LABEL_COLUMNS if name in header), None)
+            document_type = header.index("dt") if "dt" in header else None
             continue
         index += 1
         raw = _Raw(index, start)
@@ -786,6 +901,8 @@ def _rows(
             separator = _SPLIT.get(name)
             for value in row[column].split(separator) if separator else [row[column]]:
                 raw.add(name, value)
+        if document_type is not None:
+            raw.notice_values.append(("DT", row[document_type]))
         if label is not None:
             value = row[label].strip().lower()
             raw.label = (
