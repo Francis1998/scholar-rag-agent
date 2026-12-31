@@ -20,7 +20,7 @@ does not override a configured preferred provider.
 | `SCHOLAR_RAG_DEFAULT_MODEL` | `openai` | Exact lowercase provider family for DEFAULT tasks and missing-provider fallbacks: `openai`, `anthropic`, `gemini`, `kimi`, or `fake`; not an API model ID. |
 | `SCHOLAR_RAG_OPENAI_MODEL` | `gpt-6.3-astra` | OpenAI Chat Completions model ID. |
 | `SCHOLAR_RAG_ANTHROPIC_MODEL` | `claude-sonnet-5-6` | Anthropic Messages model ID. |
-| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-3.8-flash` | Gemini generateContent model ID; [`gemini-helium`](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-helium) is a newer opt-in choice. |
+| `SCHOLAR_RAG_GEMINI_MODEL` | `gemini-helium` | Gemini generateContent model ID; [the default was `gemini-3.8-flash`](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-helium) before 2026-12-31. |
 | `SCHOLAR_RAG_KIMI_MODEL` | `kimi-k3.1-pro` | Moonshot Chat Completions model ID. |
 | `PdfOcrHook.min_chars` | `40` | Constructor threshold: stripped pypdf text shorter than this triggers `OcrBackend` (default `NullOcrBackend`). |
 
@@ -267,8 +267,8 @@ edit it; `docker compose` reads the updated template directly.
 Anthropic lists `claude-fable-5-2`, which supersedes `claude-fable-5-1`. Google
 lists `gemini-4-carbon` (its strongest reasoning model), the new `gemini-4-neon` (paid tier only, between Hydrogen and Carbon),
 and `gemini-helium` (checked 2026-12-24), which succeeds `gemini-4-hydrogen`. This
-repository selects `claude-sonnet-5-6` for REASONING and `gemini-3.8-flash` for
-its SPEED route; Fable 5.2, Neon, and Helium are opt-in overrides, as explained in the
+repository selects `claude-sonnet-5-6` for REASONING and `gemini-helium` for
+its SPEED route; Fable 5.2 and Neon are opt-in overrides, as explained in the
 [SPEED default decision](docs/guides/PROVIDER_MODELS_GUIDE.md#gemini-helium).
 The lifecycle pages were rechecked on **2026-12-06 America/Los_Angeles**: Google
 deprecated `gemini-4-argon` on 2026-12-01 and, from **2026-12-15**, routes every
