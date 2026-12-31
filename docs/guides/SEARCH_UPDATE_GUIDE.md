@@ -148,7 +148,7 @@ withheld.
 | PubMed/NBIB `ROF`, `ECF` | "Retraction of" and "Expression of concern for": the record *is* the notice. The paper it names by PMID or DOI is flagged, even if the export lacks that paper |
 | RIS `M3`, CSV/TSV type column, Web of Science `DT` | `Retracted Publication`, `Retracted Article`, `Retracted`, `Expression of Concern` |
 | RIS `N1` | A note with `Retraction in:`, `Retracted in:` or `Expression of concern in:` |
-| Any title | A title that starts with `RETRACTED:`, `RETRACTED ARTICLE:` or `[Retracted]` |
+| Any title | A title that starts with `RETRACTED:`, `RETRACTED ARTICLE:` or `[Retracted]`. Some publishers also give the notice such a title; outside PubMed files the two cannot be told apart |
 
 - The report quotes the text it relied on, so you can check it.
 - `already_recorded` is true when the stored paper carried the same kind of notice at import.

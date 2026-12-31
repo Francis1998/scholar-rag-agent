@@ -16,7 +16,7 @@ import io
 import json
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -73,6 +73,8 @@ _NOTICE_TYPES: dict[str, NoticeKind] = {
     "retracted": "retraction",
     "expression of concern": "expression_of_concern",
 }
+# Types of the published notice itself; NLM renamed the first to the second.
+_PUBLISHED_NOTICE_TYPES = frozenset({"retraction of publication", "retraction notice"})
 _NOTICE_TITLE = re.compile(r"\W*(?:retracted(?: (?:article|paper|publication))?)\s*[:\])]")
 _NOTICE_PHRASES: tuple[tuple[re.Pattern[str], NoticeKind], ...] = (
     (re.compile(r"\b(?:retraction|retracted) in ?:", re.IGNORECASE), "retraction"),
@@ -232,7 +234,7 @@ def notice_kind_of_title(title: str) -> NoticeKind | None:
     return "retraction" if _NOTICE_TITLE.match(title.casefold()) else None
 
 
-def _notices(raw: _Raw, title: str, types: Iterable[str]) -> tuple[RecordNotice, ...]:
+def _notices(raw: _Raw, title: str, types: Sequence[str]) -> tuple[RecordNotice, ...]:
     """Signals from the title, types and comment fields; quoted text is cut at 512 characters."""
     found: list[RecordNotice] = []
     for name, value in (("title", title), *(("publication type", value) for value in types)):
@@ -266,12 +268,16 @@ def _notices(raw: _Raw, title: str, types: Iterable[str]) -> tuple[RecordNotice,
                 kind = notice_kind_of_type(part)
                 if kind is not None:
                     found.append(RecordNotice(kind, name, part))
-    if any(notice.is_notice_for for notice in found):
-        # PubMed gives the type "Expression of Concern" to the notice, not to the paper it is about.
+    if any(notice.is_notice_for for notice in found) or any(
+        value.casefold() in _PUBLISHED_NOTICE_TYPES for value in types
+    ):
+        # The record is the notice. PubMed types it "Expression of Concern", and some publishers
+        # title it "Retracted: ...", but both are about the other paper.
         found = [
             notice
             for notice in found
-            if notice.kind != "expression_of_concern" or notice.field != "publication type"
+            if notice.field != "title"
+            and (notice.kind != "expression_of_concern" or notice.field != "publication type")
         ]
     return tuple(dict.fromkeys(found))
 
@@ -387,7 +393,7 @@ def _build(raw: _Raw) -> ReferenceRecord | SkippedRecord:
         publication_type="; ".join(types),
         original_ids=tuple(dict.fromkeys((name, _line(value)) for name, value in raw.ids)),
         label=raw.label,
-        notices=_notices(raw, title, (part for value in types for part in split_types(value))),
+        notices=_notices(raw, title, [part for value in types for part in split_types(value)]),
     )
     problem = _limits(record)
     return record if problem is None else _skip(raw, *problem)

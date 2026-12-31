@@ -228,7 +228,7 @@ def test_a_separate_notice_reaches_the_paper_it_names_even_when_that_is_not_retu
     )
     retraction = article(
         "600",
-        "Retraction of a synthetic caffeine study",
+        f"Retracted: {CAFFEINE}",
         ("PT", "Retraction Notice"),
         ("ROF", "J Synth. 2021;1:1. doi: 10.5555/caffeine."),
     )
