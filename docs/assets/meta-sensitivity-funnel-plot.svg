@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="891" viewBox="0 0 1120 891" role="img" aria-labelledby="funnel-title funnel-desc" font-family="Arial, Helvetica, sans-serif">
+<title id="funnel-title">Funnel plot: Intravenous magnesium after a heart attack: deaths in 16 trials</title>
+<desc id="funnel-desc">Morton 1984: OR 0.44 [0.04, 5.02], standard error 1.25. Rasmussen 1986: OR 0.35 [0.15, 0.78], standard error 0.414. Smith 1986: OR 0.28 [0.06, 1.36], standard error 0.808. Abraham 1987: OR 0.96 [0.06, 15.77], standard error 1.43. Feldstedt 1988: OR 1.25 [0.48, 3.26], standard error 0.489. Shechter 1989: OR 0.09 [0.01, 0.74], standard error 1.07. Ceremuzynski 1989: OR 0.28 [0.03, 2.88], standard error 1.19. Bertschat 1989: OR 0.30 [0.01, 7.88], standard error 1.66. Singh 1990: OR 0.50 [0.17, 1.43], standard error 0.536. Pereira 1990: OR 0.11 [0.01, 0.97], standard error 1.11. Shechter 1991: OR 0.13 [0.03, 0.60], standard error 0.781. Golf 1991: OR 0.43 [0.13, 1.44], standard error 0.618. Thogersen 1991: OR 0.45 [0.13, 1.54], standard error 0.626. LIMIT-2 1992: OR 0.74 [0.56, 0.99], standard error 0.147. Shechter 1995: OR 0.21 [0.07, 0.64], standard error 0.574. ISIS-4 1995: OR 1.059 [0.996, 1.127], standard error 0.0316. Centre line: pooled effect, fixed-effect model, OR 1.01 [0.96, 1.08], 16 studies. Dashed lines: this effect ± 1.96 standard errors. If all studies estimated one common effect and none were missing, about 95% of them would lie between the dashed lines. Heterogeneity: Q = 47.06, df = 15 (p &lt; 0.001); I² = 68.1%. Test of no overall effect: z = 0.484 (p = 0.629). Leave-one-out: OR from 0.57 (without ISIS-4 1995) to 1.03 (without LIMIT-2 1992). Removing one of these studies changes whether the 95% interval includes no effect: ISIS-4 1995. Removing one of these studies moves the estimate to the other side of no effect: ISIS-4 1995. Egger&apos;s test for funnel plot asymmetry: intercept −1.6 (SE 0.276), t(14) = −5.78, p &lt; 0.001. An asymmetric funnel plot has several possible causes: selective reporting, weaker methods in small studies, real differences between small and large studies, an artefact of the effect measure, or chance. Neither the plot nor Egger&apos;s test can tell which one applies (Cochrane Handbook, 13.3.4). Effect measure: Odds ratio, Magnesium versus Control, analysed as natural logarithms and reported as ratios. Continuity correction: 0.5 added to each cell of a 2x2 table with a zero cell. Study intervals: 95%, normal quantiles. Pooling: fixed-effect, inverse-variance weights, Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with fixed-effect weights; I² = 1 - df/Q, never below 0. A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the reviewer decides. Studies with zero cells needed a continuity correction. Inverse-variance pooling is unreliable when events are rare; the Cochrane Handbook (10.4.4) discusses Mantel-Haenszel, Peto and exact alternatives, which this software does not provide. Q exceeds its degrees of freedom; the fixed-effect interval ignores any true variation between studies. Leave-one-out: the analysis repeated without each study in turn, with the same model, tau² estimator and interval method. A change is flagged when the 95% interval starts or stops including no effect, or the estimate moves to the other side of no effect. Egger&apos;s test: linear regression of the estimates on their standard errors, weighted by 1/SE² with estimated residual variance (metafor regtest, model lm, predictor sei). The intercept is that of Egger&apos;s regression of estimate/SE on 1/SE; t has k - 2 degrees of freedom. Leave-one-out shows which studies the result depends on. It is not a reason to exclude a study, and it does not show two studies that are influential together. The standard error of a log odds ratio depends on the odds ratio, most strongly when effects are large, so Egger&apos;s test can report asymmetry that is only an artefact. The Cochrane Handbook (13.3.4.4) does not recommend it for odds ratios; it names the Harbord and Peters tests, which this software does not provide. Egger&apos;s test should not be used when all studies have similar standard errors; here the largest is 52.5 times the smallest.</desc>
+<rect width="1120" height="891" fill="#ffffff"/>
+<text x="20" y="28" font-size="17" font-weight="bold" fill="#111827">Intravenous magnesium after a heart attack: deaths in 16 trials</text>
+<text x="20" y="48" font-size="12" text-anchor="start" fill="#4b5563">Odds ratio, log scale: Magnesium versus Control</text>
+<path class="funnel" d="M122.074 446L448 66L773.926 446z" fill="#f3f4f6"/>
+<line x1="227.085" y1="446" x2="227.085" y2="451" stroke="#111827" stroke-width="1.4"/>
+<text x="227.085" y="465" font-size="12" text-anchor="middle" fill="#111827">0.1</text>
+<line x1="446.593" y1="446" x2="446.593" y2="451" stroke="#111827" stroke-width="1.4"/>
+<text x="446.593" y="465" font-size="12" text-anchor="middle" fill="#111827">1</text>
+<line x1="666.102" y1="446" x2="666.102" y2="451" stroke="#111827" stroke-width="1.4"/>
+<text x="666.102" y="465" font-size="12" text-anchor="middle" fill="#111827">10</text>
+<line x1="91" y1="66" x2="96" y2="66" stroke="#111827" stroke-width="1.4"/>
+<text x="87" y="70" font-size="12" text-anchor="end" fill="#111827">0.0</text>
+<line x1="91" y1="174.923" x2="96" y2="174.923" stroke="#111827" stroke-width="1.4"/>
+<text x="87" y="178.923" font-size="12" text-anchor="end" fill="#111827">0.5</text>
+<line x1="91" y1="283.845" x2="96" y2="283.845" stroke="#111827" stroke-width="1.4"/>
+<text x="87" y="287.845" font-size="12" text-anchor="end" fill="#111827">1.0</text>
+<line x1="91" y1="392.768" x2="96" y2="392.768" stroke="#111827" stroke-width="1.4"/>
+<text x="87" y="396.768" font-size="12" text-anchor="end" fill="#111827">1.5</text>
+<line x1="446.593" y1="66" x2="446.593" y2="446" stroke="#9ca3af" stroke-width="1.4" class="no-effect"/>
+<line x1="122.074" y1="446" x2="448" y2="66" stroke="#111827" stroke-width="1.4" class="limit" stroke-dasharray="6 4"/>
+<line x1="448" y1="66" x2="773.926" y2="446" stroke="#111827" stroke-width="1.4" class="limit" stroke-dasharray="6 4"/>
+<line x1="448" y1="66" x2="448" y2="446" stroke="#b91c1c" stroke-width="1.4" class="pooled"/>
+<line x1="96" y1="66" x2="96" y2="446" stroke="#111827" stroke-width="1.4"/>
+<line x1="96" y1="446" x2="800" y2="446" stroke="#111827" stroke-width="1.4"/>
+<g class="study">
+<title>Morton 1984: OR 0.44 [0.04, 5.02], standard error 1.25</title>
+<circle cx="367.435" cy="337.657" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Rasmussen 1986: OR 0.35 [0.15, 0.78], standard error 0.414</title>
+<circle cx="345.919" cy="156.203" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Smith 1986: OR 0.28 [0.06, 1.36], standard error 0.808</title>
+<circle cx="324.728" cy="242.049" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Abraham 1987: OR 0.96 [0.06, 15.77], standard error 1.43</title>
+<circle cx="442.448" cy="377.412" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Feldstedt 1988: OR 1.25 [0.48, 3.26], standard error 0.489</title>
+<circle cx="467.866" cy="172.563" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Shechter 1989: OR 0.09 [0.01, 0.74], standard error 1.07</title>
+<circle cx="217.081" cy="299.575" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Ceremuzynski 1989: OR 0.28 [0.03, 2.88], standard error 1.19</title>
+<circle cx="324.48" cy="326.049" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Bertschat 1989: OR 0.30 [0.01, 7.88], standard error 1.66</title>
+<circle cx="332.987" cy="427.905" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Singh 1990: OR 0.50 [0.17, 1.43], standard error 0.536</title>
+<circle cx="380.267" cy="182.804" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Pereira 1990: OR 0.11 [0.01, 0.97], standard error 1.11</title>
+<circle cx="236.076" cy="307.732" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Shechter 1991: OR 0.13 [0.03, 0.60], standard error 0.781</title>
+<circle cx="252.293" cy="236.078" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Golf 1991: OR 0.43 [0.13, 1.44], standard error 0.618</title>
+<circle cx="365.547" cy="200.726" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Thogersen 1991: OR 0.45 [0.13, 1.54], standard error 0.626</title>
+<circle cx="370.974" cy="202.342" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>LIMIT-2 1992: OR 0.74 [0.56, 0.99], standard error 0.147</title>
+<circle cx="418.057" cy="97.93" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>Shechter 1995: OR 0.21 [0.07, 0.64], standard error 0.574</title>
+<circle cx="296.848" cy="191.052" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+</g>
+<g class="study">
+<title>ISIS-4 1995: OR 1.059 [0.996, 1.127], standard error 0.0316</title>
+<path d="M445.083 72.893l7 -7l7 7l-7 7z" fill="#b91c1c" stroke="#ffffff"/>
+</g>
+<text x="448" y="486" font-size="12" text-anchor="middle" fill="#111827">OR (log scale)</text>
+<text transform="translate(30 256) rotate(-90)" font-size="12" text-anchor="middle" fill="#111827">Standard error of log OR</text>
+<g class="key" transform="translate(0 80)">
+<circle cx="842" cy="0" r="5" fill="#1d4ed8" fill-opacity="0.75" stroke="#ffffff"/>
+<text x="866" y="4" font-size="12" text-anchor="start" fill="#111827">One study</text>
+</g>
+<g class="key" transform="translate(0 104)">
+<path d="M835 0l7 -7l7 7l-7 7z" fill="#b91c1c" stroke="#ffffff"/>
+<text x="866" y="4" font-size="12" text-anchor="start" fill="#111827">Its removal changes the conclusion</text>
+</g>
+<g class="key" transform="translate(0 128)">
+<line x1="828" y1="0" x2="856" y2="0" stroke="#b91c1c" stroke-width="1.4"/>
+<text x="866" y="4" font-size="12" text-anchor="start" fill="#111827">Pooled OR</text>
+</g>
+<g class="key" transform="translate(0 152)">
+<line x1="828" y1="0" x2="856" y2="0" stroke="#111827" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="866" y="4" font-size="12" text-anchor="start" fill="#111827">Pseudo 95% limits</text>
+</g>
+<g class="key" transform="translate(0 176)">
+<line x1="828" y1="0" x2="856" y2="0" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="866" y="4" font-size="12" text-anchor="start" fill="#111827">No effect (OR 1)</text>
+</g>
+<text x="20" y="512" font-size="11" fill="#4b5563">Centre line: pooled effect, fixed-effect model, OR 1.01 [0.96, 1.08], 16 studies. Dashed lines: this effect ± 1.96 standard errors. If all studies estimated one common</text>
+<text x="20" y="527" font-size="11" fill="#4b5563">effect and none were missing, about 95% of them would lie between the dashed lines.</text>
+<text x="20" y="542" font-size="11" fill="#4b5563">Heterogeneity: Q = 47.06, df = 15 (p &lt; 0.001); I² = 68.1%. Test of no overall effect: z = 0.484 (p = 0.629).</text>
+<text x="20" y="557" font-size="11" fill="#4b5563">Leave-one-out: OR from 0.57 (without ISIS-4 1995) to 1.03 (without LIMIT-2 1992). Removing one of these studies changes whether the 95% interval includes no effect:</text>
+<text x="20" y="572" font-size="11" fill="#4b5563">ISIS-4 1995. Removing one of these studies moves the estimate to the other side of no effect: ISIS-4 1995.</text>
+<text x="20" y="587" font-size="11" fill="#4b5563">Egger&apos;s test for funnel plot asymmetry: intercept −1.6 (SE 0.276), t(14) = −5.78, p &lt; 0.001.</text>
+<text x="20" y="602" font-size="11" font-weight="bold" fill="#4b5563">An asymmetric funnel plot has several possible causes: selective reporting, weaker methods in small studies, real differences between small and large studies, an artefact</text>
+<text x="20" y="617" font-size="11" font-weight="bold" fill="#4b5563">of the effect measure, or chance. Neither the plot nor Egger&apos;s test can tell which one applies (Cochrane Handbook, 13.3.4).</text>
+<text x="20" y="632" font-size="11" fill="#4b5563">Effect measure: Odds ratio, Magnesium versus Control, analysed as natural logarithms and reported as ratios. Continuity correction: 0.5 added to each cell of a 2x2 table</text>
+<text x="20" y="647" font-size="11" fill="#4b5563">with a zero cell. Study intervals: 95%, normal quantiles. Pooling: fixed-effect, inverse-variance weights, Wald (normal) interval. Heterogeneity: Cochran&apos;s Q with</text>
+<text x="20" y="662" font-size="11" fill="#4b5563">fixed-effect weights; I² = 1 - df/Q, never below 0.</text>
+<text x="20" y="677" font-size="11" font-weight="bold" fill="#4b5563">A pooled estimate is meaningful only if the studies are similar enough in population, intervention, comparator, outcome and design. This software does not check that; the</text>
+<text x="20" y="692" font-size="11" font-weight="bold" fill="#4b5563">reviewer decides.</text>
+<text x="20" y="707" font-size="11" fill="#4b5563">Studies with zero cells needed a continuity correction. Inverse-variance pooling is unreliable when events are rare; the Cochrane Handbook (10.4.4) discusses</text>
+<text x="20" y="722" font-size="11" fill="#4b5563">Mantel-Haenszel, Peto and exact alternatives, which this software does not provide.</text>
+<text x="20" y="737" font-size="11" fill="#4b5563">Q exceeds its degrees of freedom; the fixed-effect interval ignores any true variation between studies.</text>
+<text x="20" y="752" font-size="11" fill="#4b5563">Leave-one-out: the analysis repeated without each study in turn, with the same model, tau² estimator and interval method. A change is flagged when the 95% interval starts</text>
+<text x="20" y="767" font-size="11" fill="#4b5563">or stops including no effect, or the estimate moves to the other side of no effect.</text>
+<text x="20" y="782" font-size="11" fill="#4b5563">Egger&apos;s test: linear regression of the estimates on their standard errors, weighted by 1/SE² with estimated residual variance (metafor regtest, model lm, predictor sei).</text>
+<text x="20" y="797" font-size="11" fill="#4b5563">The intercept is that of Egger&apos;s regression of estimate/SE on 1/SE; t has k - 2 degrees of freedom.</text>
+<text x="20" y="812" font-size="11" fill="#4b5563">Leave-one-out shows which studies the result depends on. It is not a reason to exclude a study, and it does not show two studies that are influential together.</text>
+<text x="20" y="827" font-size="11" fill="#4b5563">The standard error of a log odds ratio depends on the odds ratio, most strongly when effects are large, so Egger&apos;s test can report asymmetry that is only an artefact. The</text>
+<text x="20" y="842" font-size="11" fill="#4b5563">Cochrane Handbook (13.3.4.4) does not recommend it for odds ratios; it names the Harbord and Peters tests, which this software does not provide.</text>
+<text x="20" y="857" font-size="11" fill="#4b5563">Egger&apos;s test should not be used when all studies have similar standard errors; here the largest is 52.5 times the smallest.</text>
+<text x="20" y="872" font-size="11" fill="#4b5563">Request SHA-256: 1e25690db1b92d3d39264deb8ade9d3b1a7e55e8811412e4f68aedf97a762b5a</text>
+</svg>

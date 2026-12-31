@@ -1,0 +1,31 @@
+1. One trial decides this result
+POST /meta-analysis with "sensitivity": true -> HTTP 200, 16 trials
+fixed effect, all 16 trials: OR 1.01 [0.96, 1.08]
+fixed effect, without ISIS-4 1995: OR 0.57 [0.46, 0.72]
+  changes_interval_conclusion = true, changes_direction = true
+fixed effect, without any other single trial: no change (15 re-fits)
+random effects, all 16 trials: OR 0.46 [0.31, 0.70], 0 trials change it
+
+2. Leave-one-out, compared with metafor's documentation
+BCG vaccine, 13 trials, random effects, REML:
+without Hart & Sutherland 1977
+  this run  RR 0.5334 [0.3774, 0.7541]  tau2 0.2628  Q  96.5626
+  metafor   RR 0.5334 [0.3774, 0.7541]  tau2 0.2628  Q  96.5626
+without TPT Madras 1980
+  this run  RR 0.4517 [0.3175, 0.6426]  tau2 0.2732  Q  67.9858
+  metafor   RR 0.4517 [0.3175, 0.6426]  tau2 0.2732  Q  67.9858
+
+3. Egger's test, compared with metafor's documentation
+15 magnesium trials without ISIS-4:
+  this run  t = -3.1783, df = 13, p = 0.0073
+  metafor   t = -3.1783, df = 13, p = 0.0073
+13 BCG trials:
+  this run  t = -1.4013, df = 11, p = 0.1887
+  metafor   t = -1.4013, df = 11, p = 0.1887
+The result lists the possible causes of asymmetry; it does not choose one.
+
+4. What it refuses or warns about
+2 trials: leave_one_out = null, egger_test = null, with a reason
+5 trials: Fewer than 10 studies: the Cochrane Handbook (13.3.4.4) advises against tests for funnel plot asymmetry here, because their power is too low to tell chance from real asymmetry.
+Equal standard errors: Egger's test was not calculated. All standard errors are practically equal, so the regression has no slope to test.
+Funnel plot of 1 trial -> HTTP 422 funnel_plot_unavailable
