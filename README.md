@@ -47,7 +47,9 @@ or PDF-upload UI. See [what actually runs](#what-actually-runs) before wiring
 
 New: [check your PubMed search and translate it to Web of Science and Scopus](docs/guides/SEARCH_STRATEGY_GUIDE.md)
 offline, before you run it. Then [import the RIS, PubMed, CSL-JSON or CSV files your search exported](docs/guides/REFERENCE_IMPORT_GUIDE.md)
-into a screening-ready collection, with a dry-run preview and duplicate detection. Two or
+into a screening-ready collection, with a dry-run preview and duplicate detection. When you
+run the search again later, [see what is new, missing, changed or retracted](docs/guides/SEARCH_UPDATE_GUIDE.md)
+before you add anything. Two or
 more reviewers can also [screen the same collection blind under pseudonymous labels,
 resolve conflicts and report Cohen's kappa](docs/guides/DUAL_REVIEWER_SCREENING_GUIDE.md).
 Then [draw the PRISMA 2020 flow diagram](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) from those
@@ -67,6 +69,7 @@ and a CSV evidence table.
 | Reuse a named paper selection after restart | Save a collection, then pass `collection_id` to `/query` or `/retrieve`; revisioned edits preserve old evidence | [Paper collections](docs/guides/PAPER_COLLECTIONS_GUIDE.md) |
 | Check a PubMed search and run it in other databases | Find mistakes in a Boolean query, see how PubMed reads mixed AND/OR, and get the Web of Science and Scopus versions with explicit parentheses; a MeSH heading becomes a decision for you, never a silent keyword | [Search strategy: CLI/API/Python guide and executed GIF](docs/guides/SEARCH_STRATEGY_GUIDE.md) |
 | Start a review from exported search results | Upload RIS, PubMed MEDLINE/NBIB, CSL-JSON or CSV/TSV files; preview skipped records (with line numbers), duplicates within the import and against the collection, then explicitly add only new papers with per-file provenance; imported labels never become decisions | [Reference import: browser/API/Python guide and executed GIF](docs/guides/REFERENCE_IMPORT_GUIDE.md) |
+| Update a review when you run its search again | Compare the new export with a screened collection: new records, papers no longer returned, changed titles, years, DOIs and types, and new retractions or expressions of concern on included papers; then add only the new records | [Search update: browser/API/Python guide and executed GIF](docs/guides/SEARCH_UPDATE_GUIDE.md) |
 | Create a named selection without curl or manual JSON | Filter a bounded catalog page, explicitly check exact papers, save a name and reopen persisted membership | [Native collection builder: offline/browser/API/Python/portfolio guide](docs/guides/NATIVE_COLLECTION_BUILDER_GUIDE.md) |
 | Edit a collection without dropping hidden members | Rename, explicitly select additions/removals, preview the complete result and save against the current revision | [Native editor: browser/API/Python/portfolio guide and measured demo](docs/guides/NATIVE_COLLECTION_EDITOR_GUIDE.md) |
 | Browse saved collections and human screening | Discover collections from `/explore`, inspect membership/status/reasons, follow exact readers and download revision-bound screening/duplicate outputs | [Native collection browser and executed demo](docs/guides/COLLECTION_BROWSER_GUIDE.md) |

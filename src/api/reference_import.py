@@ -2,6 +2,7 @@
 
 import logging
 import re
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -27,7 +28,9 @@ logger = logging.getLogger(__name__)
 MAX_MULTIPART_BYTES = MAX_FILES * MAX_FILE_BYTES + 65_536
 MAX_JSON_BYTES = 16_777_216
 MAX_TEXT_FIELD_BYTES = 4_096
-_TEXT_FIELDS = frozenset({"collection_id", "collection_revision", "new_collection_name", "format"})
+_TEXT_FIELDS = frozenset(
+    {"collection_id", "collection_revision", "new_collection_name", "search_update", "format"}
+)
 _FORMATS: dict[str, FormatChoice] = {
     "auto": "auto",
     "ris": "ris",
@@ -58,6 +61,7 @@ class ImportPreviewRequest(BaseModel):
     collection_id: CollectionId | None = None
     collection_revision: Revision | None = None
     new_collection_name: CollectionName | None = None
+    search_update: bool = False
 
 
 class ImportCommitRequest(BaseModel):
@@ -78,7 +82,8 @@ def _target(fields: dict[str, object]) -> ImportTarget:
     except ValidationError as exc:
         raise _invalid(
             "Choose collection_id with collection_revision (an existing collection), or "
-            "new_collection_name (1-120 characters, no control characters)."
+            "new_collection_name (1-120 characters, no control characters). search_update is "
+            "true or false and needs an existing collection."
         ) from exc
 
 
@@ -151,8 +156,8 @@ def _multipart_preview(body: bytes, boundary: bytes) -> tuple[list[UploadedFile]
                 raise _invalid("Form fields must be UTF-8.") from exc
         else:
             raise _invalid(
-                "Use files plus optional format, collection_id, collection_revision and "
-                "new_collection_name fields, each at most once."
+                "Use files plus optional format, collection_id, collection_revision, "
+                "new_collection_name and search_update fields, each at most once."
             )
     choice = _FORMATS.get(fields.pop("format", "") or "auto")
     if choice is None:
@@ -214,35 +219,38 @@ _RESPONSES: dict[int | str, dict[str, object]] = {
     503: {"description": "Import, collection or corpus storage unavailable"},
 }
 
+PREVIEW_REQUEST_BODY: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {"schema": ImportPreviewRequest.model_json_schema()},
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "files": {
+                            "type": "array",
+                            "items": {"type": "string", "format": "binary"},
+                        },
+                        "format": {"type": "string"},
+                        "collection_id": {"type": "string"},
+                        "collection_revision": {"type": "integer"},
+                        "new_collection_name": {"type": "string"},
+                        "search_update": {"type": "boolean"},
+                    },
+                    "required": ["files"],
+                }
+            },
+        },
+    }
+}
+
 
 @router.post(
     "/imports/preview",
     response_model=ReferenceImportPreview,
     responses=_RESPONSES,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/json": {"schema": ImportPreviewRequest.model_json_schema()},
-                "multipart/form-data": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "files": {
-                                "type": "array",
-                                "items": {"type": "string", "format": "binary"},
-                            },
-                            "format": {"type": "string"},
-                            "collection_id": {"type": "string"},
-                            "collection_revision": {"type": "integer"},
-                            "new_collection_name": {"type": "string"},
-                        },
-                        "required": ["files"],
-                    }
-                },
-            },
-        }
-    },
+    openapi_extra=PREVIEW_REQUEST_BODY,
 )
 async def preview_import(request: Request, response: Response) -> ReferenceImportPreview:
     """Dry run: parse, deduplicate and report; stores only a private 24-hour draft."""

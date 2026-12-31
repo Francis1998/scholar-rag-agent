@@ -136,7 +136,7 @@ endings and a UTF-8 BOM are handled. Header lines before the first `TY` are igno
 | Authors | `AU`, `A1` | Repeated tags keep their order; exact repeats are dropped |
 | Year | `PY`, `Y1`, `DA` | First standalone four-digit year (`2021/03/14/` gives 2021) |
 | DOI | `DO`, `DI` | Normalized (see [Duplicate detection rules](#duplicate-detection-rules)) |
-| PMID | `PMID: n` in `AN`, `N1`, `M1`, `M2`; a PubMed `UR`; or a numeric `AN` when `DB`/`DP` names PubMed, MEDLINE or NLM | |
+| PMID | `PMID: n` in `AN`, `N1`, `M1`, `M2`; a PubMed `UR`; or a numeric `AN` when `DB`/`DP` names PubMed, MEDLINE or NLM | In a note, only the text before a phrase such as `Comment in:` or `Retraction in:` counts, because the PMID after it belongs to another paper |
 | Journal | `JO`, `JF`, `T2`, `JA`, `J2` | |
 | Volume, issue, pages | `VL`, `IS`, `SP`-`EP` | |
 | Keywords | `KW` | Repeated |
@@ -258,7 +258,9 @@ screenable text of each paper.
    (RIS, PubMed MEDLINE, CSL-JSON, CSV) into a new collection**, or open a saved
    collection and choose **Import more references into this collection**.
 2. Enter a new collection name (or confirm the shown target and revision), choose one to
-   five files and keep **Detect from content**. Choose **Preview import**.
+   five files and keep **Detect from content**. Choose **Preview import**. For a saved
+   collection the page can also mark the import as a
+   [search update](SEARCH_UPDATE_GUIDE.md) and download a comparison report first.
 3. Read the preview: the target, totals, notes, per-file counts with SHA-256, the papers
    that would be added, duplicates (with the match reason and the matched paper or
    record), and every skipped record with its reason and line. All file contents are
@@ -295,6 +297,9 @@ after trimming, no control characters, not already used).
 - `multipart/form-data`: repeat `files` for each file (exact bytes; the SHA-256 is computed
   over them), plus optional `format` (`auto`, `ris`, `medline`, `csl_json`, `csv`, `tsv`,
   applied to every file) and the target fields. Directory parts of file names are dropped.
+- Optional `search_update` (`true` or `false`): marks the import as an update of an existing
+  collection, so its saved record has `"kind": "search_update"` instead of `"import"`. It
+  changes nothing else. See the [search update guide](SEARCH_UPDATE_GUIDE.md).
 - `application/json`: `{"files": [{"file_name": "...", "content": "<text>", "format":
   "auto"}], "new_collection_name": "..."}`. The SHA-256 is computed over the UTF-8
   encoding of `content`.
@@ -421,7 +426,9 @@ order). The first matching rule decides, in this order:
 4. **Title + year**: the same title after casefolding, removing accents and punctuation
    and collapsing spaces, **and** the same four-digit year. Titles shorter than four words
    never match on title alone, so generic titles such as "Editorial" or "Correction" are
-   not merged, and a record without a year never matches on title.
+   not merged, and a record without a year never matches on title. A published retraction
+   notice or expression of concern, recognised by its type or a comment field, never matches
+   on title and year either, because it often repeats those of the paper it is about.
 
 This is deliberately conservative: a false duplicate would silently drop a study from your
 review, while a missed one is still visible. Near-duplicates with slightly different
@@ -465,8 +472,12 @@ Every imported paper is a normal corpus document:
 - string metadata: `source_type=reference_import`, `doi`, `pmid`, `year`, `authors` (joined
   with `; `), `journal`, `volume`, `issue`, `pages`, `keywords`, `url`,
   `publication_type`, and the provenance keys `import_file`, `import_format`,
-  `import_record_index`, `import_line` (when known), `import_file_sha256` and
-  `import_original_ids` (a JSON list of `[tag, original value]` pairs).
+  `import_record_index`, `import_line` (when known), `import_file_sha256`,
+  `import_original_ids` (a JSON list of `[tag, original value]` pairs) and `import_notices`
+  (`retraction` and/or `expression_of_concern`, only when the record carried one) and
+  `import_is_notice` (only for a published notice about another paper: `true`, or `unclear`
+  for the type `Expression of Concern`). Such a notice gets a document ID of its own even if
+  its title, year and text equal those of the paper.
 
 When an identical paper is already stored (for example imported into another
 collection), it is **reused without being rewritten**: its first provenance stays, and the
@@ -487,7 +498,9 @@ and the file and record of every added paper.
 - **Revisions**: importing into an existing collection is a membership edit. Like any
   saved edit it increments the revision, so earlier decisions on that collection become
   stale and need confirming. Import everything before you start screening, or import later
-  searches into a new collection.
+  searches into a new collection. When you run the same search again, the
+  [search update](SEARCH_UPDATE_GUIDE.md) shows what is new, missing, changed or retracted
+  before you import.
 - **Retrieval and BibTeX**: abstracts are chunked and indexed like other ingested text,
   so `collection_id` queries and previews can use them; `authors`, `year`, `journal`,
   `doi` and `url` metadata feed the [saved bibliography](SAVED_BIBLIOGRAPHY_GUIDE.md).

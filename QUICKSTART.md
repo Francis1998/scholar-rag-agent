@@ -214,7 +214,9 @@ curl -s -H "Content-Type: application/json" \
 
 The preview lists skipped records with line numbers, duplicates and new papers; nothing
 is written until the commit. Labels in the files are ignored. See the
-[reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md).
+[reference import guide](docs/guides/REFERENCE_IMPORT_GUIDE.md). When you run the search
+again months later, the [search update](docs/guides/SEARCH_UPDATE_GUIDE.md) lists what is new,
+missing, changed or retracted before you add it.
 
 Once the collection is screened, download its PRISMA 2020 flow diagram (records
 identified per file, duplicates, screening exclusions with reasons and inclusions) as SVG,

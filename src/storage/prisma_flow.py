@@ -1196,6 +1196,22 @@ def _team(
     return ScreeningOutcomes(mode="team", blind=False, withheld=False, outcomes=tuple(outcomes))
 
 
+def _has_team(connection: sqlite3.Connection, collection_id: str) -> bool:
+    """Whether named reviewers exist, so that team outcomes replace the single reviewer's."""
+    tables = {
+        row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    return tables >= _DUAL_TABLES and bool(
+        connection.execute(
+            """SELECT EXISTS (SELECT 1 FROM paper_screening_reviewer_decisions
+                              WHERE collection_id = ?)
+                   OR EXISTS (SELECT 1 FROM paper_screening_resolutions
+                              WHERE collection_id = ?)""",
+            (collection_id, collection_id),
+        ).fetchone()[0]
+    )
+
+
 def read_prisma_inputs(
     screening: SQLitePaperScreening, collection_id: str, *, collection_revision: int
 ) -> PrismaInputs:
@@ -1210,15 +1226,7 @@ def read_prisma_inputs(
         imports = (
             _imports(connection, collection.collection_id) if "reference_imports" in tables else ()
         )
-        team = tables >= _DUAL_TABLES and bool(
-            connection.execute(
-                """SELECT EXISTS (SELECT 1 FROM paper_screening_reviewer_decisions
-                                  WHERE collection_id = ?)
-                       OR EXISTS (SELECT 1 FROM paper_screening_resolutions
-                                  WHERE collection_id = ?)""",
-                (collection.collection_id, collection.collection_id),
-            ).fetchone()[0]
-        )
+        team = _has_team(connection, collection.collection_id)
         try:
             outcomes = (
                 _team(screening, connection, collection)

@@ -44,8 +44,10 @@ from ingestion.reference_files import (
     SkippedRecord,
     normalize_doi,
     normalize_pmid,
+    notice_of_type,
     parse_reference_file,
     publication_year,
+    split_types,
     title_key,
 )
 from retrieval.models import Document
@@ -68,6 +70,7 @@ DRAFT_LIFETIME = timedelta(hours=24)
 MAX_HISTORY = 100
 SOURCE_TYPE = "reference_import"
 CandidateStatus = Literal["new", "duplicate_in_import", "duplicate_in_collection"]
+ImportKind = Literal["import", "search_update"]
 MatchReason = Literal["doi", "pmid", "document_id", "title_year"]
 DraftId = Annotated[
     str, StringConstraints(strict=True, min_length=36, max_length=36, pattern=r"^imd_[0-9a-f]{32}$")
@@ -104,6 +107,7 @@ class ImportTarget(_Model):
     collection_id: CollectionId | None = None
     collection_revision: Revision | None = None
     new_collection_name: CollectionName | None = None
+    search_update: bool = False
 
     @model_validator(mode="after")
     def _one_target(self) -> Self:
@@ -114,6 +118,8 @@ class ImportTarget(_Model):
             raise ValueError(
                 "Choose collection_id with collection_revision, or new_collection_name."
             )
+        if self.search_update and not existing:
+            raise ValueError("A search update needs an existing collection.")
         return self
 
 
@@ -209,6 +215,7 @@ class ReferenceImportRecord(_Model):
     """Saved provenance: per-file counts and where every added paper came from."""
 
     schema_version: Literal["1.0"] = "1.0"
+    kind: ImportKind = "import"
     import_id: ImportId
     draft_id: DraftId
     collection_id: CollectionId
@@ -283,16 +290,32 @@ def _source(record: ReferenceRecord) -> str:
     return source if len(source) <= MAX_SOURCE_CHARACTERS else SOURCE_TYPE
 
 
+def _content_id(parts: list[object]) -> str:
+    identity = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return stable_id(identity, "doc-ref-v1")
+
+
+_STORED_MARKS: dict[str | None, str] = {
+    "other_record": "true",
+    "unclear": "unclear",
+    None: "false",
+}
+
+
 def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> Document:
     """Map a record to a corpus document; the ID depends on content, never on provenance."""
     bibliographic = _bibliographic(record)
     source = _source(record)
-    identity = json.dumps(
-        ["reference-import-v1", record.title, record.abstract, source, bibliographic],
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    mark = record.notice_mark
+    parts: list[object] = [
+        "reference-import-v1",
+        record.title,
+        record.abstract,
+        source,
+        bibliographic,
+    ]
+    # A notice can repeat its article's title and year; without an ID it would be the same paper.
+    document_id = _content_id([*parts, "published-notice"] if mark else parts)
     metadata = {
         **bibliographic,
         "import_file": parsed.file_name,
@@ -305,8 +328,13 @@ def reference_document(record: ReferenceRecord, parsed: ParsedReferenceFile) -> 
     }
     if record.line is not None:
         metadata["import_line"] = str(record.line)
+    notices = sorted({item.kind for item in record.notices if item.about != "other_record"})
+    if notices:
+        metadata["import_notices"] = "; ".join(notices)
+    if record.notices:
+        metadata["import_is_notice"] = _STORED_MARKS[mark]
     return Document(
-        document_id=stable_id(identity, "doc-ref-v1"),
+        document_id=document_id,
         title=record.title,
         text=record.abstract,
         source=source,
@@ -322,6 +350,8 @@ class _Member:
     doi: str
     pmid: str
     title_year: tuple[str, str] | None
+    # The ID a notice had before notices got their own, so that older imports still match.
+    old_notice_id: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -344,8 +374,14 @@ def _keys(member: _Member) -> tuple[tuple[MatchReason, object], ...]:
         ("doi", member.doi or None),
         ("pmid", member.pmid or None),
         ("document_id", member.document_id),
+        ("document_id", member.old_notice_id),
         ("title_year", member.title_year),
     )
+
+
+def _old_notice_id(record: ReferenceRecord) -> tuple[str, str]:
+    parts = ["reference-import-v1", record.title, record.abstract]
+    return "notice", _content_id([*parts, _source(record), _bibliographic(record)])
 
 
 def _signals(item: _Prepared) -> _Member:
@@ -355,7 +391,9 @@ def _signals(item: _Prepared) -> _Member:
         item.document.document_id,
         record.doi,
         record.pmid,
-        (key, record.year) if key and record.year else None,
+        # A notice often repeats the title and year of the paper it is about.
+        (key, record.year) if key and record.year and not record.notice_mark else None,
+        _old_notice_id(record) if record.notice_mark else None,
     )
 
 
@@ -376,6 +414,7 @@ def _prepare(
                         record.line,
                         "metadata_too_large",
                         f"Stored metadata would exceed {MAX_METADATA_BYTES} bytes.",
+                        record,
                     )
                 )
             else:
@@ -524,10 +563,32 @@ def _metadata(value: object) -> dict[str, str]:
     return {key: item for key, item in decoded.items() if isinstance(item, str)}
 
 
-def _members(connection: sqlite3.Connection, document_ids: Sequence[str]) -> list[_Member]:
-    """Read only titles and DOI/PMID/year metadata; unreadable metadata is no signal."""
-    rows = {
-        row["document_id"]: row
+@dataclass(frozen=True)
+class _Stored:
+    """What the corpus holds for one member; unreadable metadata is empty."""
+
+    title: str
+    metadata: dict[str, str]
+
+    @property
+    def year(self) -> str:
+        names = (name for name in _YEAR_FIELDS if self.metadata.get(name, "").strip())
+        return publication_year(self.metadata.get(next(names, ""), ""))
+
+    @property
+    def notice_mark(self) -> str | None:
+        """``ReferenceRecord.notice_mark`` as stored, or from the type of an older import."""
+        if "import_is_notice" in self.metadata:
+            stored = self.metadata["import_is_notice"]
+            return next((mark for mark, value in _STORED_MARKS.items() if value == stored), None)
+        signals = map(notice_of_type, split_types(self.metadata.get("publication_type", "")))
+        marks = {signal[1] for signal in signals if signal is not None}
+        return next((mark for mark in ("other_record", "unclear") if mark in marks), None)
+
+
+def _stored(connection: sqlite3.Connection, document_ids: Sequence[str]) -> dict[str, _Stored]:
+    return {
+        row["document_id"]: _Stored(row["title"], _metadata(row["metadata"]))
         for row in connection.execute(
             "SELECT document_id, "
             "CASE WHEN typeof(title) = 'text' THEN substr(title, 1, 4096) ELSE '' END AS title, "
@@ -536,26 +597,28 @@ def _members(connection: sqlite3.Connection, document_ids: Sequence[str]) -> lis
             (json.dumps(list(document_ids)),),
         )
     }
+
+
+def _members(stored: dict[str, _Stored], document_ids: Sequence[str]) -> list[_Member]:
+    """Duplicate signals from titles and DOI/PMID/year metadata, in membership order."""
     members: list[_Member] = []
     for document_id in document_ids:
-        row = rows.get(document_id)
-        if row is None:
+        paper = stored.get(document_id)
+        if paper is None:
             continue
-        metadata = _metadata(row["metadata"])
+        metadata = paper.metadata
         doi = next((metadata[name] for name in DOI_FIELDS if metadata.get(name, "").strip()), "")
-        year = publication_year(
-            next(
-                (metadata[name] for name in _YEAR_FIELDS if metadata.get(name, "").strip()),
-                "",
-            )
-        )
-        key = title_key(row["title"])
+        year = paper.year
+        key = title_key(paper.title)
         members.append(
             _Member(
                 document_id,
                 normalize_doi(doi),
                 normalize_pmid(metadata.get("pmid", "")),
-                (key, year) if key and year else None,
+                (key, year) if key and year and not paper.notice_mark else None,
+                ("notice", document_id)
+                if paper.notice_mark and "import_is_notice" not in metadata
+                else None,
             )
         )
     return members
@@ -662,7 +725,9 @@ class SQLiteReferenceImports:
                         409,
                     )
                 name = collection.name
-                members = _members(connection, collection.document_ids)
+                members = _members(
+                    _stored(connection, collection.document_ids), collection.document_ids
+                )
                 history = self._read_history(connection, collection.collection_id)
             else:
                 name = target.new_collection_name or ""
@@ -686,12 +751,12 @@ class SQLiteReferenceImports:
 
     @staticmethod
     def _read_history(
-        connection: sqlite3.Connection, collection_id: str
+        connection: sqlite3.Connection, collection_id: str, *, limit: int = MAX_HISTORY
     ) -> list[ReferenceImportRecord]:
         rows = connection.execute(
             "SELECT record FROM reference_imports WHERE collection_id = ? "
             "ORDER BY created_at DESC, import_id DESC LIMIT ?",
-            (collection_id, MAX_HISTORY),
+            (collection_id, limit),
         ).fetchall()
         try:
             return [ReferenceImportRecord.model_validate_json(row[0]) for row in rows]
@@ -879,6 +944,7 @@ class SQLiteReferenceImports:
 
             def record_import(connection: sqlite3.Connection, collection: PaperCollection) -> None:
                 record = ReferenceImportRecord(
+                    kind="search_update" if target.search_update else "import",
                     import_id=f"imp_{uuid4().hex}",
                     draft_id=draft_id,
                     collection_id=collection.collection_id,

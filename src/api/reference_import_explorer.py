@@ -49,6 +49,7 @@ from storage.paper_collections import CollectionError, CollectionId, PaperCollec
 
 PATH = "/explore/collections/import"
 COMMIT_PATH = PATH + "/commit"
+SEARCH_UPDATE_PATH = "/collections/search-updates/preview"
 MAX_QUERY_BYTES = 4_096
 MAX_COMMIT_BYTES = 1_024
 MAX_LISTED = 100
@@ -169,9 +170,23 @@ def _form(
     )
     for name in REFERENCE_FORMATS:
         yield f'<option value="{name}">{_escaped(_FORMAT_LABELS[name])}</option>'
+    yield "</select></div>"
+    compare = ""
+    if collection is not None:
+        yield (
+            '<div class="worksheet-input"><label for="search-update">Purpose</label>'
+            '<select id="search-update" name="search_update">'
+            '<option value="false" selected>Add more references</option>'
+            '<option value="true">Search update: the same search, run again</option>'
+            "</select></div>"
+        )
+        compare = (
+            '<button id="compare-search-update" type="submit" '
+            f'formaction="{_escaped(root_path + SEARCH_UPDATE_PATH)}?output=markdown">'
+            "Download a comparison report (saves nothing)</button>"
+        )
     yield (
-        "</select></div>"
-        '<div class="actions"><button type="submit">Preview import</button></div></form>'
+        f'<div class="actions"><button type="submit">Preview import</button>{compare}</div></form>'
     )
 
 

@@ -92,6 +92,15 @@ text frames are measured output and its last two frames are a browser rendering 
 SVG; the [measured transcript](assets/prisma-flow.txt) is the text alternative. Network,
 model, retrieval and event calls stay at zero.
 
+## Search update
+
+![Executed synthetic search update: comparison, two flagged included papers and two added records, not browser footage](assets/search-update.gif)
+
+`python -m scripts.demo_search_update --output-dir <new directory>` imports and screens five
+synthetic PubMed records, compares two later exports with them and adds the two new records.
+The [guide](guides/SEARCH_UPDATE_GUIDE.md) explains the report. The
+[measured transcript](assets/search-update.txt) is the text alternative.
+
 ## Structured data extraction
 
 [![Executed synthetic data extraction, not browser footage](assets/data-extraction.png)](assets/data-extraction.gif)
