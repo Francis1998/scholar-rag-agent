@@ -295,6 +295,9 @@ after trimming, no control characters, not already used).
 - `multipart/form-data`: repeat `files` for each file (exact bytes; the SHA-256 is computed
   over them), plus optional `format` (`auto`, `ris`, `medline`, `csl_json`, `csv`, `tsv`,
   applied to every file) and the target fields. Directory parts of file names are dropped.
+- Optional `search_update` (`true` or `false`): marks the import as an update of an existing
+  collection, so its saved record has `"kind": "search_update"` instead of `"import"`. It
+  changes nothing else. See the [search update guide](SEARCH_UPDATE_GUIDE.md).
 - `application/json`: `{"files": [{"file_name": "...", "content": "<text>", "format":
   "auto"}], "new_collection_name": "..."}`. The SHA-256 is computed over the UTF-8
   encoding of `content`.
@@ -465,8 +468,9 @@ Every imported paper is a normal corpus document:
 - string metadata: `source_type=reference_import`, `doi`, `pmid`, `year`, `authors` (joined
   with `; `), `journal`, `volume`, `issue`, `pages`, `keywords`, `url`,
   `publication_type`, and the provenance keys `import_file`, `import_format`,
-  `import_record_index`, `import_line` (when known), `import_file_sha256` and
-  `import_original_ids` (a JSON list of `[tag, original value]` pairs).
+  `import_record_index`, `import_line` (when known), `import_file_sha256`,
+  `import_original_ids` (a JSON list of `[tag, original value]` pairs) and `import_notices`
+  (`retraction` and/or `expression_of_concern`, only when the record carried one).
 
 When an identical paper is already stored (for example imported into another
 collection), it is **reused without being rewritten**: its first provenance stays, and the
@@ -487,7 +491,9 @@ and the file and record of every added paper.
 - **Revisions**: importing into an existing collection is a membership edit. Like any
   saved edit it increments the revision, so earlier decisions on that collection become
   stale and need confirming. Import everything before you start screening, or import later
-  searches into a new collection.
+  searches into a new collection. When you run the same search again, the
+  [search update](SEARCH_UPDATE_GUIDE.md) shows what is new, missing, changed or retracted
+  before you import.
 - **Retrieval and BibTeX**: abstracts are chunked and indexed like other ingested text,
   so `collection_id` queries and previews can use them; `authors`, `year`, `journal`,
   `doi` and `url` metadata feed the [saved bibliography](SAVED_BIBLIOGRAPHY_GUIDE.md).

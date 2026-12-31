@@ -75,7 +75,8 @@ several downloads into an external generator by hand.
 | **This repository** | SVG, Mermaid, Markdown, JSON, PRISMA2020 CSV, API and browser page | Recorded imports and resolved decisions, plus labelled user counts with arithmetic checks | Offline, deterministic, provenance for every count |
 
 What we deliberately left out (see [Limitations and roadmap](#limitations-and-roadmap)):
-the "identification via other methods" column, updated-review boxes (previous studies),
+the "identification via other methods" column, updated-review boxes (previous studies; the
+[search update report](SEARCH_UPDATE_GUIDE.md#counts-for-the-prisma-2020-diagram) gives those counts),
 the meta-analysis box, and recorded full-text screening (one screening stage is recorded).
 
 ## Prerequisites

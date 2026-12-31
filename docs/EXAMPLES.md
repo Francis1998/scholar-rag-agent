@@ -60,6 +60,7 @@ By contrast, importing the server entrypoint `api.main` creates its default
 | `GET /collections/{collection_id}/screening/export?collection_revision=N&format=json\|csv` | All current human-screening results, labels, revisions and counts in one read snapshot; [download/CSV semantics](guides/SCREENING_EXPORT_GUIDE.md) |
 | `GET /collections/{collection_id}/screening-report?collection_revision=N&format=json\|markdown` | Human progress report with resolved/needs-review totals, exact exclusion reasons and member IDs, plus complete source snapshot; [browser/API/Python example](guides/SCREENING_REPORT_GUIDE.md) |
 | `GET /collections/{collection_id}/prisma-flow?collection_revision=N&format=json\|markdown\|svg\|mermaid\|csv[&overrides=JSON]` | PRISMA 2020 flow diagram from saved imports and resolved decisions, with provenance per count, labelled user-supplied full-text counts and consistency checks (422 when they fail); `/explore/prisma-flow` is the browser page; [guide](guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
+| `POST /collections/search-updates/preview?output=json\|markdown\|csv` | Compare a re-run search export with a collection revision: new, returned, missing and changed papers, new retractions, and counts for an updated PRISMA diagram; writes nothing; [guide](guides/SEARCH_UPDATE_GUIDE.md) |
 | `GET /collections/{collection_id}/screening-priority?collection_revision=N` | Read-only most-likely-relevant-first order of unscreened/stale members (unsure listed apart) from a local TF-IDF + Naive Bayes model trained on current includes/excludes, with scores and top terms; cold start keeps saved order; never records a decision. [Guide](guides/SCREENING_PRIORITIZATION_GUIDE.md) |
 | `GET /explore/screening-priority?collection_id=...&collection_revision=N` | Script-free native prioritized queue beside links to the existing decision form; GET only, no writes |
 | `GET /collections/{collection_id}/screening-stopping?collection_revision=N` | Advisory stopping rules over recorded decisions: consecutive excludes, a SAFE-style checkpoint and buscar's exact recall test on a seeded random sample (`sample_seed`, `sample_after`, `sample_urn_sha256`); never records, excludes or stops; [guide](guides/SCREENING_STOPPING_RULES_GUIDE.md) |
@@ -137,6 +138,8 @@ if preview.can_commit:
 
 Re-running the same file reports `blocking_reason == "nothing_new"`; imported labels never
 become screening decisions. See the [reference import guide](guides/REFERENCE_IMPORT_GUIDE.md).
+To compare a later export with the same collection first, use `compare_search_update` from the
+[search update guide](guides/SEARCH_UPDATE_GUIDE.md#python).
 
 ## Extract quoted data into an evidence table in Python
 

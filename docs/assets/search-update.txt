@@ -1,0 +1,31 @@
+1. January: import the first search and screen it
+january.nbib: 5 papers imported into 'Sleep and caffeine review'
+Screened: 3 include, 2 exclude
+The same search is run again in December, now in two databases:
+december.nbib (PubMed) and december.ris (Embase)
+Offline: network, model, retrieval and event guards were called 0 times.
+
+2. December: compare the re-run search, read-only
+POST /collections/search-updates/preview
+Records read 7 | already in the collection 4 | duplicates in the export 1
+New records to screen: 2
+  + Caffeine dose and slow ...
+  + Tea consumption and sleep ...
+Not returned: Blue light exposure and ... (exclude, from january.nbib)
+Database bytes unchanged by the comparison: true
+
+3. What a reviewer must see first
+Included papers with a new notice: 2
+[include] Caffeine timing and sleep ... retraction (publication type)
+[include] Caffeine timing and sleep ... retraction (RIN)
+[include] Caffeine withdrawal and sleep ... expression of concern (ECI)
+Changed year: Decaffeinated coffee and total ... 2025 -> 2026
+PRISMA: 3 studies in the previous version, 7 records identified,
+2 to screen
+
+4. Apply: add only the new records
+POST /collections/imports/preview with search_update=true, then /collections/imports
+Import record kind: search_update; 2 papers added; revision 1 -> 2
+Earlier decisions and history unchanged: true
+Screening queue: 2 unscreened (the new papers), 5 stale
+Stale = decided at the earlier revision; the decision and reason stay visible.
