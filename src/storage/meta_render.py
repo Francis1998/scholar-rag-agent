@@ -744,7 +744,7 @@ def render_funnel_svg(result: MetaAnalysisResult) -> str:
     ]
     cautions = [note for note in _sensitivity_notes(result) if note != ASYMMETRY_CAUTION]
     if len(result.studies) < MIN_ASYMMETRY_STUDIES:
-        notes.append("With fewer than 10 studies, the shape of a funnel plot is mostly chance.")
+        notes.append("With fewer than 10 studies, the shape of a funnel plot is hard to interpret.")
     notes += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
     notes += [" ".join(result.methods), *result.cautions, *cautions]
     footer, y = _footer([*notes, *_provenance(result)], _FUNNEL_BOTTOM + 66)
