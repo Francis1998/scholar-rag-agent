@@ -1,4 +1,4 @@
-"""Render a meta-analysis result as JSON, a standalone SVG forest plot, or CSV."""
+"""Render a meta-analysis result as JSON, a standalone SVG forest or funnel plot, or CSV."""
 
 from __future__ import annotations
 
@@ -14,19 +14,25 @@ from typing import Literal
 
 from storage.csv_export import csv_cell
 from storage.meta_analysis import (
+    ASYMMETRY_CAUTION,
     COMPARABILITY_CAUTION,
     MEASURE_LABELS,
+    MIN_ASYMMETRY_STUDIES,
     RATIO_MEASURES,
     EffectMeasure,
     MetaAnalysisResult,
+    PooledResult,
     StudyData,
 )
+from storage.meta_statistics import normal_quantile
+from storage.paper_collections import CollectionError
 from storage.prisma_render import _em, _wrap, _xml, display_text
 
-MetaAnalysisFormat = Literal["json", "svg", "csv"]
+MetaAnalysisFormat = Literal["json", "svg", "funnel", "csv"]
 MEDIA_TYPES: dict[MetaAnalysisFormat, str] = {
     "json": "application/json",
     "svg": "image/svg+xml",
+    "funnel": "image/svg+xml",
     "csv": "text/csv; charset=utf-8",
 }
 
@@ -37,6 +43,8 @@ _PLOT_LEFT, _PLOT_RIGHT = 516, 838
 _WEIGHT_RIGHT, _EFFECT_RIGHT = 898, 1100
 _EFFECT_WIDTH = _EFFECT_RIGHT - _WEIGHT_RIGHT - 10
 _HEADER, _ROW, _SQUARE = 84, 24, 16.0
+_FUNNEL_LEFT, _FUNNEL_RIGHT, _FUNNEL_TOP, _FUNNEL_BOTTOM = 96, 800, 66, 446
+_KEY_LEFT = 828
 _TINY = ' class="tiny-weight"'
 _INK, _MUTED, _BLUE, _RED = "#111827", "#4b5563", "#1d4ed8", "#b91c1c"
 
@@ -171,11 +179,13 @@ class _Axis:
     low: float
     high: float
     ratio: bool
+    start: float = _PLOT_LEFT
+    end: float = _PLOT_RIGHT
 
     def x(self, value: float) -> float:
         """Pixel position of an analysis-scale value, clipped to the plot area."""
         share = (min(max(value, self.low), self.high) - self.low) / (self.high - self.low)
-        return round(_PLOT_LEFT + share * (_PLOT_RIGHT - _PLOT_LEFT), 3)
+        return round(self.start + share * (self.end - self.start), 3)
 
     def ticks(self) -> list[tuple[float, str]]:
         if self.ratio:
@@ -217,7 +227,9 @@ class _Axis:
             value = index * step_size
             if self.ratio and value <= 0:
                 continue
-            label = f"{value:.{decimals}f}" if abs(value) < 1e6 else f"{value:g}"
+            # Enough digits to tell neighbours apart on an axis far away from zero.
+            digits = max(6, math.floor(math.log10(max(abs(value), 1.0))) - power + 1)
+            label = f"{value:.{decimals}f}" if abs(value) < 1e6 else f"{value:.{digits}g}"
             marks.append((math.log(value) if self.ratio else value, label.replace("-", "\u2212")))
         return marks
 
@@ -284,17 +296,71 @@ def _interval_svg(axis: _Axis, low: float, high: float, y: float, color: str) ->
     return parts
 
 
+def _egger_line(result: MetaAnalysisResult) -> str:
+    sensitivity = result.sensitivity
+    if sensitivity is None or sensitivity.egger_test is None:
+        return "" if sensitivity is None else sensitivity.egger_note or ""
+    test = sensitivity.egger_test
+    return (
+        f"Egger's test for funnel plot asymmetry: intercept {_plain(test.intercept, 3)} "
+        f"(SE {_plain(test.standard_error, 3)}), t({test.df}) = {_plain(test.statistic, 3)}, "
+        f"{_p(test.p_value)}."
+    )
+
+
+def _leave_one_out_lines(result: MetaAnalysisResult) -> list[str]:
+    """The range of the re-pooled estimates and the studies that change the conclusion."""
+    sensitivity = result.sensitivity
+    if sensitivity is None or sensitivity.leave_one_out is None:
+        return [] if sensitivity is None else [sensitivity.leave_one_out_note or ""]
+    measure = result.options.measure
+    done = [(row.pooled, row.label) for row in sensitivity.leave_one_out if row.pooled is not None]
+    lines = []
+    if done:
+        low, high = min(done, key=_estimate_of), max(done, key=_estimate_of)
+        shown = _format_values((low[0].estimate, high[0].estimate), measure)
+        lines.append(
+            f"Leave-one-out: {MEASURE_LABELS[measure][1]} from {shown[0]} (without {low[1]}) to "
+            f"{shown[1]} (without {high[1]})."
+        )
+        flags = (
+            ("changes whether the 95% interval includes no effect", "changes_interval_conclusion"),
+            ("moves the estimate to the other side of no effect", "changes_direction"),
+        )
+        for text, flag in flags:
+            names = [row.label for row in sensitivity.leave_one_out if getattr(row, flag)]
+            if names:
+                lines.append(f"Removing one of these studies {text}: {'; '.join(names)}.")
+            else:
+                lines.append(f"None of the {len(done)} re-fits {text}.")
+    failed = [row.label for row in sensitivity.leave_one_out if row.pooled is None]
+    if failed:
+        lines.append(f"Leave-one-out not calculated without: {'; '.join(failed)}.")
+    return [" ".join(lines)]
+
+
+def _estimate_of(item: tuple[PooledResult, str]) -> float:
+    return item[0].estimate
+
+
+def _sensitivity_lines(result: MetaAnalysisResult) -> list[str]:
+    """Nothing unless the request asked for it."""
+    return [line for line in (*_leave_one_out_lines(result), _egger_line(result)) if line]
+
+
 def _summary_lines(result: MetaAnalysisResult) -> list[str]:
     """The statistics that belong under the plot and in its description."""
     if result.pooled is None or result.heterogeneity is None:
-        return [result.pooling_note or "Nothing was pooled."]
+        return [result.pooling_note or "Nothing was pooled.", *_sensitivity_lines(result)]
     spread, pooled = result.heterogeneity, result.pooled
     tau = "" if spread.tau_squared is None else f"tau\u00b2 = {_plain(spread.tau_squared, 4)}; "
     test = "z" if pooled.df is None else f"t({pooled.df})"
     return [
         f"Heterogeneity: {tau}Q = {spread.q:.2f}, df = {spread.df} ({_p(spread.p_value)}); "
         f"I\u00b2 = {spread.i_squared_percent:.1f}%. "
-        f"Test of no overall effect: {test} = {_plain(pooled.statistic, 3)} ({_p(pooled.p_value)})."
+        f"Test of no overall effect: {test} = {_plain(pooled.statistic, 3)} "
+        f"({_p(pooled.p_value)}).",
+        *_sensitivity_lines(result),
     ]
 
 
@@ -337,15 +403,71 @@ def _description(result: MetaAnalysisResult) -> str:
             parts.append(f"{side} of no effect: {text}.")
     parts += _summary_lines(result)
     parts += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
-    parts += [*result.methods, *result.cautions]
+    parts += [*result.methods, *result.cautions, *_sensitivity_notes(result)]
     return " ".join(parts)
+
+
+def _sensitivity_notes(result: MetaAnalysisResult) -> list[str]:
+    sensitivity = result.sensitivity
+    return [] if sensitivity is None else [*sensitivity.methods, *sensitivity.cautions]
+
+
+def _provenance(result: MetaAnalysisResult) -> list[str]:
+    """Which saved numbers and which request a picture was drawn from."""
+    lines = []
+    if result.source is not None:
+        lines.append(
+            f"Numbers from extraction form version {result.source.form_version} of collection "
+            f"{result.source.collection_id}, revision {result.source.collection_revision}."
+        )
+    return [*lines, f"Request SHA-256: {result.request_sha256}"]
+
+
+def _footer(notes: Sequence[str], y: float) -> tuple[list[str], float]:
+    """Wrapped notes from ``y`` downwards, and where they end; the main cautions are bold."""
+    parts = []
+    for note in notes:
+        important = note in (COMPARABILITY_CAUTION, ASYMMETRY_CAUTION)
+        for line in _wrap(note, (_WIDTH - 2 * _LEFT) / 11):
+            weight = ' font-weight="bold"' if important else ""
+            parts.append(
+                f'<text x="{_LEFT}" y="{y:g}" font-size="11"{weight} fill="{_MUTED}">'
+                f"{_xml(line)}</text>"
+            )
+            y += 15
+    return parts, y
+
+
+def _opening(result: MetaAnalysisResult, name: str, description: str, height: int) -> list[str]:
+    """The root element with its accessible name, a white page and the two heading lines."""
+    options = result.options
+    label = MEASURE_LABELS[options.measure][0]
+    scale = ", log scale" if options.measure in RATIO_MEASURES else ""
+    heading = f"{name.capitalize()} plot: {options.title}"
+    return [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_WIDTH}" height="{height}" '
+        f'viewBox="0 0 {_WIDTH} {height}" role="img" '
+        f'aria-labelledby="{name}-title {name}-desc" font-family="Arial, Helvetica, sans-serif">',
+        f'<title id="{name}-title">{_xml(heading)}</title>',
+        f'<desc id="{name}-desc">{_xml(description)}</desc>',
+        f'<rect width="{_WIDTH}" height="{height}" fill="#ffffff"/>',
+        f'<text x="{_LEFT}" y="28" font-size="17" font-weight="bold" fill="{_INK}">'
+        f"{_xml(_fit(options.title, _WIDTH - 2 * _LEFT, 17))}</text>",
+        _text(
+            _LEFT,
+            48,
+            f"{label}{scale}: {options.treatment_label} versus {options.control_label}",
+            fill=_MUTED,
+        ),
+    ]
 
 
 def render_svg(result: MetaAnalysisResult) -> str:
     """A forest plot: squares sized by weight, a pooled diamond, a log axis for ratios."""
     options = result.options
     measure = options.measure
-    label, short = MEASURE_LABELS[measure]
+    short = MEASURE_LABELS[measure][1]
     axis = _axis(result)
     rows: list[str] = []
     top = _HEADER
@@ -439,39 +561,11 @@ def render_svg(result: MetaAnalysisResult) -> str:
     notes = _summary_lines(result)
     notes += _study_notes(result)
     notes += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
-    notes += [" ".join(result.methods), *result.cautions]
-    if result.source is not None:
-        notes.append(
-            f"Numbers from extraction form version {result.source.form_version} of collection "
-            f"{result.source.collection_id}, revision {result.source.collection_revision}."
-        )
-    notes.append(f"Request SHA-256: {result.request_sha256}")
-    footer = []
-    y += 4
-    for note in notes:
-        important = note == COMPARABILITY_CAUTION
-        for line in _wrap(note, (_WIDTH - 2 * _LEFT) / 11):
-            weight = ' font-weight="bold"' if important else ""
-            footer.append(
-                f'<text x="{_LEFT}" y="{y:g}" font-size="11"{weight} fill="{_MUTED}">'
-                f"{_xml(line)}</text>"
-            )
-            y += 15
-    height = math.ceil(y + 4)
-    heading = f"Forest plot: {options.title}"
+    notes += [" ".join(result.methods), *result.cautions, *_sensitivity_notes(result)]
+    footer, y = _footer([*notes, *_provenance(result)], y + 4)
     arms = (options.treatment_label, options.control_label)
-    scale = ", log scale" if axis.ratio else ""
     parts = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_WIDTH}" height="{height}" '
-        f'viewBox="0 0 {_WIDTH} {height}" role="img" '
-        'aria-labelledby="forest-title forest-desc" font-family="Arial, Helvetica, sans-serif">',
-        f'<title id="forest-title">{_xml(heading)}</title>',
-        f'<desc id="forest-desc">{_xml(_description(result))}</desc>',
-        f'<rect width="{_WIDTH}" height="{height}" fill="#ffffff"/>',
-        f'<text x="{_LEFT}" y="28" font-size="17" font-weight="bold" fill="{_INK}">'
-        f"{_xml(_fit(options.title, _WIDTH - 2 * _LEFT, 17))}</text>",
-        _text(_LEFT, 48, f"{label}{scale}: {arms[0]} versus {arms[1]}", fill=_MUTED),
+        *_opening(result, "forest", _description(result), math.ceil(y + 4)),
         _text(_LEFT, 74, "Study", bold=True),
         *(
             _text(right, 74, _fit(arm, 108, 12), anchor="end", bold=True)
@@ -488,8 +582,170 @@ def render_svg(result: MetaAnalysisResult) -> str:
     return "\n".join(parts) + "\n"
 
 
+def _influential(result: MetaAnalysisResult) -> frozenset[int]:
+    """Positions of the studies whose removal changes the conclusion, if that was requested."""
+    rows = None if result.sensitivity is None else result.sensitivity.leave_one_out
+    return frozenset(
+        row.study_index
+        for row in rows or ()
+        if row.changes_interval_conclusion or row.changes_direction
+    )
+
+
+def _funnel_key(axis: _Axis, short: str, *, influential: bool) -> list[str]:
+    """What each mark means, to the right of the plot."""
+    null = "1" if axis.ratio else "0"
+    middle = _KEY_LEFT + 14
+    rows = [
+        ([_point(middle, 0.0, False)], "One study"),
+        ([_line(_KEY_LEFT, 0, _KEY_LEFT + 28, 0, _RED)], f"Pooled {short}"),
+        ([_line(_KEY_LEFT, 0, _KEY_LEFT + 28, 0, _INK, _DASHED)], "Pseudo 95% limits"),
+    ]
+    if influential:
+        rows.insert(1, ([_point(middle, 0.0, True)], "Its removal changes the conclusion"))
+    if axis.low <= 0.0 <= axis.high:
+        rows.append(
+            ([_line(_KEY_LEFT, 0, _KEY_LEFT + 28, 0, "#9ca3af")], f"No effect ({short} {null})")
+        )
+    parts = []
+    for index, (marks, text) in enumerate(rows):
+        y = _FUNNEL_TOP + 14 + index * _ROW
+        parts += [f'<g class="key" transform="translate(0 {y})">', *marks]
+        parts += [_text(_KEY_LEFT + 38, 4, text), "</g>"]
+    if not axis.low <= 0.0 <= axis.high:
+        y = _FUNNEL_TOP + 18 + len(rows) * _ROW
+        parts.append(
+            _text(_KEY_LEFT, y, f"No effect ({short} {null}) is off this axis.", width=272)
+        )
+    return parts
+
+
+_DASHED = ' stroke-dasharray="6 4"'
+
+
+def _point(x: float, y: float, influential: bool) -> str:
+    """A circle, or a diamond for a study whose removal changes the conclusion."""
+    if influential:
+        return f'<path d="M{x - 7:g} {y:g}l7 -7l7 7l-7 7z" fill="{_RED}" stroke="#ffffff"/>'
+    return (
+        f'<circle cx="{x:g}" cy="{y:g}" r="5" fill="{_BLUE}" fill-opacity="0.75" stroke="#ffffff"/>'
+    )
+
+
+def _funnel_axis(result: MetaAnalysisResult, center: float, deepest: float) -> _Axis:
+    """Cover every estimate and the funnel; no effect too unless that would halve the scale."""
+    effects = [study.analysis_effect for study in result.studies]
+    half = normal_quantile(0.975) * deepest
+    low, high = min(center - half, *effects), max(center + half, *effects)
+    if low - (high - low) <= 0.0 <= high + (high - low):
+        low, high = min(low, 0.0), max(high, 0.0)
+    padding = 0.04 * (high - low)
+    ratio = result.options.measure in RATIO_MEASURES
+    return _Axis(low - padding, high + padding, ratio, _FUNNEL_LEFT, _FUNNEL_RIGHT)
+
+
+def render_funnel_svg(result: MetaAnalysisResult) -> str:
+    """A funnel plot: each effect against its standard error, most precise studies at the top."""
+    options, pooled = result.options, result.pooled
+    if pooled is None:
+        raise CollectionError(
+            "funnel_plot_unavailable",
+            "A funnel plot needs a pooled estimate as its centre. "
+            f"{result.pooling_note or 'Nothing was pooled.'}",
+            422,
+        )
+    short = MEASURE_LABELS[options.measure][1]
+    center = pooled.analysis_effect
+    deepest = 1.05 * max(study.standard_error for study in result.studies)
+    axis = _funnel_axis(result, center, deepest)
+    # The same scale turned downwards: 0 at the top, the largest standard error at the bottom.
+    depth = _Axis(0.0, deepest, False, _FUNNEL_TOP, _FUNNEL_BOTTOM)
+    half = normal_quantile(0.975) * deepest
+    apex, left, right = (axis.x(value) for value in (center, center - half, center + half))
+    plot = [
+        f'<path class="funnel" d="M{left:g} {_FUNNEL_BOTTOM}L{apex:g} {_FUNNEL_TOP}'
+        f'L{right:g} {_FUNNEL_BOTTOM}z" fill="#f3f4f6"/>'
+    ]
+    for value, tick in axis.ticks():
+        x = axis.x(value)
+        plot += [
+            _line(x, _FUNNEL_BOTTOM, x, _FUNNEL_BOTTOM + 5, _INK),
+            _text(x, _FUNNEL_BOTTOM + 19, tick, anchor="middle"),
+        ]
+    for value, tick in depth.ticks():
+        y = depth.x(value)
+        plot += [
+            _line(_FUNNEL_LEFT - 5, y, _FUNNEL_LEFT, y, _INK),
+            _text(_FUNNEL_LEFT - 9, y + 4, tick, anchor="end", width=52),
+        ]
+    if axis.low <= 0.0 <= axis.high:
+        zero = axis.x(0.0)
+        plot.append(_line(zero, _FUNNEL_TOP, zero, _FUNNEL_BOTTOM, "#9ca3af", ' class="no-effect"'))
+    plot += [
+        _line(left, _FUNNEL_BOTTOM, apex, _FUNNEL_TOP, _INK, f' class="limit"{_DASHED}'),
+        _line(apex, _FUNNEL_TOP, right, _FUNNEL_BOTTOM, _INK, f' class="limit"{_DASHED}'),
+        _line(apex, _FUNNEL_TOP, apex, _FUNNEL_BOTTOM, _RED, ' class="pooled"'),
+        _line(_FUNNEL_LEFT, _FUNNEL_TOP, _FUNNEL_LEFT, _FUNNEL_BOTTOM, _INK),
+        _line(_FUNNEL_LEFT, _FUNNEL_BOTTOM, _FUNNEL_RIGHT, _FUNNEL_BOTTOM, _INK),
+    ]
+    influential = _influential(result)
+    spoken = []
+    for index, study in enumerate(result.studies):
+        shown = format_interval(study.estimate, study.ci_low, study.ci_high, options.measure)
+        text = f"{study.label}: {short} {shown}, standard error {_plain(study.standard_error, 3)}"
+        spoken.append(f"{text}.")
+        plot += [
+            '<g class="study">',
+            f"<title>{_xml(text)}</title>",
+            _point(
+                axis.x(study.analysis_effect), depth.x(study.standard_error), index in influential
+            ),
+            "</g>",
+        ]
+    middle = (_FUNNEL_TOP + _FUNNEL_BOTTOM) / 2
+    scale = " (log scale)" if axis.ratio else ""
+    of_what = f"Standard error of {'log ' if axis.ratio else ''}{short}"
+    plot += [
+        _text(
+            (_FUNNEL_LEFT + _FUNNEL_RIGHT) / 2,
+            _FUNNEL_BOTTOM + 40,
+            f"{short}{scale}",
+            anchor="middle",
+        ),
+        f'<text transform="translate({_LEFT + 10} {middle:g}) rotate(-90)" font-size="12" '
+        f'text-anchor="middle" fill="{_INK}">{_xml(of_what)}</text>',
+    ]
+    shown = format_interval(pooled.estimate, pooled.ci_low, pooled.ci_high, options.measure)
+    notes = [
+        f"Centre line: pooled effect, {_model_name(result)}, {short} {shown}, "
+        f"{len(result.studies)} studies. Dashed lines: this effect \u00b1 1.96 standard errors. If "
+        "all studies estimated one common effect and none were missing, about 95% of them would "
+        "lie between the dashed lines.",
+        *_summary_lines(result),
+        ASYMMETRY_CAUTION,
+    ]
+    cautions = [note for note in _sensitivity_notes(result) if note != ASYMMETRY_CAUTION]
+    if len(result.studies) < MIN_ASYMMETRY_STUDIES:
+        notes.append("With fewer than 10 studies, the shape of a funnel plot is mostly chance.")
+    notes += [f"Not included: {item.label}. {item.reason}" for item in result.excluded]
+    notes += [" ".join(result.methods), *result.cautions, *cautions]
+    footer, y = _footer([*notes, *_provenance(result)], _FUNNEL_BOTTOM + 66)
+    description = " ".join([*spoken, *notes])
+    parts = [
+        *_opening(result, "funnel", description, math.ceil(y + 4)),
+        *plot,
+        *_funnel_key(axis, short, influential=bool(influential)),
+        *footer,
+        "</svg>",
+    ]
+    return "\n".join(parts) + "\n"
+
+
 def render_csv(result: MetaAnalysisResult) -> str:
-    """One row per study, exclusion, pooled estimate and prediction interval."""
+    """One row per study, exclusion, pooled estimate and prediction interval.
+
+    With ``sensitivity`` also one row per omitted study and one for Egger's test.
+    """
     options = result.options
     common: dict[str, str | int | float | bool | None] = {
         "schema_version": result.schema_version,
@@ -567,6 +823,7 @@ def render_csv(result: MetaAnalysisResult) -> str:
                 "ci_high": result.prediction_interval.high,
             }
         )
+    rows += _sensitivity_rows(result)
     output = io.StringIO(newline="")
     writer = csv.writer(output, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writerow(CSV_COLUMNS)
@@ -576,7 +833,69 @@ def render_csv(result: MetaAnalysisResult) -> str:
     return output.getvalue()
 
 
-_RENDERERS = {"svg": render_svg, "csv": render_csv}
+def _sensitivity_rows(
+    result: MetaAnalysisResult,
+) -> list[dict[str, str | int | float | bool | None]]:
+    sensitivity = result.sensitivity
+    if sensitivity is None:
+        return []
+    rows: list[dict[str, str | int | float | bool | None]] = []
+    for item in sensitivity.leave_one_out or ():
+        row: dict[str, str | int | float | bool | None] = {
+            "row_type": "leave_one_out",
+            "label": item.label,
+            "document_id": item.document_id,
+            "note": item.note,
+        }
+        if item.pooled is not None and item.heterogeneity is not None:
+            notes = ["All studies except this one."]
+            if item.changes_interval_conclusion:
+                notes.append("Changes whether the interval includes no effect.")
+            if item.changes_direction:
+                notes.append("Moves the estimate to the other side of no effect.")
+            row |= {
+                "estimate": item.pooled.estimate,
+                "ci_low": item.pooled.ci_low,
+                "ci_high": item.pooled.ci_high,
+                "analysis_effect": item.pooled.analysis_effect,
+                "standard_error": item.pooled.standard_error,
+                "p_value": item.pooled.p_value,
+                "q": item.heterogeneity.q,
+                "q_df": item.heterogeneity.df,
+                "q_p_value": item.heterogeneity.p_value,
+                "i_squared_percent": item.heterogeneity.i_squared_percent,
+                "tau_squared": item.heterogeneity.tau_squared,
+                "note": " ".join(notes),
+            }
+        rows.append(row)
+    if sensitivity.leave_one_out is None:
+        rows.append(
+            {
+                "row_type": "leave_one_out",
+                "label": "Not calculated",
+                "note": sensitivity.leave_one_out_note,
+            }
+        )
+    test = sensitivity.egger_test
+    # The intercept is not an effect estimate, so it stays out of the numeric effect columns.
+    result_text = (
+        sensitivity.egger_note
+        if test is None
+        else f"Intercept {test.intercept!r}; standard error {test.standard_error!r}; "
+        f"t {test.statistic!r}; df {test.df}."
+    )
+    rows.append(
+        {
+            "row_type": "egger_test",
+            "label": "Egger's test",
+            "p_value": None if test is None else test.p_value,
+            "note": " ".join([result_text or "", *sensitivity.cautions]).strip(),
+        }
+    )
+    return rows
+
+
+_RENDERERS = {"svg": render_svg, "funnel": render_funnel_svg, "csv": render_csv}
 
 
 def export_meta_analysis(
@@ -584,19 +903,18 @@ def export_meta_analysis(
 ) -> MetaAnalysisDownload:
     """Serialize one result; API and Python callers get identical text."""
     if format == "json":
-        content = (
-            json.dumps(
-                result.model_dump(mode="json"), ensure_ascii=False, indent=2, allow_nan=False
-            )
-            + "\n"
-        )
+        # Without a sensitivity request the text is what it was before that field existed.
+        unused = {"sensitivity"} if result.sensitivity is None else None
+        values = result.model_dump(mode="json", exclude=unused)
+        content = json.dumps(values, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     else:
         content = _RENDERERS[format](result)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", display_text(result.options.title)).strip("-")[:60]
+    ending = "-funnel.svg" if format == "funnel" else f".{format}"
     return MetaAnalysisDownload(
         content=content,
         media_type=MEDIA_TYPES[format],
-        filename=f"{slug or 'meta-analysis'}-{result.request_sha256[:12]}.{format}",
+        filename=f"{slug or 'meta-analysis'}-{result.request_sha256[:12]}{ending}",
     )
 
 
@@ -606,5 +924,6 @@ __all__: Sequence[str] = (
     "export_meta_analysis",
     "format_interval",
     "render_csv",
+    "render_funnel_svg",
     "render_svg",
 )

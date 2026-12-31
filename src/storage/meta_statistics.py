@@ -289,6 +289,14 @@ def tau2_reml(effects: Sequence[Effect]) -> float:
     return max(maxima, key=lambda value: _restricted_log_likelihood(effects, value))
 
 
+def reml_samples(effects: Sequence[Effect]) -> int:
+    """About how many values of tau-squared ``tau2_reml`` samples; fewer studies need no more."""
+    estimates = [effect.estimate for effect in effects]
+    limit = 2.0 * (max(estimates) - min(estimates)) ** 2
+    smallest = min(effect.variance for effect in effects)
+    return 1 + math.ceil(math.log1p(limit / smallest) / math.log(1.1))
+
+
 def _turning_point(effects: Sequence[Effect], low: float, high: float, sign: float) -> float:
     """Where ``sign`` times the slope is largest between two points (golden-section search)."""
     golden = (math.sqrt(5.0) - 1.0) / 2.0
@@ -393,3 +401,48 @@ def prediction_interval(pooled: Pooled, tau2: float) -> tuple[float, float]:
     df = len(pooled.weights) - 1
     half = t_critical(df) * math.sqrt(tau2 + pooled.standard_error**2)
     return pooled.estimate - half, pooled.estimate + half
+
+
+@dataclass(frozen=True)
+class EggerRegression:
+    """Egger's intercept with its t-test; about zero when the funnel plot is symmetric."""
+
+    intercept: float
+    standard_error: float
+    statistic: float
+    df: int
+    p_value: float
+
+
+def egger_regression(effects: Sequence[Effect]) -> EggerRegression:
+    """Egger's test as metafor's ``regtest(model="lm", predictor="sei")`` defines it.
+
+    The estimates are regressed on their standard errors with weights ``1 / variance`` and a
+    residual variance estimated from the data (k - 2 df). The coefficient of the standard error
+    is the intercept of Egger's original regression of ``estimate / SE`` on ``1 / SE``.
+    """
+    if len(effects) < 3:
+        raise ValueError("Egger's test needs at least three effects.")
+    if not all(math.isfinite(e.estimate) and 0.0 < e.variance < math.inf for e in effects):
+        raise ValueError("Egger's test needs finite estimates and positive, finite variances.")
+    fit = _weighted(effects, 0.0)
+    errors = [Effect(math.sqrt(effect.variance), effect.variance) for effect in effects]
+    offsets = _weighted(errors, 0.0).residuals
+    spread = math.fsum(w * x**2 for w, x in zip(fit.weights, offsets, strict=True))
+    # Weighted by 1/SE^2 the squared standard errors sum to k. R's lm() drops a column that keeps
+    # less than 1e-7 of its length after the constant is removed; the same limit applies here.
+    if spread < 1e-14 * len(effects):
+        raise ZeroDivisionError(
+            "All standard errors are practically equal, so the regression has no slope to test."
+        )
+    rows = list(zip(fit.weights, offsets, fit.residuals, strict=True))
+    slope = math.fsum(w * x * y for w, x, y in rows) / spread
+    df = len(effects) - 2
+    dispersion = math.fsum(w * (y - slope * x) ** 2 for w, x, y in rows) / df
+    if dispersion <= 1e-12:
+        raise ZeroDivisionError(
+            "The estimates lie exactly on the regression line, so the test has no standard error."
+        )
+    error = math.sqrt(dispersion / spread)
+    statistic = slope / error
+    return EggerRegression(slope, error, statistic, df, t_two_sided_p(statistic, df))

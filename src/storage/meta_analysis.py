@@ -2,7 +2,8 @@
 
 ``analyze_studies`` works on numbers in the request. ``analyze_collection`` reads the final
 values of a collection's evidence table, so each number keeps its verified quotes. Both are
-read-only. Whether the studies are similar enough to pool is left to the reviewer.
+read-only. Whether the studies are similar enough to pool is left to the reviewer. With
+``sensitivity`` the result also says how it changes without each study, and gives Egger's test.
 """
 
 from __future__ import annotations
@@ -39,8 +40,11 @@ from storage.document_catalog import Identity
 from storage.meta_statistics import (
     TAU2_ESTIMATORS,
     Effect,
+    Heterogeneity,
     IntervalMethod,
+    Pooled,
     Tau2Method,
+    egger_regression,
     hedges_g,
     heterogeneity,
     log_odds_ratio,
@@ -49,6 +53,7 @@ from storage.meta_statistics import (
     normal_quantile,
     pool,
     prediction_interval,
+    reml_samples,
     risk_difference,
 )
 from storage.paper_collections import CollectionError, CollectionId, CollectionName, Revision
@@ -64,6 +69,11 @@ MAX_RATIO = 1e9
 MAX_LOG_ERROR = 100.0
 MIN_PREDICTION_STUDIES = 3
 FEW_STUDIES = 5
+MIN_SENSITIVITY_STUDIES = 3
+MIN_ASYMMETRY_STUDIES = 10
+# Re-fits times studies times tau-squared samples. 200 ordinary studies need about 4 million; the
+# most extreme accepted numbers would need 40 million and block a worker for over ten seconds.
+MAX_REFIT_WORK = 10_000_000
 
 EffectMeasure = Literal[
     "risk_ratio",
@@ -144,6 +154,40 @@ COMPARABILITY_CAUTION = (
     "intervention, comparator, outcome and design. This software does not check that; the "
     "reviewer decides."
 )
+ASYMMETRY_CAUTION = (
+    "An asymmetric funnel plot has several possible causes: selective reporting, weaker methods in "
+    "small studies, real differences between small and large studies, an artefact of the effect "
+    "measure, or chance. Neither the plot nor Egger's test can tell which one applies "
+    "(Cochrane Handbook, 13.3.4)."
+)
+FEW_STUDIES_CAUTION = (
+    "Fewer than 10 studies: the Cochrane Handbook (13.3.4.4) advises against tests for funnel "
+    "plot asymmetry here, because their power is too low to tell chance from real asymmetry."
+)
+# Measures whose standard error is computed from the same numbers as the effect itself.
+_TIED_ERROR_CAUTIONS: dict[EffectMeasure, str] = {
+    "odds_ratio": (
+        "The standard error of a log odds ratio depends on the odds ratio, most strongly when "
+        "effects are large, so Egger's test can report asymmetry that is only an artefact. The "
+        "Cochrane Handbook (13.3.4.4) does not recommend it for odds ratios; it names the "
+        "Harbord and Peters tests, which this software does not provide."
+    ),
+    "standardized_mean_difference": (
+        "The standard error of a standardized mean difference grows with the difference itself, so "
+        "Egger's test can report asymmetry that is only an artefact. The Cochrane Handbook "
+        "(13.3.4.4) does not recommend it for this measure."
+    ),
+    "risk_ratio": (
+        "The standard error of a log risk ratio depends on the same event counts as the ratio, so "
+        "part of any asymmetry in Egger's test can be an artefact, above all when effects are "
+        "large or events rare."
+    ),
+    "risk_difference": (
+        "The standard error of a risk difference depends on the same risks as the difference, so "
+        "part of any asymmetry in Egger's test can be an artefact, above all when risks are near "
+        "0 or 1."
+    ),
+}
 
 
 def _line(value: str) -> str:
@@ -289,13 +333,19 @@ class SynthesisOptions(BaseModel):
         return self
 
 
-class MetaAnalysisRequest(SynthesisOptions):
+class SynthesisRequest(SynthesisOptions):
+    """What both requests share. ``sensitivity`` adds leave-one-out results and Egger's test."""
+
+    sensitivity: Annotated[bool, Field(strict=True)] = False
+
+
+class MetaAnalysisRequest(SynthesisRequest):
     """Studies whose numbers are supplied by the caller."""
 
     studies: tuple[StudyInput, ...] = Field(min_length=1, max_length=MAX_STUDIES)
 
 
-class CollectionMetaAnalysisRequest(SynthesisOptions):
+class CollectionMetaAnalysisRequest(SynthesisRequest):
     """Which extraction-form fields hold each number for a collection's included papers.
 
     ``confidence_level`` is that of every extracted interval; 0.95 is used when it is omitted.
@@ -416,6 +466,51 @@ class PredictionInterval(BaseModel):
     df: int
 
 
+class LeaveOneOut(BaseModel):
+    """The analysis repeated with the same methods but without one study.
+
+    ``study_index`` is the position of the omitted study in ``studies``, counted from 0. The two
+    ``changes_`` flags compare with the main result; they are null when nothing could be pooled.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    study_index: int
+    label: str
+    document_id: str | None = None
+    pooled: PooledResult | None
+    heterogeneity: HeterogeneityResult | None
+    changes_interval_conclusion: bool | None
+    changes_direction: bool | None
+    note: str | None = None
+
+
+class EggerTest(BaseModel):
+    """Egger's regression test on the analysis scale; ``statistic`` is t with ``df``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    studies: int
+    intercept: float
+    standard_error: float
+    statistic: float
+    df: int
+    p_value: float
+
+
+class SensitivityResult(BaseModel):
+    """How much the pooled result depends on single studies, and Egger's asymmetry test."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    leave_one_out: tuple[LeaveOneOut, ...] | None
+    leave_one_out_note: str | None
+    egger_test: EggerTest | None
+    egger_note: str | None
+    methods: tuple[str, ...]
+    cautions: tuple[str, ...]
+
+
 class CollectionSource(BaseModel):
     """The exact evidence table that supplied the numbers."""
 
@@ -429,7 +524,10 @@ class CollectionSource(BaseModel):
 
 
 class MetaAnalysisResult(BaseModel):
-    """A complete, self-describing result: inputs, exclusions, methods and cautions."""
+    """A complete, self-describing result: inputs, exclusions, methods and cautions.
+
+    ``sensitivity`` is present only on request; exports leave the field out otherwise.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -449,6 +547,7 @@ class MetaAnalysisResult(BaseModel):
     methods: tuple[str, ...]
     cautions: tuple[str, ...]
     request_sha256: str
+    sensitivity: SensitivityResult | None = None
 
 
 @dataclass(frozen=True)
@@ -673,8 +772,11 @@ def _cautions(
     return tuple(lines)
 
 
-def _digest(request: BaseModel) -> str:
-    content = json.dumps(request.model_dump(mode="json"), sort_keys=True, ensure_ascii=True)
+def _digest(request: SynthesisRequest) -> str:
+    # Left out when unused, so a request keeps the digest it had before the field existed.
+    unused = None if request.sensitivity else {"sensitivity"}
+    values = request.model_dump(mode="json", exclude=unused)
+    content = json.dumps(values, sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(content.encode("ascii")).hexdigest()
 
 
@@ -689,8 +791,184 @@ def _limits(estimate: float, margin: float) -> tuple[float, float]:
     return estimate - margin, estimate + margin
 
 
+@dataclass(frozen=True)
+class _Fit:
+    pooled: Pooled
+    spread: Heterogeneity
+    tau2: float
+
+
+def _fit(options: SynthesisOptions, effects: Sequence[Effect]) -> _Fit:
+    """Pool two or more effects with the requested model, estimator and interval method."""
+    random = options.model == "random"
+    tau2 = TAU2_ESTIMATORS[options.tau2_method](effects) if random else 0.0
+    try:
+        pooled = pool(effects, tau2, interval=options.interval_method)
+    except ZeroDivisionError as exc:
+        raise CollectionError(
+            "hksj_interval_undefined",
+            "The estimates are equal, or differ by less than about a millionth of their "
+            "standard errors, so the hksj interval has practically no width. "
+            "Use interval_method wald.",
+            422,
+        ) from exc
+    _limits(pooled.estimate, pooled.high - pooled.estimate)
+    return _Fit(pooled, heterogeneity(effects), tau2)
+
+
+def _pooled_result(measure: EffectMeasure, pooled: Pooled) -> PooledResult:
+    return PooledResult(
+        estimate=_reported(measure, pooled.estimate),
+        ci_low=_reported(measure, pooled.low),
+        ci_high=_reported(measure, pooled.high),
+        analysis_effect=pooled.estimate,
+        standard_error=pooled.standard_error,
+        test="z" if pooled.df is None else "t",
+        statistic=pooled.statistic,
+        df=pooled.df,
+        p_value=pooled.p_value,
+    )
+
+
+def _heterogeneity_result(options: SynthesisOptions, fit: _Fit) -> HeterogeneityResult:
+    random = options.model == "random"
+    return HeterogeneityResult(
+        q=fit.spread.q,
+        df=fit.spread.df,
+        p_value=fit.spread.p_value,
+        i_squared_percent=fit.spread.i_squared,
+        tau_squared=fit.tau2 if random else None,
+        tau=math.sqrt(fit.tau2) if random else None,
+    )
+
+
+def _includes_no_effect(pooled: Pooled) -> bool:
+    return pooled.low <= 0.0 <= pooled.high
+
+
+def _direction(pooled: Pooled) -> int:
+    """-1 or 1 for the side of no effect; 0 for an estimate that differs only by rounding."""
+    if abs(pooled.estimate) <= 1e-9 * pooled.standard_error:
+        return 0
+    return 1 if pooled.estimate > 0.0 else -1
+
+
+def _leave_one_out(
+    options: SynthesisOptions, estimated: Sequence[_Estimated], main: Pooled
+) -> tuple[LeaveOneOut, ...]:
+    effects = [item.effect for item in estimated]
+    rows = []
+    for index, item in enumerate(estimated):
+        fit, note = None, None
+        try:
+            fit = _fit(options, [*effects[:index], *effects[index + 1 :]])
+        except CollectionError as exc:
+            note = f"Not calculated without this study. {exc}"
+        evidence = item.candidate.evidence
+        rows.append(
+            LeaveOneOut(
+                study_index=index,
+                label=item.candidate.label,
+                document_id=None if evidence is None else evidence.document_id,
+                pooled=None if fit is None else _pooled_result(options.measure, fit.pooled),
+                heterogeneity=None if fit is None else _heterogeneity_result(options, fit),
+                changes_interval_conclusion=None
+                if fit is None
+                else _includes_no_effect(fit.pooled) != _includes_no_effect(main),
+                changes_direction=None
+                if fit is None
+                else _direction(fit.pooled) * _direction(main) < 0,
+                note=note,
+            )
+        )
+    return tuple(rows)
+
+
+def _sensitivity(
+    options: SynthesisOptions, estimated: Sequence[_Estimated], main: Pooled | None
+) -> SensitivityResult:
+    """Leave-one-out results and Egger's test, each with the reason when it is not given."""
+    effects = [item.effect for item in estimated]
+    k = len(effects)
+    rows = egger = rows_note = egger_note = None
+    methods: list[str] = []
+    cautions: list[str] = []
+    if main is None or k < MIN_SENSITIVITY_STUDIES:
+        rows_note = (
+            "Leave-one-out needs at least three studies with an estimable effect: without one of "
+            "two, a single study is left and nothing is pooled."
+        )
+        egger_note = "Egger's test needs at least three studies with an estimable effect."
+        return SensitivityResult(
+            leave_one_out=None,
+            leave_one_out_note=rows_note,
+            egger_test=None,
+            egger_note=egger_note,
+            methods=(),
+            cautions=(),
+        )
+    samples = 0
+    if options.model == "random" and options.tau2_method == "REML":
+        samples = reml_samples(effects)
+    if k * k * samples > MAX_REFIT_WORK:
+        rows_note = (
+            "Leave-one-out was not calculated: the smallest standard error is so small beside the "
+            "differences between the estimates that REML would take too long for this many "
+            "studies. Check the unit of that standard error, or use tau2_method DL or PM."
+        )
+    else:
+        rows = _leave_one_out(options, estimated, main)
+        methods.append(
+            "Leave-one-out: the analysis repeated without each study in turn, with the same "
+            "model, tau\u00b2 estimator and interval method. A change is flagged when the 95% "
+            "interval starts or stops including no effect, or the estimate moves to the other "
+            "side of no effect."
+        )
+        cautions.append(
+            "Leave-one-out shows which studies the result depends on. It is not a reason to "
+            "exclude a study, and it does not show two studies that are influential together."
+        )
+    try:
+        fit = egger_regression(effects)
+    except ArithmeticError as exc:
+        egger_note = f"Egger's test was not calculated. {exc}"
+    else:
+        egger = EggerTest(
+            studies=k,
+            intercept=fit.intercept,
+            standard_error=fit.standard_error,
+            statistic=fit.statistic,
+            df=fit.df,
+            p_value=fit.p_value,
+        )
+        methods.append(
+            "Egger's test: linear regression of the estimates on their standard errors, weighted "
+            "by 1/SE\u00b2 with estimated residual variance (metafor regtest, model lm, predictor "
+            "sei). The intercept is that of Egger's regression of estimate/SE on 1/SE; t has "
+            "k - 2 degrees of freedom."
+        )
+        errors = [math.sqrt(effect.variance) for effect in effects]
+        cautions.append(ASYMMETRY_CAUTION)
+        if k < MIN_ASYMMETRY_STUDIES:
+            cautions.append(FEW_STUDIES_CAUTION)
+        if options.measure in _TIED_ERROR_CAUTIONS:
+            cautions.append(_TIED_ERROR_CAUTIONS[options.measure])
+        cautions.append(
+            "Egger's test should not be used when all studies have similar standard errors; here "
+            f"the largest is {max(errors) / min(errors):.3g} times the smallest."
+        )
+    return SensitivityResult(
+        leave_one_out=rows,
+        leave_one_out_note=rows_note,
+        egger_test=egger,
+        egger_note=egger_note,
+        methods=tuple(methods),
+        cautions=tuple(cautions),
+    )
+
+
 def _synthesize(
-    options: SynthesisOptions,
+    options: SynthesisRequest,
     candidates: Sequence[_Candidate],
     excluded: Sequence[ExcludedStudy],
     *,
@@ -719,6 +997,7 @@ def _synthesize(
     effects = [item.effect for item in estimated]
     k = len(effects)
     weights: tuple[float, ...] | None = None
+    pooled: Pooled | None = None
     pooled_result = heterogeneity_result = interval = None
     pooling_note = prediction_note = None
     q_excess = narrower = False
@@ -730,50 +1009,21 @@ def _synthesize(
             "was pooled."
         )
     else:
-        spread = heterogeneity(effects)
+        fit = _fit(options, effects)
+        pooled, spread = fit.pooled, fit.spread
         q_excess = spread.q > spread.df
-        random = options.model == "random"
-        tau2 = TAU2_ESTIMATORS[options.tau2_method](effects) if random else 0.0
-        try:
-            pooled = pool(effects, tau2, interval=options.interval_method)
-        except ZeroDivisionError as exc:
-            raise CollectionError(
-                "hksj_interval_undefined",
-                "The estimates are equal, or differ by less than about a millionth of their "
-                "standard errors, so the hksj interval has practically no width. "
-                "Use interval_method wald.",
-                422,
-            ) from exc
         if options.interval_method == "hksj":
-            wald = pool(effects, tau2)
+            wald = pool(effects, fit.tau2)
             narrower = pooled.high - pooled.low < wald.high - wald.low
-        _limits(pooled.estimate, pooled.high - pooled.estimate)
         weights = pooled.weights
-        pooled_result = PooledResult(
-            estimate=_reported(measure, pooled.estimate),
-            ci_low=_reported(measure, pooled.low),
-            ci_high=_reported(measure, pooled.high),
-            analysis_effect=pooled.estimate,
-            standard_error=pooled.standard_error,
-            test="z" if pooled.df is None else "t",
-            statistic=pooled.statistic,
-            df=pooled.df,
-            p_value=pooled.p_value,
-        )
-        heterogeneity_result = HeterogeneityResult(
-            q=spread.q,
-            df=spread.df,
-            p_value=spread.p_value,
-            i_squared_percent=spread.i_squared,
-            tau_squared=tau2 if random else None,
-            tau=math.sqrt(tau2) if random else None,
-        )
-        if not random:
+        pooled_result = _pooled_result(measure, pooled)
+        heterogeneity_result = _heterogeneity_result(options, fit)
+        if options.model == "fixed":
             prediction_note = "A fixed-effect model assumes one common effect, so none is given."
         elif k < MIN_PREDICTION_STUDIES:
             prediction_note = "A prediction interval needs at least three studies."
         else:
-            low, high = prediction_interval(pooled, tau2)
+            low, high = prediction_interval(pooled, fit.tau2)
             interval = PredictionInterval(
                 low=_reported(measure, low), high=_reported(measure, high), df=k - 1
             )
@@ -814,6 +1064,7 @@ def _synthesize(
         methods=_methods(options, estimated),
         cautions=_cautions(options, estimated, left_out, q_excess, narrower),
         request_sha256=digest,
+        sensitivity=_sensitivity(options, estimated, pooled) if options.sensitivity else None,
     )
 
 
