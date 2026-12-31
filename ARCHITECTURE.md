@@ -848,9 +848,12 @@ estimators, and pooling. `storage.meta_analysis` validates requests, applies the
 rules, records exclusions and builds the result with its methods and cautions;
 `analyze_collection` takes its numbers from `SQLiteDataExtraction.evidence_table`, so blind
 screening, revision and quote checks are the evidence table's own. `storage.meta_render` writes
-JSON, CSV and the forest plot. `api.meta_analysis` exposes `POST /meta-analysis` and
+JSON, CSV, the forest plot and the funnel plot. A request with `sensitivity` also gets
+leave-one-out results, which call the same pooling function as the main result, and Egger's
+regression; exports omit the field otherwise. `api.meta_analysis` exposes `POST /meta-analysis` and
 `POST /collections/{collection_id}/meta-analysis`; both compute and return without writing. See
-the [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md).
+the [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md) and the
+[sensitivity guide](docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md).
 
 `api.collection_explorer` adds GET `/explore/collections` and `/explore/collection`
 without a storage implementation or schema change. Discovery uses

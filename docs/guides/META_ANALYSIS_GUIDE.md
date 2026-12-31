@@ -72,6 +72,8 @@ curl -s -X POST "http://localhost:8000/meta-analysis?format=csv" \
   -H "Content-Type: application/json" -d @request.json -o result.csv
 ```
 
+`format=funnel` draws a funnel plot; see the [sensitivity guide](META_ANALYSIS_SENSITIVITY_GUIDE.md).
+
 The same from Python, without a server (`PYTHONPATH=src` in a checkout):
 
 ```python
@@ -166,6 +168,7 @@ rejected with `mixed_effect_measures`; it is not converted.
 | `continuity_correction` | 0.001 to 1, used only for tables with a zero cell | `0.5` |
 | `title`, `treatment_label`, `control_label` | Text for the plot | Generic names |
 | `left_label`, `right_label` | Text under the axis on each side of "no effect" | None |
+| `sensitivity` | `true` adds the result without each study and Egger's test; see the [sensitivity guide](META_ANALYSIS_SENSITIVITY_GUIDE.md) | `false` |
 
 `REML` with a Wald interval is also RevMan's default according to the
 [Cochrane Handbook, chapter 10](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10).
@@ -186,6 +189,7 @@ treatment" by itself. Use `left_label` and `right_label`.
 | `prediction_interval` | The range expected to hold the true effect of a similar new study; random model with at least three studies |
 | `methods` | Every method used, in words |
 | `cautions` | What to check before relying on the number |
+| `sensitivity` | Only on request: [leave-one-out results and Egger's test](META_ANALYSIS_SENSITIVITY_GUIDE.md) |
 
 For ratios, `estimate` and the interval limits are ratios, while `analysis_effect` and
 `standard_error` are on the natural-log scale used for the arithmetic.
@@ -283,10 +287,10 @@ Three differences from other software are deliberate or worth knowing:
 
 | Tool | What it offers | This feature |
 | --- | --- | --- |
-| [metafor](https://wviechtb.github.io/metafor/reference/rma.uni.html) (R) | Many effect measures and tau² estimators, meta-regression, multilevel models, funnel plots, bias tests | The common two-group measures and three estimators, checked against its output; no R needed |
+| [metafor](https://wviechtb.github.io/metafor/reference/rma.uni.html) (R) | Many effect measures and tau² estimators, meta-regression, multilevel models, several asymmetry tests | The common two-group measures, three estimators, leave-one-out and Egger's test, checked against its output; no R needed |
 | RevMan, as described in the [Cochrane Handbook](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10) | Inverse-variance, Mantel-Haenszel and Peto methods inside the Cochrane review workflow | Inverse-variance only; numbers can be traced to quotes in the stored text |
 | [statsmodels](https://www.statsmodels.org/stable/examples/notebooks/generated/metaanalysis1.html) `combine_effects` | Fixed and random effects and a Matplotlib forest plot; the API is labelled experimental | Same results without NumPy or SciPy, plus exclusions and stated methods |
-| [PythonMeta](https://pypi.org/project/PythonMeta/) | OR, RR, RD, MD and SMD, subgroups, forest and funnel plots | No subgroups or funnel plot; adds REML, HKSJ, prediction intervals and an API |
+| [PythonMeta](https://pypi.org/project/PythonMeta/) | OR, RR, RD, MD and SMD, subgroups, forest and funnel plots | No subgroups; adds REML, HKSJ, prediction intervals and an API |
 | [robvis](https://github.com/mcguinlu/robvis) (R) | Risk-of-bias plots, which are often shown beside a forest plot | Use the separate [risk-of-bias export](RISK_OF_BIAS_GUIDE.md) |
 
 ## Errors
@@ -301,6 +305,7 @@ Submitted values are not repeated.
 | 422 | `mixed_effect_measures` | A study gives a different effect measure |
 | 422 | `invalid_study_data` | An extraction field has the wrong type or unit, or a paper's extracted numbers are impossible (the message names the paper), or an interval is narrower than a trillionth of its estimate, which floating-point numbers cannot represent |
 | 422 | `hksj_interval_undefined` | The estimates are equal, or differ by less than about a millionth of their standard errors, so this interval has practically no width |
+| 422 | `funnel_plot_unavailable` | `format=funnel` was requested, but nothing was pooled |
 | 413 | `too_many_studies` | More than 200 included papers |
 | 404, 409, 503 | Collection and extraction codes | As in the [data extraction guide](DATA_EXTRACTION_GUIDE.md), for example a revision conflict or blind screening |
 
@@ -308,8 +313,8 @@ Submitted values are not repeated.
 
 - Inverse-variance pooling only. For rare events the Handbook (10.4.4) recommends other methods
   such as Peto or Mantel-Haenszel; use metafor or RevMan for those.
-- No meta-regression, subgroups, network meta-analysis, sensitivity analysis, funnel plot or
-  test for small-study effects.
+- No meta-regression, subgroups or network meta-analysis. Leave-one-out, the funnel plot and
+  Egger's test have [their own limits](META_ANALYSIS_SENSITIVITY_GUIDE.md#limits).
 - No cluster-randomised, crossover or multi-arm corrections. A control group that appears in
   two rows is counted twice; the only check is a caution for repeated labels.
 - No conversion between measures, and no recovery of SDs from medians, ranges or p-values.

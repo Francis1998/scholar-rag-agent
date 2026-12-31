@@ -482,6 +482,8 @@ participants, and every result says so. Impossible numbers and mixed effect meas
 rejected as a whole; studies without information about a ratio are listed with the reason
 instead of being dropped silently; one study is never presented as pooled. Inverse-variance
 methods are unreliable for rare events, which the result states when a zero cell was corrected.
+Leave-one-out results are not a reason to exclude a study, and an asymmetric funnel plot or a small
+p-value in Egger's test does not show publication bias; the result says both.
 Have a statistician review an analysis before it informs care. Submitted numbers are
 neither saved nor logged, and errors do not repeat them. See the
 [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md).

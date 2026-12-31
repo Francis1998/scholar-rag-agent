@@ -88,6 +88,7 @@ and a CSV evidence table.
 | Report the PRISMA 2020 flow of your review | Draw identification, duplicates, screening, exclusion reasons and inclusion from saved imports and resolved decisions as SVG, Mermaid, Markdown, JSON or the PRISMA2020 CSV, with provenance per count, labelled user-supplied full-text counts and arithmetic checks | [PRISMA 2020 flow diagram: browser/API/Python guide, example SVG and executed GIF](docs/guides/PRISMA_FLOW_DIAGRAM_GUIDE.md) |
 | Appraise study risk of bias (Cochrane RoB 2 & ROBINS-I) | Record quote-verified domain judgments for RCTs (RoB 2) and non-randomized studies (ROBINS-I), compute dual-reviewer Cohen's kappa and named consensus, and export `robvis`-style traffic-light SVGs, formula-safe CSV, Markdown, or JSON | [Cochrane Risk-of-Bias guide (RoB 2 & ROBINS-I) and executed GIF](docs/guides/RISK_OF_BIAS_GUIDE.md) |
 | Pool study results in a meta-analysis with a forest plot | Compute risk ratios, odds ratios, risk or mean differences from raw numbers or extracted values with their quotes; pool them with fixed or random effects and see heterogeneity, a prediction interval and every exclusion with its reason, as JSON, SVG or CSV | [Meta-analysis guide, formulas, reference checks and executed GIF](docs/guides/META_ANALYSIS_GUIDE.md) |
+| See how fragile a pooled result is | Repeat the meta-analysis without each study and see which one changes the conclusion, draw a funnel plot as SVG, and get Egger's test with the Cochrane Handbook's restrictions; the numbers match metafor's printed output | [Sensitivity guide and executed GIF](docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md) |
 | Restrict a query to selected ingested papers | Pass `document_ids` through hybrid and graph retrieval; preserve scope in the saved evidence | [Document scope](docs/guides/DOCUMENT_SCOPE_GUIDE.md) |
 | Inspect evidence before generating | `POST /retrieve` returns the actual prepared chunks and plan without any live/fake LLM call or agent-event writes | [Retrieval preview](docs/guides/RETRIEVAL_PREVIEW_GUIDE.md) |
 | Preview a question's prepared context in the browser | Explicitly submit corpus scope and evidence policies; inspect complete ordered passages, provenance and minimum-document diagnostics without a saved run | [Native retrieval workbench: browser/API/Python guide and measured GIF](docs/guides/NATIVE_RETRIEVAL_WORKBENCH_GUIDE.md) |
@@ -336,6 +337,14 @@ statsmodels; the guide prints two examples next to metafor's numbers. Studies th
 contribute are listed with the reason, and nothing is pooled from a single study. Whether the
 studies are comparable enough to pool remains your decision. See the [meta-analysis
 guide](docs/guides/META_ANALYSIS_GUIDE.md).
+
+![Funnel plot of 16 magnesium trials, with the one that changes the conclusion marked](docs/assets/meta-sensitivity.gif)
+
+`"sensitivity": true` repeats the analysis without each study in turn and flags the studies whose
+removal changes whether the interval includes no effect, or the direction of the effect. It also
+adds Egger's regression test for funnel plot asymmetry, and `?format=funnel` draws the plot.
+Asymmetry has several causes, so the result lists them instead of declaring publication bias. See
+the [sensitivity guide](docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md).
 
 ## Extract data from included studies
 

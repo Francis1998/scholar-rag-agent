@@ -546,6 +546,19 @@ def test_extracted_values_pool_with_quotes_and_explained_exclusions(
     assert "cases_c, n_c" in result.excluded[0].reason
 
 
+def test_extracted_studies_keep_their_document_id_in_the_leave_one_out_rows(
+    client: TestClient, review: str
+) -> None:
+    base = f"/collections/{review}/extraction"
+    _extract(client, base, "p4", {"cases_t": 1, "n_t": 10, "cases_c": 2, "n_c": 10})
+    plain = _pool(client, review).json()
+    result = _pool(client, review, sensitivity=True).json()
+    rows = result.pop("sensitivity")["leave_one_out"]
+    assert [row["document_id"] for row in rows] == ["p1", "p2", "p4"]
+    assert "sensitivity" not in plain
+    assert result == {**plain, "request_sha256": result["request_sha256"]}
+
+
 def test_changed_source_text_excludes_the_study(client: TestClient, review: str) -> None:
     store = client.app.state.container.document_store  # type: ignore[attr-defined]
     changed = Document(document_id="p2", title="Trial p2", text="Retracted.", source="test")
