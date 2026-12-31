@@ -44,7 +44,7 @@ PROVIDERS = [
         "claude-haiku-4-5",
         "ANTHROPIC_API_KEY",
     ),
-    ProviderCase("gemini", GeminiAdapter, "gemini-3.8-flash", "gemini-3.7-flash", "GEMINI_API_KEY"),
+    ProviderCase("gemini", GeminiAdapter, "gemini-helium", "gemini-3.8-flash", "GEMINI_API_KEY"),
     ProviderCase("kimi", KimiAdapter, "kimi-k3.1-pro", "kimi-k2.6", "MOONSHOT_API_KEY"),
 ]
 
@@ -247,20 +247,11 @@ async def test_current_model_http_contract(
             assert "test-provider-key" not in str(request.url)
             assert request.headers["x-goog-api-key"] == "test-provider-key"
             assert request.headers["content-type"] == "application/json"
-            assert payload == {
-                "contents": [
-                    {
-                        "parts": [
-                            {
-                                "text": (
-                                    f"Context:\n{llm_request.context}"
-                                    f"\n\nQuestion:\n{llm_request.prompt}"
-                                )
-                            }
-                        ]
-                    }
-                ]
-            }
+            text = f"Context:\n{llm_request.context}\n\nQuestion:\n{llm_request.prompt}"
+            expected: dict[str, object] = {"contents": [{"parts": [{"text": text}]}]}
+            if model == "gemini-helium":
+                expected["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "MEDIUM"}}
+            assert payload == expected
             data = {
                 "modelVersion": "server-reported-version",
                 "candidates": [
@@ -726,17 +717,17 @@ async def test_kimi_flash_uses_high_effort_only_on_the_cost_route(
 
 
 @pytest.mark.parametrize("task_type", list(TaskType))
-async def test_gemini_helium_uses_low_thinking_only_on_the_speed_route(
+async def test_gemini_helium_never_falls_back_to_its_high_thinking_default(
     task_type: TaskType, llm_request: LLMRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Helium's default is ``high``, one level above the ``medium`` of the Flash default.
+    """Helium's own default is ``high``; the previous default model, 3.8 Flash, used ``medium``.
 
-    SPEED requests therefore name a level. When Gemini serves another task as the
-    default provider, Helium keeps its own default. No request carries sampling fields.
+    SPEED requests ask for ``low``. When Gemini serves another task as the default
+    provider, they ask for ``medium``. No request carries sampling fields.
     """
     monkeypatch.setenv("GEMINI_API_KEY", "test-provider-key")
     monkeypatch.setenv("SCHOLAR_RAG_DEFAULT_MODEL", "gemini")
-    monkeypatch.setenv("SCHOLAR_RAG_GEMINI_MODEL", " gemini-helium ")
+    monkeypatch.delenv("SCHOLAR_RAG_GEMINI_MODEL", raising=False)
     adapter = build_model_router(Settings(_env_file=None)).route(task_type)
     assert isinstance(adapter, GeminiAdapter)
     requests: list[httpx.Request] = []
@@ -755,10 +746,11 @@ async def test_gemini_helium_uses_low_thinking_only_on_the_speed_route(
     [request] = requests
     assert request.url.path == "/v1beta/models/gemini-helium:generateContent"
     prompt = f"Context:\n{llm_request.context}\n\nQuestion:\n{llm_request.prompt}"
-    expected: dict[str, object] = {"contents": [{"parts": [{"text": prompt}]}]}
-    if task_type == TaskType.SPEED:
-        expected["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "LOW"}}
-    assert json.loads(request.content) == expected
+    level = "LOW" if task_type == TaskType.SPEED else "MEDIUM"
+    assert json.loads(request.content) == {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"thinkingConfig": {"thinkingLevel": level}},
+    }
     assert (response.text, response.model_name) == ("Grounded answer [c1].", "gemini-helium")
 
 
