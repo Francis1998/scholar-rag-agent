@@ -9,6 +9,7 @@ output. Inputs are assumed finite and already validated by ``storage.meta_analys
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import accumulate, pairwise
@@ -19,6 +20,8 @@ Tau2Method = Literal["REML", "DL", "PM"]
 IntervalMethod = Literal["wald", "hksj"]
 
 _EPSILON = 1e-15
+# Differences up to this share of the numbers behind them count as floating-point rounding.
+ROUNDING = 16 * sys.float_info.epsilon
 _TINY = 1e-300
 _MAX_TERMS = 10_000
 _NORMAL = NormalDist()
@@ -244,11 +247,31 @@ def _restricted_log_likelihood(effects: Sequence[Effect], tau2: float) -> float:
     )
 
 
-def _restricted_slope(effects: Sequence[Effect], tau2: float) -> float:
+class WorkLimitError(ArithmeticError):
+    """Repeated fits have used all the work they may do together."""
+
+
+class WorkLimit:
+    """How many more study-level steps several REML fits may take together."""
+
+    def __init__(self, steps: int) -> None:
+        self.remaining = steps
+
+    def spend(self, steps: int) -> None:
+        if steps > self.remaining:
+            raise WorkLimitError("The work limit for repeated fits is used up.")
+        self.remaining -= steps
+
+
+def _restricted_slope(
+    effects: Sequence[Effect], tau2: float, work: WorkLimit | None = None
+) -> float:
     """Above 1 where the restricted likelihood rises with tau-squared, below 1 where it falls.
 
     This is the ratio of the two parts of its derivative, both sums of positive terms.
     """
+    if work is not None:
+        work.spend(len(effects))
     fit = _weighted(effects, tau2)
     others = _sums_of_others(fit.weights)
     return math.fsum(
@@ -256,7 +279,7 @@ def _restricted_slope(effects: Sequence[Effect], tau2: float) -> float:
     ) / math.fsum(w * (o / fit.total) for w, o in zip(fit.weights, others, strict=True))
 
 
-def tau2_reml(effects: Sequence[Effect]) -> float:
+def tau2_reml(effects: Sequence[Effect], work: WorkLimit | None = None) -> float:
     """Restricted maximum likelihood: find every local maximum, then keep the most likely.
 
     The likelihood falls everywhere beyond twice the squared range of the estimates. Up to there
@@ -271,44 +294,49 @@ def tau2_reml(effects: Sequence[Effect]) -> float:
     points = [0.0]
     while points[-1] < limit:
         points.append(1.1 * points[-1] + 0.1 * smallest)
-    slopes = [_restricted_slope(effects, point) for point in points]
+    slopes = [_restricted_slope(effects, point, work) for point in points]
     samples = list(zip(points, slopes, strict=True))
     for index, slope in enumerate(slopes):
         sign = -1.0 if slope > 1.0 else 1.0
         around = slice(max(index - 1, 0), index + 2)
         if sign * slope >= max(sign * value for value in slopes[around]):
-            turn = _turning_point(effects, points[around][0], points[around][-1], sign)
-            samples.append((turn, _restricted_slope(effects, turn)))
+            turn = _turning_point(effects, points[around][0], points[around][-1], sign, work)
+            samples.append((turn, _restricted_slope(effects, turn, work)))
     samples.sort()
     maxima = [] if slopes[0] > 1.0 else [0.0]
     maxima += [
-        _falling_slope(effects, low, high)
+        _falling_slope(effects, low, high, work)
         for (low, before), (high, after) in pairwise(samples)
         if before > 1.0 >= after
     ]
     return max(maxima, key=lambda value: _restricted_log_likelihood(effects, value))
 
 
-def _turning_point(effects: Sequence[Effect], low: float, high: float, sign: float) -> float:
+def _turning_point(
+    effects: Sequence[Effect], low: float, high: float, sign: float, work: WorkLimit | None
+) -> float:
     """Where ``sign`` times the slope is largest between two points (golden-section search)."""
     golden = (math.sqrt(5.0) - 1.0) / 2.0
     for _ in range(40):
         width = golden * (high - low)
         left, right = high - width, low + width
-        if sign * _restricted_slope(effects, left) < sign * _restricted_slope(effects, right):
+        slopes = [_restricted_slope(effects, point, work) for point in (left, right)]
+        if sign * slopes[0] < sign * slopes[1]:
             low = left
         else:
             high = right
     return (low + high) / 2.0
 
 
-def _falling_slope(effects: Sequence[Effect], low: float, high: float) -> float:
+def _falling_slope(
+    effects: Sequence[Effect], low: float, high: float, work: WorkLimit | None
+) -> float:
     """Halve an interval whose slope is above 1 at ``low`` and not at ``high``."""
     for _ in range(300):
         middle = (low + high) / 2.0
         if middle in (low, high):
             break
-        if _restricted_slope(effects, middle) > 1.0:
+        if _restricted_slope(effects, middle, work) > 1.0:
             low = middle
         else:
             high = middle
@@ -393,3 +421,60 @@ def prediction_interval(pooled: Pooled, tau2: float) -> tuple[float, float]:
     df = len(pooled.weights) - 1
     half = t_critical(df) * math.sqrt(tau2 + pooled.standard_error**2)
     return pooled.estimate - half, pooled.estimate + half
+
+
+@dataclass(frozen=True)
+class EggerRegression:
+    """Egger's intercept with its t-test; about zero when the funnel plot is symmetric."""
+
+    intercept: float
+    standard_error: float
+    statistic: float
+    df: int
+    p_value: float
+
+
+def egger_regression(
+    effects: Sequence[Effect], sizes: Sequence[float] | None = None
+) -> EggerRegression:
+    """Egger's test as metafor's ``regtest(model="lm", predictor="sei")`` defines it.
+
+    The estimates are regressed on their standard errors with weights ``1 / variance`` and a
+    residual variance estimated from the data (k - 2 df). The coefficient of the standard error
+    is the intercept of Egger's original regression of ``estimate / SE`` on ``1 / SE``.
+
+    ``sizes`` are the sizes of the numbers each estimate was calculated from, such as two large
+    means with a small difference. They bound its rounding error; by default that is its own size.
+    """
+    if len(effects) < 3:
+        raise ValueError("Egger's test needs at least three effects.")
+    if not all(math.isfinite(e.estimate) and 0.0 < e.variance < math.inf for e in effects):
+        raise ValueError("Egger's test needs finite estimates and positive, finite variances.")
+    fit = _weighted(effects, 0.0)
+    errors = [Effect(math.sqrt(effect.variance), effect.variance) for effect in effects]
+    offsets = _weighted(errors, 0.0).residuals
+    spread = math.fsum(w * x**2 for w, x in zip(fit.weights, offsets, strict=True))
+    # Weighted by 1/SE^2 the squared standard errors sum to k. R's lm() drops a column that keeps
+    # less than 1e-7 of its length after the constant is removed; the same limit applies here.
+    if spread < 1e-14 * len(effects):
+        raise ZeroDivisionError(
+            "All standard errors are practically equal, so the regression has no slope to test."
+        )
+    rows = list(zip(fit.weights, offsets, fit.residuals, strict=True))
+    slope = math.fsum(w * x * y for w, x, y in rows) / spread
+    df = len(effects) - 2
+    squares = math.fsum(w * (y - slope * x) ** 2 for w, x, y in rows)
+    # On an exact line only rounding is left, in proportion to the estimates and to slope * SE.
+    known = [abs(effect.estimate) for effect in effects] if sizes is None else sizes
+    rounding = math.fsum(
+        w * (ROUNDING * (size + abs(slope) * item.estimate)) ** 2
+        for w, size, item in zip(fit.weights, known, errors, strict=True)
+    )
+    if squares <= rounding:
+        raise ZeroDivisionError(
+            "The estimates lie on the regression line, as far as floating-point numbers can tell, "
+            "so the test has no standard error."
+        )
+    error = math.sqrt(squares / df / spread)
+    statistic = slope / error
+    return EggerRegression(slope, error, statistic, df, t_two_sided_p(statistic, df))

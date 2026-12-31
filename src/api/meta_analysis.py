@@ -72,7 +72,10 @@ _DOWNLOADS: dict[int | str, dict[str, object]] = {
             "text/csv": {"schema": {"type": "string"}},
         }
     },
-    422: {"description": "Invalid numbers, mixed effect measures or an unusable mapping"},
+    422: {
+        "description": "Invalid numbers, mixed effect measures, an unusable mapping, or a funnel "
+        "plot without a pooled result"
+    },
 }
 
 
@@ -92,7 +95,7 @@ def _download(result: MetaAnalysisResult, format: MetaAnalysisFormat) -> Respons
 def pool_supplied_studies(
     payload: MetaAnalysisRequest, format: MetaAnalysisFormat = "json"
 ) -> Response:
-    """Pool studies given in the request as JSON, an SVG forest plot or CSV."""
+    """Pool studies given in the request as JSON, an SVG forest or funnel plot, or CSV."""
     with collection_errors():
         result = analyze_studies(payload)
         return _download(result, format)

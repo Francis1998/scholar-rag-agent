@@ -8,12 +8,14 @@ import pytest
 from PIL import Image
 from scripts.create_meta_analysis_gif import create_preview
 from scripts.demo_meta_analysis import run_demo
+from scripts.demo_meta_sensitivity import run_demo as run_sensitivity_demo
 
 from storage.meta_analysis import MetaAnalysisRequest, analyze_studies
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
 GUIDE = ROOT / "docs/guides/META_ANALYSIS_GUIDE.md"
+SENSITIVITY_GUIDE = ROOT / "docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md"
 
 
 def _without_collection_id(svg: str) -> str:
@@ -53,3 +55,26 @@ def test_guide_request_runs_as_printed() -> None:
     assert block is not None
     result = analyze_studies(MetaAnalysisRequest.model_validate_json(block.group(1)))
     assert len(result.studies) == 3 and result.pooled is not None
+
+
+def test_sensitivity_demo_reproduces_its_transcript_funnel_plot_and_preview(tmp_path: Path) -> None:
+    output, raster = tmp_path / "demo", tmp_path / "plot.png"
+    transcript = run_sensitivity_demo(output)
+
+    assert (ASSETS / "meta-sensitivity.txt").read_text(encoding="utf-8") == transcript
+    published = ASSETS / "meta-sensitivity-funnel-plot.svg"
+    assert (output / "funnel-plot.svg").read_bytes() == published.read_bytes()
+    Image.new("RGB", (2240, 1704), "white").save(raster)
+    create_preview(output / "transcript.txt", published, raster, tmp_path / "preview.gif")
+    for path in (tmp_path / "preview.gif", ASSETS / "meta-sensitivity.gif"):
+        with Image.open(path) as animation:
+            assert animation.n_frames == 5 and animation.size == (1120, 540)
+
+
+def test_sensitivity_guide_request_runs_as_printed() -> None:
+    block = re.search(r"```json\n(.*?)```", SENSITIVITY_GUIDE.read_text(encoding="utf-8"), re.S)
+    assert block is not None
+    result = analyze_studies(MetaAnalysisRequest.model_validate_json(block.group(1)))
+    assert result.sensitivity is not None and result.sensitivity.leave_one_out is not None
+    changed = [row.label for row in result.sensitivity.leave_one_out if row.changes_direction]
+    assert changed == ["ISIS-4 1995"] and result.sensitivity.egger_test is not None
