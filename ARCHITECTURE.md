@@ -843,6 +843,16 @@ regression; exports omit the field otherwise. `api.meta_analysis` exposes `POST 
 the [meta-analysis guide](docs/guides/META_ANALYSIS_GUIDE.md) and the
 [sensitivity guide](docs/guides/META_ANALYSIS_SENSITIVITY_GUIDE.md).
 
+### GRADE summary of findings
+
+Two modules, no table and no setting. `storage.grade_summary` validates the reviewer's judgements,
+adds up the certainty, converts pooled ratios to risks per 1000 and derives the observations shown
+beside each judgement. A supplied meta-analysis result is pooled again from its own studies with
+`storage.meta_analysis.analyze_studies` and refused if the pooled numbers differ; its study data are
+not verified, so its numbers are marked as supplied. `storage.grade_render` writes JSON, Markdown, HTML and CSV. `api.grade_summary` exposes `POST /grade/summary-of-findings`,
+and `scripts.grade_summary` is the `scholar-rag-grade` command; both return the same bytes and
+write nothing. See the [GRADE guide](docs/guides/GRADE_SUMMARY_OF_FINDINGS_GUIDE.md).
+
 `api.collection_explorer` adds GET `/explore/collections` and `/explore/collection`
 without a storage implementation or schema change. Discovery uses
 `SQLitePaperCollections.list_collections`; detail decodes the existing bounded
