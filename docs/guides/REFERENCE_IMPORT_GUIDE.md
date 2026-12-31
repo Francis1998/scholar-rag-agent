@@ -258,7 +258,9 @@ screenable text of each paper.
    (RIS, PubMed MEDLINE, CSL-JSON, CSV) into a new collection**, or open a saved
    collection and choose **Import more references into this collection**.
 2. Enter a new collection name (or confirm the shown target and revision), choose one to
-   five files and keep **Detect from content**. Choose **Preview import**.
+   five files and keep **Detect from content**. Choose **Preview import**. For a saved
+   collection the page can also mark the import as a
+   [search update](SEARCH_UPDATE_GUIDE.md) and download a comparison report first.
 3. Read the preview: the target, totals, notes, per-file counts with SHA-256, the papers
    that would be added, duplicates (with the match reason and the matched paper or
    record), and every skipped record with its reason and line. All file contents are

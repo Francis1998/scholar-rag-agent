@@ -512,7 +512,11 @@ def compare_search_update(
     members = _members(stored, collection.document_ids)
     plan = _plan(parsed, prepared, skipped, members, set(), history)
     compared = _match(prepared, plan.candidates, [file.format for file in parsed], members, stored)
-    exported = {key for item in prepared for key in _keys(_signals(item)) if key[1] is not None}
+    exported: dict[tuple[MatchReason, object], list[Position]] = {}
+    for item in prepared:
+        for key in _keys(_signals(item)):
+            if key[1] is not None:
+                exported.setdefault(key, []).append(_position(item))
     added_by: dict[str, tuple[str, str]] = {}
     for record in history:
         names = {file.file_index: file.file_name for file in record.files}
@@ -524,7 +528,9 @@ def compare_search_update(
         paper_stored = stored[member.document_id]
         matches = compared.members[member.document_id]
         source = added_by.get(member.document_id)
-        returned = any(key in exported for key in _keys(member))
+        # The import matches a record to one paper. A second copy of that paper is returned too.
+        found = next((key for key in _keys(member) if key in exported), None)
+        records = tuple(_position(item) for item, _ in matches.primary)
         status = _Status("withheld") if statuses is None else statuses[member.document_id]
         papers.append(
             ComparedPaper(
@@ -534,14 +540,14 @@ def compare_search_update(
                 doi=member.doi,
                 pmid=member.pmid,
                 outcome="returned"
-                if returned
+                if found is not None
                 else "not_returned"
                 if source is not None
                 else "not_from_an_import",
                 status=status.status,
                 last_decision=status.last_decision,
-                match_reason=matches.reason,
-                records=tuple(_position(item) for item, _ in matches.primary),
+                match_reason=matches.reason or (found[0] if found else None),
+                records=records or tuple(exported[found] if found else ()),
                 import_id=source[0] if source else None,
                 import_file=source[1] if source else None,
                 notices=tuple(matches.notices.values()),

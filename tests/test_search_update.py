@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 import sqlite3
 from contextlib import closing
 
@@ -18,9 +19,9 @@ from storage.search_update import (
     compare_search_update,
     export_search_update,
 )
-from tests.test_corpus_explorer import ExplorerAPI
+from tests.test_corpus_explorer import ExplorerAPI, ExplorerDOM
 from tests.test_corpus_explorer import api as api
-from tests.test_reference_import import into, new, ris, rows, seed, service
+from tests.test_reference_import import ORIGIN, into, new, ris, rows, seed, service
 
 CAFFEINE = "Caffeine timing and sleep onset in adolescents"
 NAPPING = "Napping and memory consolidation in older adults"
@@ -259,7 +260,10 @@ def test_a_retraction_reaches_every_member_with_that_doi_and_every_copy_of_a_new
         [("retraction", "title", False, False)],
         [("retraction", "title", False, False)],
     ]
-    assert [item.outcome for item in report.papers] == ["returned", "returned"]
+    assert [(item.outcome, item.match_reason, item.records) for item in report.papers] == [
+        ("returned", "doi", ((1, 1),)),
+        ("returned", "doi", ((1, 1),)),
+    ]
     (added,) = report.new_records
     assert [(item.field, item.record) for item in added.notices] == [("RIN", (2, 1))]
 
@@ -511,6 +515,40 @@ def test_http_apply_marks_the_saved_import_as_a_search_update(api: ExplorerAPI) 
     ).json()
     saved = api.client.post("/collections/imports", json={"draft_id": preview["draft_id"]}).json()
     assert saved["record"]["kind"] == "search_update"
+
+
+def test_browser_import_page_compares_and_marks_an_update(api: ExplorerAPI) -> None:
+    collection = imported(api)
+    assert "search_update" not in api.client.get("/explore/collections/import").text
+    page = ExplorerDOM(
+        api.client.get(
+            "/explore/collections/import",
+            params={"collection_id": collection.collection_id, "collection_revision": 1},
+        ).text
+    ).root
+    fields = {
+        node.attrs["name"]: node.attrs["value"]
+        for node in page.by_tag("input")
+        if node.attrs.get("type") == "hidden"
+    } | {"format": "auto"}
+    files = {"files": ("update.nbib", nbib(article("99", MELATONIN, year="2026")))}
+    action = page.by_id("compare-search-update").attrs["formaction"]
+    report = api.client.post(action, files=files, data=fields)
+    assert report.status_code == 200 and report.text.startswith("# Search update report")
+    assert report.headers["content-disposition"].endswith('-r1.md"')
+
+    purpose = page.by_id("search-update").attrs["name"]
+    preview = api.client.post(
+        "/explore/collections/import",
+        files=files,
+        data={**fields, purpose: "true"},
+        headers=ORIGIN,
+    )
+    draft = re.search(r'name="draft_id" value="(imd_[0-9a-f]{32})"', preview.text)
+    assert draft is not None
+    service(api).commit(draft.group(1))
+    kinds = [record.kind for record in service(api).history(collection.collection_id).imports]
+    assert kinds == ["search_update", "import"]
 
 
 def test_import_records_saved_before_this_feature_read_as_plain_imports(api: ExplorerAPI) -> None:

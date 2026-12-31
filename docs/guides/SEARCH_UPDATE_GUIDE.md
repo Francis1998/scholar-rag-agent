@@ -55,7 +55,9 @@ under `http://127.0.0.1:8000/explore/collections`. Then:
    run. A date-limited search makes almost every older paper look missing.
 2. Export the results as RIS, PubMed/NBIB, CSL-JSON or CSV/TSV. PubMed's own format
    (**Send to > Citation manager**) carries the most retraction information.
-3. Send one to five files:
+3. Send one to five files. In the browser, open the collection, choose **Import more
+   references into this collection**, choose the files and then **Download a comparison
+   report (saves nothing)**. Or use the API:
 
 ```bash
 COLLECTION=col_...   # the collection's ID
@@ -71,8 +73,9 @@ field. The same files and the same saved data always give the same bytes.
 
 ## Add the new records
 
-Send the same files to the import preview with `search_update=true`, then commit the draft it
-returns:
+In the browser, choose the same files on the same page, set **Purpose** to **Search update:
+the same search, run again** and choose **Preview import**. With the API, send the same files to the
+import preview with `search_update=true`, then commit the draft it returns:
 
 ```bash
 curl -s -F "files=@december.nbib" -F "files=@december.ris" \
@@ -153,7 +156,10 @@ withheld.
   of their `RIN`, `ECI`, `M3`, `DT` or `N1` fields, so such a notice counts as new.
 - The stored paper is not changed, so a new retraction is reported again at every later
   update.
-- If several papers in the collection share a DOI or PMID, all of them are flagged.
+- If several papers in the collection share a DOI or PMID, all of them are flagged. Changed
+  fields are compared for the first of them only, the one the import matches.
+- A separate notice that names no PMID or DOI, or a paper stored without them, cannot be
+  linked. It then appears as an ordinary new record.
 - A new record that is already retracted is flagged too.
 
 No flag does not mean that a paper is sound. RIS and CSV exports often leave retractions out.
@@ -230,8 +236,7 @@ if report.can_apply:
 
 - Files, records and fields have the [import's limits](REFERENCE_IMPORT_GUIDE.md#limits): five
   files, 2,097,152 bytes and 1,000 records per file, and 100 papers per collection.
-- There is no browser page yet. The browser import page can add the records, but it does not
-  mark them as an update.
+- The browser offers the report only as a Markdown download. There is no report page.
 - After an update, earlier decisions need confirmation at the new revision, as described above.
 - A paper whose DOI, PMID and title all changed looks like one missing paper and one new record.
 - CSL-JSON has no retraction field, so only its title and type are checked. No retraction
